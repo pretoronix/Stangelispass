@@ -30,14 +30,16 @@ export const useLifetimePasses = ({
     if (!currentUser?.is_admin) return;
     setLoading(true);
     try {
-      const list = await listLifetimePassCodes();
+      // Die RPC gibt nur die selbst ausgegebenen Codes zurück — der Bestand
+      // anderer Ausgeber ist für den Client nicht mehr sichtbar.
+      const list = await listLifetimePassCodes(currentUser?.id);
       setCodes(list);
     } catch (e) {
       reportError(e as Error, { scope: "lifetime_pass", action: "list_codes" });
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.is_admin]);
+  }, [currentUser?.id, currentUser?.is_admin]);
 
   useEffect(() => {
     refreshCodes();

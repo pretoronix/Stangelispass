@@ -11,73 +11,64 @@ jest.mock("@/config/payments", () => ({
 }));
 
 /**
- * A tiny in-memory `users` row plus a Supabase-shaped query builder that
- * faithfully simulates compare-and-swap semantics: an UPDATE only applies when
- * its `.eq`/`.is` guard still matches the stored value, and `.select()` returns
- * the affected rows (empty array when the guard misses). This lets us exercise
- * the retry loop and prove a credit can't be double-spent or lost under
- * contention.
+ * Guthaben werden nicht mehr per Compare-and-Swap aus dem Client geschrieben:
+ * `users.paid_event_credits_*` ist seit Migration 017_rls_hardening.sql gegen
+ * direkte Client-Updates gesperrt, sonst könnte sich mit dem im Bundle
+ * liegenden Anon-Key jeder beliebig Pässe gutschreiben.
+ *
+ * Der Mock bildet deshalb die SECURITY-DEFINER-RPCs nach: jeder Aufruf bucht
+ * die Zeile in einem Schritt, so wie es die SQL-Funktionen unter Zeilensperre
+ * tun. Damit prüfen die Nebenläufigkeits-Tests weiterhin die Eigenschaft, auf
+ * die es ankommt — kein doppelt ausgegebenes und kein verlorenes Guthaben.
  */
 type Row = Record<string, any>;
 
 let row: Row;
-let selectError: any = null;
-let updateError: any = null;
+let rpcError: any = null;
 
-const makeQuery = () => {
-  const state: any = {
-    op: null,
-    patch: null,
-    conditions: [] as { column: string; value: any; isNull?: boolean }[],
-  };
-
-  const builder: any = {
-    select: jest.fn((_cols?: string) => {
-      if (state.op === "update") {
-        // Terminal for an update: evaluate the CAS guard.
-        return Promise.resolve(applyUpdate(state));
-      }
-      state.op = "select";
-      return builder;
-    }),
-    update: jest.fn((patch: Row) => {
-      state.op = "update";
-      state.patch = patch;
-      return builder;
-    }),
-    eq: jest.fn((column: string, value: any) => {
-      state.conditions.push({ column, value });
-      return builder;
-    }),
-    is: jest.fn((column: string, _value: null) => {
-      state.conditions.push({ column, value: null, isNull: true });
-      return builder;
-    }),
-    single: jest.fn(() =>
-      Promise.resolve(
-        selectError
-          ? { data: null, error: selectError }
-          : { data: { ...row }, error: null },
-      ),
-    ),
-  };
-
-  return builder;
+const consumeRpc = (pricingType: "day" | "weekend") => {
+  if ((row.free_event_credits ?? 0) > 0) {
+    row.free_event_credits -= 1;
+    return { ok: true, used: "free" };
+  }
+  const column =
+    pricingType === "day"
+      ? "paid_event_credits_day"
+      : "paid_event_credits_weekend";
+  if ((row[column] ?? 0) > 0) {
+    row[column] -= 1;
+    return { ok: true, used: pricingType };
+  }
+  return { ok: false, reason: "no_credits" };
 };
 
-const applyUpdate = (state: any) => {
-  if (updateError) return { data: null, error: updateError };
-  // Every condition (id match + the CAS guard) must hold against current state.
-  const matches = state.conditions.every((c: any) =>
-    c.isNull ? row[c.column] == null : row[c.column] === c.value,
-  );
-  if (!matches) return { data: [], error: null };
-  Object.assign(row, state.patch);
-  return { data: [{ id: row.id }], error: null };
+const grantRpc = (pricingType: "day" | "weekend", amount: number) => {
+  const column =
+    pricingType === "day"
+      ? "paid_event_credits_day"
+      : "paid_event_credits_weekend";
+  row[column] = (row[column] ?? 0) + Math.max(amount, 1);
+  return { ok: true };
 };
+
+const mockRpc = jest.fn(async (name: string, params: any) => {
+  if (rpcError) return { data: null, error: rpcError };
+  if (name === "consume_event_credit") {
+    return { data: consumeRpc(params.p_pricing_type), error: null };
+  }
+  if (name === "grant_event_credits") {
+    return {
+      data: grantRpc(params.p_pricing_type, params.p_amount),
+      error: null,
+    };
+  }
+  throw new Error(`unexpected rpc: ${name}`);
+});
 
 jest.mock("@/services/client", () => ({
-  supabase: { from: jest.fn(() => makeQuery()) },
+  supabase: {
+    rpc: (...args: any[]) => (mockRpc as any)(...args),
+  },
 }));
 
 beforeEach(() => {
@@ -87,8 +78,8 @@ beforeEach(() => {
     paid_event_credits_day: 0,
     paid_event_credits_weekend: 0,
   };
-  selectError = null;
-  updateError = null;
+  rpcError = null;
+  mockRpc.mockClear();
 });
 
 describe("services/eventPasses pure helpers", () => {
@@ -115,6 +106,17 @@ describe("services/eventPasses pure helpers", () => {
 });
 
 describe("consumeEventCredit", () => {
+  test("calls the RPC with the user and pricing type", async () => {
+    row.free_event_credits = 1;
+
+    await consumeEventCredit("u1", "day");
+
+    expect(mockRpc).toHaveBeenCalledWith("consume_event_credit", {
+      p_user_id: "u1",
+      p_pricing_type: "day",
+    });
+  });
+
   test("spends a free credit first", async () => {
     row.free_event_credits = 1;
     row.paid_event_credits_day = 3;
@@ -149,8 +151,14 @@ describe("consumeEventCredit", () => {
     expect(res).toEqual({ ok: false, reason: "no_credits" });
   });
 
+  test("surfaces credits_unavailable when the function is missing", async () => {
+    rpcError = { code: "PGRST202", message: "function does not exist" };
+    const res = await consumeEventCredit("u1", "day");
+    expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
+  });
+
   test("surfaces credits_unavailable when the column is missing", async () => {
-    selectError = { code: "42703", message: "column ... does not exist" };
+    rpcError = { code: "42703", message: "column ... does not exist" };
     const res = await consumeEventCredit("u1", "day");
     expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
   });
@@ -158,14 +166,12 @@ describe("consumeEventCredit", () => {
   test("cannot double-spend a single free credit under a concurrent start", async () => {
     row.free_event_credits = 1;
 
-    // Two concurrent consumes against the same starting balance.
     const [a, b] = await Promise.all([
       consumeEventCredit("u1", "day"),
       consumeEventCredit("u1", "day"),
     ]);
 
     const successes = [a, b].filter((r) => r.ok);
-    // Exactly one wins; the other re-reads the now-zero balance.
     expect(successes).toHaveLength(1);
     expect(row.free_event_credits).toBe(0);
     const loser = [a, b].find((r) => !r.ok);
@@ -174,7 +180,7 @@ describe("consumeEventCredit", () => {
 });
 
 describe("grantEventCredits", () => {
-  test("initialises a null balance (CAS guards on IS NULL)", async () => {
+  test("initialises a null balance", async () => {
     row.paid_event_credits_day = null;
 
     const res = await grantEventCredits("u1", "day", 2);
@@ -201,12 +207,11 @@ describe("grantEventCredits", () => {
     ]);
 
     expect(a.ok && b.ok).toBe(true);
-    // Both increments must land thanks to the CAS retry on the loser.
     expect(row.paid_event_credits_day).toBe(2);
   });
 
   test("surfaces credits_unavailable when the table is missing", async () => {
-    selectError = { code: "PGRST205" };
+    rpcError = { code: "PGRST205" };
     const res = await grantEventCredits("u1", "day", 1);
     expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
   });

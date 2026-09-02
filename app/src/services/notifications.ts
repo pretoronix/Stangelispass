@@ -31,11 +31,15 @@ const getExpoPushToken = async (Notifications: any, projectId?: string) => {
   return tokenData?.data ?? null;
 };
 
+// `device_tokens` ist für den Anon-Key gesperrt (Migration 017): Push-Token
+// aller Nutzer waren sonst öffentlich lesbar. Registrierung und Abmeldung
+// laufen deshalb über SECURITY-DEFINER-RPCs, die genau eine Zeile berühren.
 const upsertPushToken = async (userId: string, token: string) => {
-  const { error } = await supabase
-    .from("device_tokens")
-    .upsert([{ user_id: userId, token }] as any)
-    .select();
+  const { error } = await (supabase as any).rpc("register_device_token", {
+    p_user_id: userId,
+    p_token: token,
+    p_platform: Platform.OS,
+  });
   return error ?? null;
 };
 
@@ -161,10 +165,10 @@ export async function registerForPushNotificationsAsync(userId: string) {
 
 export async function unregisterPushToken(userId: string, token: string) {
   try {
-    const { error } = await supabase
-      .from("device_tokens")
-      .delete()
-      .match({ user_id: userId, token });
+    const { error } = await (supabase as any).rpc("unregister_device_token", {
+      p_user_id: userId,
+      p_token: token,
+    });
     if (error) {
       reportError(new Error("Failed to remove push token"), {
         scope: "notifications",

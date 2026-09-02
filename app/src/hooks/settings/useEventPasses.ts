@@ -45,14 +45,15 @@ export const useEventPasses = ({
     if (!currentUser?.is_admin) return;
     setLoadingCodes(true);
     try {
-      const list = await listPromoCodes();
+      // Nur die selbst ausgegebenen Codes — siehe Migration 017_rls_hardening.sql.
+      const list = await listPromoCodes(currentUser?.id);
       setPromoCodes(list);
     } catch (e) {
       reportError(e as Error, { scope: "event_passes", action: "list_codes" });
     } finally {
       setLoadingCodes(false);
     }
-  }, [currentUser?.is_admin]);
+  }, [currentUser?.id, currentUser?.is_admin]);
 
   useEffect(() => {
     refreshPromoCodes();
@@ -89,6 +90,10 @@ export const useEventPasses = ({
     [currentUser],
   );
 
+  // Nur noch vom (in 1.0.0 abgeschalteten) IAP-Pfad benutzt. Achtung für v1.1:
+  // `lifetime_pass` und die Bezahl-Guthaben sind seit Migration 017 gegen
+  // direkte Client-Updates gesperrt. Der Kauf-Pfad braucht dann eine eigene
+  // RPC, die den Apple-Receipt serverseitig prüft, bevor sie freischaltet.
   const applyPromoReward = useCallback(
     async (type: PromoCodeType, credits = 1) => {
       if (!currentUser) return;
@@ -147,8 +152,11 @@ export const useEventPasses = ({
         Alert.alert("Redeem Failed", message);
         return;
       }
-      if (result.type) {
-        await applyPromoReward(result.type, result.credits || 1);
+      // Die Gutschrift passiert seit Migration 017 in derselben Transaktion wie
+      // das Einlösen (`redeem_promo_code`). Hier darf nicht nachgebucht werden,
+      // sonst zählt jeder Code doppelt.
+      if (result.user) {
+        setCurrentUser(result.user);
       }
       await refreshUsers();
       setRedeemCode("");
@@ -159,7 +167,7 @@ export const useEventPasses = ({
     } finally {
       setRedeeming(false);
     }
-  }, [applyPromoReward, currentUser, redeemCode, refreshUsers]);
+  }, [currentUser, redeemCode, refreshUsers, setCurrentUser]);
 
   const handlePurchaseEventPass = useCallback(
     async (type: "day" | "weekend") => {
@@ -247,7 +255,7 @@ export const useEventPasses = ({
         action: "purchase_lifetime",
       });
     }
-  }, [applyPromoReward, currentUser, refreshUsers]);
+  }, [applyPromoReward, currentUser, refreshUsers, setCurrentUser]);
 
   const handleConsumeForStart = useCallback(async () => {
     if (!currentUser) return { ok: false, reason: "no_user" as const };

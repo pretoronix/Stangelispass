@@ -5,208 +5,147 @@ import {
 } from "@/services/promoCodes";
 
 /**
- * The promo_codes service talks to Supabase through a fluent query builder.
- * We model that builder as a chainable mock whose terminal methods
- * (`maybeSingle`, `single`, `order`) resolve to whatever the individual test
- * queues up. Each `from()` call returns a fresh builder so reads and writes can
- * be configured independently.
+ * Seit Migration 017_rls_hardening.sql ist die Tabelle `promo_codes` für den
+ * Anon-Key gesperrt — der Code-Bestand war vorher über den im Bundle liegenden
+ * Schlüssel vollständig auslesbar. Der Service spricht deshalb ausschliesslich
+ * SECURITY-DEFINER-RPCs an. Getestet wird entsprechend der RPC-Vertrag:
+ * Name, Parameter und die Auswertung der zurückgegebenen JSON-Antwort.
  */
-type QueuedResult = { data: any; error: any };
-
-const makeBuilder = (terminals: {
-  maybeSingle?: QueuedResult;
-  single?: QueuedResult;
-  order?: QueuedResult;
-}) => {
-  const builder: any = {};
-  builder.select = jest.fn(() => builder);
-  builder.insert = jest.fn(() => builder);
-  builder.update = jest.fn(() => builder);
-  builder.eq = jest.fn(() => builder);
-  builder.is = jest.fn(() => builder);
-  builder.order = jest.fn(async () => terminals.order ?? { data: [], error: null });
-  builder.maybeSingle = jest.fn(
-    async () => terminals.maybeSingle ?? { data: null, error: null },
-  );
-  builder.single = jest.fn(
-    async () => terminals.single ?? { data: null, error: null },
-  );
-  return builder;
-};
-
-const mockFrom = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock("@/services/client", () => ({
   supabase: {
-    from: (...args: any[]) => mockFrom(...args),
+    rpc: (...args: any[]) => mockRpc(...args),
   },
 }));
 
 beforeEach(() => {
-  mockFrom.mockReset();
+  mockRpc.mockReset();
 });
 
 describe("services/promoCodes", () => {
   describe("listPromoCodes", () => {
-    test("returns ordered rows", async () => {
+    test("returns the caller's own codes", async () => {
       const rows = [{ id: "p1", code: "ABC", type: "lifetime" }];
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({ order: { data: rows, error: null } }),
-      );
+      mockRpc.mockResolvedValueOnce({ data: rows, error: null });
 
-      await expect(listPromoCodes()).resolves.toEqual(rows);
+      await expect(listPromoCodes("admin-1")).resolves.toEqual(rows);
+      expect(mockRpc).toHaveBeenCalledWith("list_promo_codes", {
+        p_created_by: "admin-1",
+      });
     });
 
-    test("returns [] when the table is missing", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({ order: { data: null, error: { code: "PGRST205" } } }),
-      );
+    test("returns [] without hitting the database when no user is given", async () => {
+      await expect(listPromoCodes(null)).resolves.toEqual([]);
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
 
-      await expect(listPromoCodes()).resolves.toEqual([]);
+    test("returns [] when the function is missing", async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } });
+
+      await expect(listPromoCodes("admin-1")).resolves.toEqual([]);
     });
 
     test("rethrows unexpected errors", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({ order: { data: null, error: { code: "12345" } } }),
-      );
+      mockRpc.mockResolvedValueOnce({ data: null, error: { code: "12345" } });
 
-      await expect(listPromoCodes()).rejects.toBeTruthy();
+      await expect(listPromoCodes("admin-1")).rejects.toBeTruthy();
     });
   });
 
   describe("createPromoCode", () => {
-    test("inserts a code and returns the created row", async () => {
+    test("creates a code through the RPC and returns the created row", async () => {
       const created = { id: "p2", code: "NEW", type: "event_day", credits: 1 };
-      const builder = makeBuilder({ single: { data: created, error: null } });
-      mockFrom.mockReturnValueOnce(builder);
+      mockRpc.mockResolvedValueOnce({ data: created, error: null });
 
       const result = await createPromoCode("event_day", "admin-1", 1);
 
       expect(result).toEqual(created);
-      const payload = builder.insert.mock.calls[0][0];
-      expect(payload.type).toBe("event_day");
-      expect(payload.created_by).toBe("admin-1");
-      expect(payload.credits).toBe(1);
-      expect(typeof payload.code).toBe("string");
-      expect(payload.code.length).toBeGreaterThan(0);
+      expect(mockRpc).toHaveBeenCalledWith("create_promo_code", {
+        p_type: "event_day",
+        p_created_by: "admin-1",
+        p_credits: 1,
+      });
     });
 
-    test("returns null when the table is missing", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({ single: { data: null, error: { code: "PGRST205" } } }),
-      );
-
+    test("returns null when no creator is given", async () => {
       await expect(createPromoCode("lifetime")).resolves.toBeNull();
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    test("returns null when the function is missing", async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } });
+
+      await expect(createPromoCode("lifetime", "admin-1")).resolves.toBeNull();
     });
   });
 
   describe("redeemPromoCode", () => {
     test("rejects an unknown code", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({ maybeSingle: { data: null, error: null } }),
-      );
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: false, reason: "invalid" },
+        error: null,
+      });
 
       const res = await redeemPromoCode("NOPE", "user-1");
       expect(res).toEqual({ ok: false, reason: "invalid" });
+      expect(mockRpc).toHaveBeenCalledWith("redeem_promo_code", {
+        p_code: "NOPE",
+        p_user_id: "user-1",
+      });
     });
 
     test("rejects a code that is already redeemed", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({
-          maybeSingle: {
-            data: { id: "p3", code: "USED", redeemed_by: "someone" },
-            error: null,
-          },
-        }),
-      );
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: false, reason: "already_redeemed" },
+        error: null,
+      });
 
       const res = await redeemPromoCode("USED", "user-1");
       expect(res).toEqual({ ok: false, reason: "already_redeemed" });
     });
 
     test("rejects an expired code", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({
-          maybeSingle: {
-            data: {
-              id: "p4",
-              code: "OLD",
-              type: "event_day",
-              expires_at: "2000-01-01T00:00:00.000Z",
-            },
-            error: null,
-          },
-        }),
-      );
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: false, reason: "expired" },
+        error: null,
+      });
 
       const res = await redeemPromoCode("OLD", "user-1");
       expect(res).toEqual({ ok: false, reason: "expired" });
     });
 
-    test("redeems a valid code with an atomic claim guard", async () => {
-      const readBuilder = makeBuilder({
-        maybeSingle: {
-          data: {
-            id: "p5",
-            code: "GOOD",
-            type: "lifetime",
-            credits: 3,
-            redeemed_by: null,
-          },
-          error: null,
-        },
+    test("redeems a valid code and passes the updated user through", async () => {
+      const user = { id: "user-1", name: "Test", lifetime_pass: true };
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: true, type: "lifetime", credits: 3, user },
+        error: null,
       });
-      const updateBuilder = makeBuilder({
-        maybeSingle: {
-          data: { id: "p5", redeemed_by: "user-1" },
-          error: null,
-        },
-      });
-      mockFrom
-        .mockReturnValueOnce(readBuilder)
-        .mockReturnValueOnce(updateBuilder);
 
       const res = await redeemPromoCode("GOOD", "user-1");
 
-      expect(res).toEqual({ ok: true, type: "lifetime", credits: 3 });
-      // The claim MUST be guarded so a concurrent redemption cannot win twice.
-      expect(updateBuilder.is).toHaveBeenCalledWith("redeemed_by", null);
+      // Die Gutschrift passiert serverseitig in derselben Transaktion wie das
+      // Einlösen; der Client darf nichts nachbuchen.
+      expect(res).toEqual({ ok: true, type: "lifetime", credits: 3, user });
     });
 
-    test("loses the race when the atomic claim returns no row", async () => {
-      // Two concurrent redemptions both pass the read check, but only one wins
-      // the guarded UPDATE; the loser gets an empty result and must be rejected
-      // as already_redeemed rather than reported as a successful redemption.
-      const readBuilder = makeBuilder({
-        maybeSingle: {
-          data: {
-            id: "p6",
-            code: "RACE",
-            type: "event_day",
-            credits: 1,
-            redeemed_by: null,
-          },
-          error: null,
-        },
+    test("defaults credits to 1 when the server omits them", async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: true, type: "event_day" },
+        error: null,
       });
-      const updateBuilder = makeBuilder({
-        maybeSingle: { data: null, error: null },
+
+      const res = await redeemPromoCode("GOOD", "user-1");
+      expect(res).toEqual({
+        ok: true,
+        type: "event_day",
+        credits: 1,
+        user: null,
       });
-      mockFrom
-        .mockReturnValueOnce(readBuilder)
-        .mockReturnValueOnce(updateBuilder);
-
-      const res = await redeemPromoCode("RACE", "user-2");
-
-      expect(res).toEqual({ ok: false, reason: "already_redeemed" });
     });
 
-    test("reports codes_unavailable when the table is missing", async () => {
-      mockFrom.mockReturnValueOnce(
-        makeBuilder({
-          maybeSingle: { data: null, error: { code: "PGRST205" } },
-        }),
-      );
+    test("reports codes_unavailable when the function is missing", async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } });
 
       const res = await redeemPromoCode("ANY", "user-1");
       expect(res).toEqual({ ok: false, reason: "codes_unavailable" });

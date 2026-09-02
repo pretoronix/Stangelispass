@@ -60,21 +60,11 @@ const loadModule = async (opts: {
   }));
 
   const fromCalls: { table: string; args?: any }[] = [];
+  const rpcCalls: { name: string; params: any }[] = [];
 
   const supabase = {
     from: jest.fn((table: string) => {
       fromCalls.push({ table });
-
-      if (table === "device_tokens") {
-        return {
-          upsert: jest.fn(() => ({
-            select: jest.fn(async () => ({ error: opts.upsertError ?? null })),
-          })),
-          delete: jest.fn(() => ({
-            match: jest.fn(async () => ({ error: opts.deleteError ?? null })),
-          })),
-        };
-      }
 
       if (table === "event_memberships") {
         return {
@@ -115,6 +105,19 @@ const loadModule = async (opts: {
 
       return {};
     }),
+    // `device_tokens` ist seit Migration 017_rls_hardening.sql für den Anon-Key
+    // gesperrt — Push-Token aller Nutzer waren vorher öffentlich lesbar.
+    // Registrierung und Abmeldung laufen deshalb über SECURITY-DEFINER-RPCs.
+    rpc: jest.fn(async (name: string, params: any) => {
+      rpcCalls.push({ name, params });
+      if (name === "register_device_token") {
+        return { data: null, error: opts.upsertError ?? null };
+      }
+      if (name === "unregister_device_token") {
+        return { data: null, error: opts.deleteError ?? null };
+      }
+      return { data: null, error: null };
+    }),
   };
 
   jest.doMock("../supabase", () => ({ supabase }));
@@ -130,7 +133,7 @@ const loadModule = async (opts: {
   // Require after mocks are in place (Jest in this repo does not support TS dynamic import()).
 
   const mod = require("../notifications");
-  return { mod, supabase, fromCalls, logger };
+  return { mod, supabase, fromCalls, rpcCalls, logger };
 };
 
 describe("services/notifications", () => {
@@ -170,8 +173,8 @@ describe("services/notifications", () => {
     expect(logger.reportError).toHaveBeenCalled();
   });
 
-  it("registerForPushNotificationsAsync returns token and upserts device_tokens", async () => {
-    const { mod, supabase } = await loadModule({
+  it("registerForPushNotificationsAsync returns token and registers it through the RPC", async () => {
+    const { mod, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       permissions: { existing: "granted", requested: "granted" },
@@ -180,14 +183,17 @@ describe("services/notifications", () => {
 
     const token = await mod.registerForPushNotificationsAsync("u1");
     expect(token).toBe("ExponentPushToken[abc]");
-    expect(
-      (supabase.from as unknown as jest.Mock).mock.calls.some(
-        (c) => c[0] === "device_tokens",
-      ),
-    ).toBe(true);
+    expect(rpcCalls).toContainEqual({
+      name: "register_device_token",
+      params: {
+        p_user_id: "u1",
+        p_token: "ExponentPushToken[abc]",
+        p_platform: "ios",
+      },
+    });
   });
 
-  it("registerForPushNotificationsAsync tolerates missing device_tokens table", async () => {
+  it("registerForPushNotificationsAsync tolerates a missing register_device_token function", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
@@ -200,7 +206,7 @@ describe("services/notifications", () => {
     expect(logger.logExpected).toHaveBeenCalled();
   });
 
-  it("registerForPushNotificationsAsync reports error on non-schema upsert error but still returns token", async () => {
+  it("registerForPushNotificationsAsync reports error on an unexpected registration error but still returns token", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,

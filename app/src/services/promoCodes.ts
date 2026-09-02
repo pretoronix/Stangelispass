@@ -17,24 +17,40 @@ export type PromoCode = {
   created_at: string;
 };
 
-export const listPromoCodes = async (): Promise<PromoCode[]> => {
+/**
+ * Promo-Codes sind für den Anon-Key gesperrt (Migration 017_rls_hardening.sql).
+ * Vorher war die Tabelle mit `USING (true)` öffentlich les- und schreibbar, der
+ * Anon-Key liegt im App-Bundle — der gesamte Code-Bestand war damit abziehbar
+ * und das Freischalt-Modell trivial umgehbar.
+ *
+ * Jeder Zugriff läuft jetzt über SECURITY-DEFINER-Funktionen:
+ * Einlösen prüft und bucht atomar, Ausgeben und Auflisten setzt `is_admin`
+ * voraus und zeigt nur die selbst erzeugten Codes.
+ */
+
+const isMissingFunctionError = (error: any) =>
+  !!error &&
+  (error.code === "PGRST202" ||
+    error.code === "42883" ||
+    isMissingTableError(error));
+
+export const listPromoCodes = async (
+  createdBy?: string | null,
+): Promise<PromoCode[]> => {
+  if (!createdBy) return [];
   try {
-    const { data, error } = await (supabase.from("promo_codes") as any)
-      .select("*")
-      .order("created_at", { ascending: false });
+    const { data, error } = await (supabase as any).rpc("list_promo_codes", {
+      p_created_by: createdBy,
+    });
     if (error) {
-      if (isMissingTableError(error)) return [];
+      if (isMissingFunctionError(error)) return [];
       throw error;
     }
     return (data as PromoCode[]) || [];
   } catch (e: any) {
-    if (isMissingTableError(e)) return [];
+    if (isMissingFunctionError(e)) return [];
     throw e;
   }
-};
-
-const generateCode = () => {
-  return Math.random().toString(36).slice(2, 10).toUpperCase();
 };
 
 export const createPromoCode = async (
@@ -42,20 +58,16 @@ export const createPromoCode = async (
   createdBy?: string | null,
   credits = 1,
 ): Promise<PromoCode | null> => {
-  const payload = {
-    code: generateCode(),
-    type,
-    credits,
-    created_by: createdBy || null,
-  };
+  if (!createdBy) return null;
 
-  const { data, error } = await (supabase.from("promo_codes") as any)
-    .insert(payload)
-    .select()
-    .single();
+  const { data, error } = await (supabase as any).rpc("create_promo_code", {
+    p_type: type,
+    p_created_by: createdBy,
+    p_credits: credits,
+  });
 
   if (error) {
-    if (isMissingTableError(error)) return null;
+    if (isMissingFunctionError(error)) return null;
     throw error;
   }
 
@@ -73,45 +85,36 @@ export const redeemPromoCode = async (
   user?: User | null;
 }> => {
   try {
-    const { data, error } = await (supabase.from("promo_codes") as any)
-      .select("*")
-      .eq("code", code)
-      .maybeSingle();
+    const { data, error } = await (supabase as any).rpc("redeem_promo_code", {
+      p_code: code,
+      p_user_id: userId,
+    });
 
     if (error) {
-      if (isMissingTableError(error))
+      if (isMissingFunctionError(error))
         return { ok: false, reason: "codes_unavailable" };
       throw error;
     }
 
-    const promo = data as PromoCode | null;
-    if (!promo) return { ok: false, reason: "invalid" };
-    if (promo.redeemed_by) return { ok: false, reason: "already_redeemed" };
-    if (promo.expires_at && new Date(promo.expires_at) < new Date())
-      return { ok: false, reason: "expired" };
+    const result = data as {
+      ok: boolean;
+      reason?: "invalid" | "already_redeemed" | "expired";
+      type?: PromoCodeType;
+      credits?: number;
+      user?: User | null;
+    } | null;
 
-    // Claim the code atomically: the `.is("redeemed_by", null)` guard ensures
-    // only one of two concurrent/double-tap redemptions wins. Without it the
-    // read-check-then-write above is racy and the same code could be redeemed
-    // (and its credits granted) more than once.
-    const { data: claimed, error: updateError } = await (
-      supabase.from("promo_codes") as any
-    )
-      .update({
-        redeemed_by: userId,
-        redeemed_at: new Date().toISOString(),
-        active: false,
-      })
-      .eq("id", promo.id)
-      .is("redeemed_by", null)
-      .select()
-      .maybeSingle();
-    if (updateError) throw updateError;
-    if (!claimed) return { ok: false, reason: "already_redeemed" };
+    if (!result) return { ok: false, reason: "invalid" };
+    if (!result.ok) return { ok: false, reason: result.reason || "invalid" };
 
-    return { ok: true, type: promo.type, credits: promo.credits || 1 };
+    return {
+      ok: true,
+      type: result.type,
+      credits: result.credits || 1,
+      user: result.user ?? null,
+    };
   } catch (e: any) {
-    if (isMissingTableError(e))
+    if (isMissingFunctionError(e))
       return { ok: false, reason: "codes_unavailable" };
     throw e;
   }

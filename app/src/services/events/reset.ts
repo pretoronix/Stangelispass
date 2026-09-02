@@ -15,7 +15,9 @@ export const resetEventData = async (): Promise<
     { table: "beer_stamps", filterColumn: "id" },
     { table: "achievements", filterColumn: "id" },
     { table: "notifications", filterColumn: "id" },
-    { table: "device_tokens", filterColumn: "id" },
+    // `device_tokens` bewusst nicht mehr: Push-Token sind Geräte-, keine
+    // Event-Daten, und die Tabelle ist seit Migration 017 für den Anon-Key
+    // gesperrt. Ein Reset hätte hier nur noch einen Fehler produziert.
     { table: "wall_of_fame", filterColumn: "id" },
     { table: "event_leader_snapshots", filterColumn: "id" },
     { table: "event_game_stats", filterColumn: "event_id" },

@@ -1,6 +1,5 @@
 import { supabase } from "./client";
 import { isMissingTableError } from "./helpers";
-import { updateUser } from "./users";
 import type { User } from "./types";
 import { logExpected, reportError } from "@/utils/logger";
 
@@ -14,30 +13,34 @@ export type LifetimePassCode = {
   created_at: string;
 };
 
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/**
+ * Lifetime-Pass-Codes sind für den Anon-Key gesperrt (Migration 017_rls_hardening.sql).
+ * Vorher lagen alle Codes offen les- und schreibbar hinter dem im App-Bundle
+ * enthaltenen Anon-Key. Ausgabe, Auflistung und Einlösung laufen jetzt über
+ * SECURITY-DEFINER-RPCs; der Client bekommt den Bestand nie zu sehen und kann
+ * `users.lifetime_pass` auch nicht mehr selbst setzen.
+ */
 
-const generateCode = () => {
-  const parts = [];
-  for (let i = 0; i < 3; i += 1) {
-    let segment = "";
-    for (let j = 0; j < 4; j += 1) {
-      segment +=
-        CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-    }
-    parts.push(segment);
-  }
-  return `LIFE-${parts.join("-")}`;
-};
+const isMissingFunctionError = (error: any) =>
+  !!error &&
+  (error.code === "PGRST202" ||
+    error.code === "42883" ||
+    isMissingTableError(error));
 
-export const listLifetimePassCodes = async (): Promise<LifetimePassCode[]> => {
-  const { data, error } = await (supabase.from("lifetime_pass_codes") as any)
-    .select("*")
-    .order("created_at", { ascending: false });
+export const listLifetimePassCodes = async (
+  createdBy?: string | null,
+): Promise<LifetimePassCode[]> => {
+  if (!createdBy) return [];
+
+  const { data, error } = await (supabase as any).rpc(
+    "list_lifetime_pass_codes",
+    { p_created_by: createdBy },
+  );
 
   if (error) {
-    if (isMissingTableError(error)) {
+    if (isMissingFunctionError(error)) {
       logExpected(
-        "table `lifetime_pass_codes` not found. Returning empty codes list.",
+        "rpc `list_lifetime_pass_codes` not available. Returning empty codes list.",
         "lifetime_pass",
       );
       return [];
@@ -50,34 +53,23 @@ export const listLifetimePassCodes = async (): Promise<LifetimePassCode[]> => {
 export const createLifetimePassCode = async (
   createdBy: string,
 ): Promise<LifetimePassCode | null> => {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const code = generateCode();
-    const { data, error } = await (supabase.from("lifetime_pass_codes") as any)
-      .insert({
-        code,
-        created_by: createdBy,
-      })
-      .select()
-      .single();
+  const { data, error } = await (supabase as any).rpc(
+    "create_lifetime_pass_code",
+    { p_created_by: createdBy },
+  );
 
-    if (error) {
-      if (isMissingTableError(error)) {
-        logExpected(
-          "table `lifetime_pass_codes` not found. Cannot create code.",
-          "lifetime_pass",
-        );
-        return null;
-      }
-      if ((error as any).code === "23505") {
-        continue;
-      }
-      throw error;
+  if (error) {
+    if (isMissingFunctionError(error)) {
+      logExpected(
+        "rpc `create_lifetime_pass_code` not available. Cannot create code.",
+        "lifetime_pass",
+      );
+      return null;
     }
-
-    return (data as LifetimePassCode) || null;
+    throw error;
   }
 
-  return null;
+  return (data as LifetimePassCode) || null;
 };
 
 export const redeemLifetimePassCode = async (
@@ -89,61 +81,31 @@ export const redeemLifetimePassCode = async (
     return { ok: false, reason: "empty_code" };
   }
 
-  const { data, error } = await (supabase.from("lifetime_pass_codes") as any)
-    .select("*")
-    .eq("code", normalizedCode)
-    .maybeSingle();
+  const { data, error } = await (supabase as any).rpc(
+    "redeem_lifetime_pass_code",
+    { p_code: normalizedCode, p_user_id: userId },
+  );
 
   if (error) {
-    if (isMissingTableError(error)) {
+    if (isMissingFunctionError(error)) {
       logExpected(
-        "table `lifetime_pass_codes` not found. Cannot redeem code.",
+        "rpc `redeem_lifetime_pass_code` not available. Cannot redeem code.",
         "lifetime_pass",
       );
       return { ok: false, reason: "codes_unavailable" };
     }
-    throw error;
+    reportError(error as Error, { scope: "lifetime_pass", action: "redeem" });
+    return { ok: false, reason: "redeem_failed" };
   }
 
-  if (!data) {
-    return { ok: false, reason: "invalid_code" };
-  }
+  const result = data as {
+    ok: boolean;
+    reason?: string;
+    user?: User | null;
+  } | null;
 
-  const record = data as LifetimePassCode;
-  if (record.redeemed_at) {
-    return { ok: false, reason: "already_redeemed" };
-  }
-  if (record.expires_at && new Date(record.expires_at).getTime() < Date.now()) {
-    return { ok: false, reason: "expired" };
-  }
+  if (!result) return { ok: false, reason: "codes_unavailable" };
+  if (!result.ok) return { ok: false, reason: result.reason || "invalid_code" };
 
-  const now = new Date().toISOString();
-  const { data: redeemed, error: redeemError } = await (
-    supabase.from("lifetime_pass_codes") as any
-  )
-    .update({
-      redeemed_by: userId,
-      redeemed_at: now,
-    })
-    .eq("id", record.id)
-    .is("redeemed_at", null)
-    .select()
-    .single();
-
-  if (redeemError || !redeemed) {
-    return { ok: false, reason: "already_redeemed" };
-  }
-
-  try {
-    const updatedUser = await updateUser(userId, {
-      subscription_tier: "lifetime",
-      lifetime_pass: true,
-      lifetime_pass_granted_at: now,
-      lifetime_pass_code: normalizedCode,
-    });
-    return { ok: true, user: updatedUser };
-  } catch (e) {
-    reportError(e as Error, { scope: "lifetime_pass", action: "update_user" });
-    return { ok: false, reason: "user_update_failed" };
-  }
+  return { ok: true, user: result.user ?? null };
 };
