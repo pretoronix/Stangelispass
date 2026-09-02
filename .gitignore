@@ -53,3 +53,6 @@ app/.npm_cache/*
 app/.expo/*
 app/.expo-shared/*
 app/.npm-cache/*
+
+# Claude Code local worktrees (created by `git worktree`, not project files)
+.claude/worktrees/
