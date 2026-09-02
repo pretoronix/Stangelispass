@@ -53,20 +53,36 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
         <Ionicons name={tierIcon as any} size={32} color={colors.primary} />
       </View>
 
+      {/*
+        Ohne aktive Käufe (IAP kommt erst in v1.1) gäbe es keinen Weg, Day- oder
+        Weekend-Pässe zu erwerben. Zähler für nicht erwerbbare Pässe lesen sich
+        für einen Reviewer wie ein halbfertiges Feature (Guideline 2.1), deshalb
+        werden sie ausgeblendet und der einzige echte Weg wird benannt.
+      */}
       <View style={styles.creditRow}>
         <View style={styles.creditItem}>
           <Text style={styles.creditLabel}>Free Events</Text>
           <Text style={styles.creditValue}>{freeCredits}</Text>
         </View>
-        <View style={styles.creditItem}>
-          <Text style={styles.creditLabel}>Day Passes</Text>
-          <Text style={styles.creditValue}>{dayCredits}</Text>
-        </View>
-        <View style={styles.creditItem}>
-          <Text style={styles.creditLabel}>Weekend Passes</Text>
-          <Text style={styles.creditValue}>{weekendCredits}</Text>
-        </View>
+        {purchasesEnabled && (
+          <>
+            <View style={styles.creditItem}>
+              <Text style={styles.creditLabel}>Day Passes</Text>
+              <Text style={styles.creditValue}>{dayCredits}</Text>
+            </View>
+            <View style={styles.creditItem}>
+              <Text style={styles.creditLabel}>Weekend Passes</Text>
+              <Text style={styles.creditValue}>{weekendCredits}</Text>
+            </View>
+          </>
+        )}
       </View>
+
+      {!purchasesEnabled && !isLifetime && (
+        <Text style={styles.passHint}>
+          Event passes are unlocked with a promo code — see Promo Codes below.
+        </Text>
+      )}
 
       {purchasesEnabled && !isLifetime && (
         <>
@@ -94,6 +110,12 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
 };
 
 const styles = StyleSheet.create({
+  passHint: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginTop: spacing.sm,
+  },
   premiumCard: {
     marginBottom: spacing.lg,
     borderWidth: 1,

@@ -23,6 +23,7 @@ jest.mock("expo-router", () => ({
 // Mock ionicons
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: "Ionicons",
+  MaterialCommunityIcons: "MaterialCommunityIcons",
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -433,12 +434,15 @@ describe("GUI Integrity Tests", () => {
       );
     });
 
-    it("shows the tier card with credit counts", async () => {
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+    it("shows the tier card with the free credit count", async () => {
+      const { getByText, queryByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
       expect(getByText(/Free Events/i)).toBeTruthy();
-      expect(getByText(/Day Passes/i)).toBeTruthy();
-      expect(getByText(/Weekend Passes/i)).toBeTruthy();
+      // Solange IAP aus ist (v1.0), gibt es keinen Kaufweg für Day-/Weekend-Pässe.
+      // Zähler für nicht erwerbbare Pässe lesen sich wie ein halbfertiges
+      // Feature (Guideline 2.1) und sind deshalb ausgeblendet.
+      expect(queryByText(/Day Passes/i)).toBeNull();
+      expect(queryByText(/Weekend Passes/i)).toBeNull();
     });
 
     // IAP is deferred to v1.1 (IAP_ENABLED === false). No purchase entry point
