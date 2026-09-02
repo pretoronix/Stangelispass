@@ -13,8 +13,12 @@ export const BADGES: Record<BadgeType, Badge> = {
   hat_trick: {
     id: "hat_trick",
     name: "Hat Trick",
-    description: "Drank 3 beers in under 1 hour.",
-    icon: "speedometer",
+    // Vorher: "Drank 3 beers in under 1 hour" — ein Achievement, das
+    // ausdrücklich Tempo prämiert, also Binge-Drinking auszeichnet
+    // (Audit-Befund 4.3). Die Badge-ID bleibt für bestehende Daten erhalten,
+    // Text und Bedingung sind entkoppelt von der Zeit.
+    description: "Logged 3 beers at the same event.",
+    icon: "beer",
     color: "#FFD700", // Gold
   },
   early_bird: {
@@ -84,29 +88,18 @@ export const checkAchievements = (
     unlocked.push("century_club");
   }
 
-  // 5. Hat Trick (3 beers in < 1 hr)
-  // Filter beers by this user
-  const userBeers = currentBeers.filter((b) => b.user_id === newBeer.user_id);
-  // Sort by time descending (newest first)
-  // We need to parse dates safely
-  const sortedBeers = [...userBeers, newBeer].sort(
-    (a, b) =>
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  // 5. Hat Trick: drei Biere desselben Nutzers im selben Event.
+  // Kein Zeitfenster mehr — vorher wurden drei Biere in unter einer Stunde
+  // prämiert, also ausdrücklich Binge-Drinking (Audit-Befund 4.3).
+  // Deckungsgleich mit der Trigger-Logik in 019_hat_trick_no_speed.sql.
+  const userBeers = [...currentBeers, newBeer].filter(
+    (b) =>
+      b.user_id === newBeer.user_id &&
+      (!newBeer.event_id || b.event_id === newBeer.event_id),
   );
 
-  if (sortedBeers.length >= 3) {
-    const b1 = sortedBeers[0];
-    const b3 = sortedBeers[2];
-
-    if (b1 && b3) {
-      const latest = new Date(b1.created_at).getTime();
-      const thirdLatest = new Date(b3.created_at).getTime();
-      const diffHours = (latest - thirdLatest) / (1000 * 60 * 60);
-
-      if (diffHours <= 1) {
-        unlocked.push("hat_trick");
-      }
-    }
+  if (userBeers.length >= 3) {
+    unlocked.push("hat_trick");
   }
 
   // 6. First Blood (First in event)

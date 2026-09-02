@@ -40,9 +40,12 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
     db.reset();
   });
 
-  describe('1. Hat Trick - "The Most Disputed Achievement"', () => {
-    test("Hat Trick unlocks at exactly 60 minutes (edge case)", () => {
-      // Given: User logs 3 beers spanning exactly 60 minutes
+  describe('1. Hat Trick - "Three at the same event"', () => {
+    // Die Badge hiess früher "3 Biere in unter 1 Stunde" und prämierte damit
+    // ausdrücklich Trinkgeschwindigkeit (Audit-Befund 4.3, Guideline 1.4.1).
+    // Seit Migration 019_hat_trick_no_speed.sql zählt sie drei Biere im selben
+    // Event — unabhängig vom Zeitraum. Diese Tests halten genau das fest.
+    test("unlocks on the third beer regardless of how fast they were logged", () => {
       const user = createTestUser();
       db.addUser(user);
       const event = createTestEvent();
@@ -50,20 +53,16 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
 
       const baseTime = new Date("2026-02-13T20:00:00Z");
 
-      // Beer 1: 20:00:00
       const beer1 = createTestBeer(user.id, event.id, baseTime.toISOString());
       db.addBeer(beer1);
 
-      // Beer 2: 20:30:00 (30 min later)
       const beer2Time = new Date(baseTime.getTime() + 30 * 60 * 1000);
       const beer2 = createTestBeer(user.id, event.id, beer2Time.toISOString());
       db.addBeer(beer2);
 
-      // Beer 3: 21:00:00 (exactly 60 min from Beer 1)
       const beer3Time = new Date(baseTime.getTime() + 60 * 60 * 1000);
       const beer3 = createTestBeer(user.id, event.id, beer3Time.toISOString());
 
-      // When: Check achievements for Beer 3
       const allBeers = db.getBeersForEvent(event.id);
       const badges = checkAchievements(
         allBeers.filter((b) => b.id !== beer3.id) as Beer[],
@@ -71,12 +70,10 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
         3,
       );
 
-      // Then: Hat Trick is unlocked (60 min <= 1 hour)
       expect(badges).toContain("hat_trick");
     });
 
-    test("Hat Trick FAILS at 61 minutes (critical edge case)", () => {
-      // Given: User logs 3 beers spanning 61 minutes
+    test("still unlocks when the three beers span several hours (no speed reward)", () => {
       const user = createTestUser();
       db.addUser(user);
       const event = createTestEvent();
@@ -84,20 +81,16 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
 
       const baseTime = new Date("2026-02-13T20:00:00Z");
 
-      // Beer 1: 20:00:00
       const beer1 = createTestBeer(user.id, event.id, baseTime.toISOString());
       db.addBeer(beer1);
 
-      // Beer 2: 20:30:00
-      const beer2Time = new Date(baseTime.getTime() + 30 * 60 * 1000);
+      const beer2Time = new Date(baseTime.getTime() + 120 * 60 * 1000);
       const beer2 = createTestBeer(user.id, event.id, beer2Time.toISOString());
       db.addBeer(beer2);
 
-      // Beer 3: 21:01:00 (61 min from Beer 1)
-      const beer3Time = new Date(baseTime.getTime() + 61 * 60 * 1000);
+      const beer3Time = new Date(baseTime.getTime() + 240 * 60 * 1000);
       const beer3 = createTestBeer(user.id, event.id, beer3Time.toISOString());
 
-      // When: Check achievements for Beer 3
       const allBeers = db.getBeersForEvent(event.id);
       const badges = checkAchievements(
         allBeers.filter((b) => b.id !== beer3.id) as Beer[],
@@ -105,51 +98,33 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
         3,
       );
 
-      // Then: Hat Trick is NOT unlocked (61 min > 1 hour)
+      expect(badges).toContain("hat_trick");
+    });
+
+    test("does not unlock before the third beer", () => {
+      const user = createTestUser();
+      db.addUser(user);
+      const event = createTestEvent();
+      db.addEvent(event);
+
+      const baseTime = new Date("2026-02-13T20:00:00Z");
+      const beer1 = createTestBeer(user.id, event.id, baseTime.toISOString());
+      db.addBeer(beer1);
+
+      const beer2Time = new Date(baseTime.getTime() + 10 * 60 * 1000);
+      const beer2 = createTestBeer(user.id, event.id, beer2Time.toISOString());
+
+      const allBeers = db.getBeersForEvent(event.id);
+      const badges = checkAchievements(
+        allBeers.filter((b) => b.id !== beer2.id) as Beer[],
+        beer2 as Beer,
+        2,
+      );
+
       expect(badges).not.toContain("hat_trick");
     });
 
-    test("Hat Trick with 4th beer in sequence (checks correct 3-beer window)", () => {
-      // Given: User logs 4 beers
-      const user = createTestUser();
-      db.addUser(user);
-      const event = createTestEvent();
-      db.addEvent(event);
-
-      const baseTime = new Date("2026-02-13T20:00:00Z");
-
-      // Beer 1: 20:00 (too old for final hat trick)
-      const beer1 = createTestBeer(user.id, event.id, baseTime.toISOString());
-      db.addBeer(beer1);
-
-      // Beer 2: 21:10 (start of hat trick window)
-      const beer2Time = new Date(baseTime.getTime() + 70 * 60 * 1000);
-      const beer2 = createTestBeer(user.id, event.id, beer2Time.toISOString());
-      db.addBeer(beer2);
-
-      // Beer 3: 21:40
-      const beer3Time = new Date(baseTime.getTime() + 100 * 60 * 1000);
-      const beer3 = createTestBeer(user.id, event.id, beer3Time.toISOString());
-      db.addBeer(beer3);
-
-      // Beer 4: 22:05 (55 min from Beer 2)
-      const beer4Time = new Date(baseTime.getTime() + 125 * 60 * 1000);
-      const beer4 = createTestBeer(user.id, event.id, beer4Time.toISOString());
-
-      // When: Check achievements for Beer 4
-      const allBeers = db.getBeersForEvent(event.id);
-      const badges = checkAchievements(
-        allBeers.filter((b) => b.id !== beer4.id) as Beer[],
-        beer4 as Beer,
-        4,
-      );
-
-      // Then: Hat Trick unlocked (last 3 beers within 55 min)
-      expect(badges).toContain("hat_trick");
-    });
-
-    test("Hat Trick: Different users should not interfere", () => {
-      // Given: 2 users, User 1 has Hat Trick, User 2 does not
+    test("counts only the logging user's own beers", () => {
       const user1 = createTestUser({ name: "Alice" });
       const user2 = createTestUser({ name: "Bob" });
       db.addUser(user1);
@@ -160,7 +135,7 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
 
       const baseTime = new Date("2026-02-13T20:00:00Z");
 
-      // User 1: 3 beers in 30 minutes (HAT TRICK)
+      // Alice: drei Biere → Hat Trick.
       const u1b1 = createTestBeer(user1.id, event.id, baseTime.toISOString());
       const u1b2 = createTestBeer(
         user1.id,
@@ -175,37 +150,29 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
       db.addBeer(u1b1);
       db.addBeer(u1b2);
 
-      // User 2: 3 beers over 2 hours (NO HAT TRICK)
+      // Bob: erst zwei Biere → noch kein Hat Trick, obwohl im selben Event
+      // insgesamt genug Biere liegen.
       const u2b1 = createTestBeer(user2.id, event.id, baseTime.toISOString());
       const u2b2 = createTestBeer(
         user2.id,
         event.id,
         new Date(baseTime.getTime() + 60 * 60 * 1000).toISOString(),
       );
-      const u2b3 = createTestBeer(
-        user2.id,
-        event.id,
-        new Date(baseTime.getTime() + 120 * 60 * 1000).toISOString(),
-      );
       db.addBeer(u2b1);
-      db.addBeer(u2b2);
 
-      // When: User 1 logs 3rd beer
       const allBeers = db.getBeersForEvent(event.id);
+
       const user1Badges = checkAchievements(
         allBeers.filter((b) => b.id !== u1b3.id) as Beer[],
         u1b3 as Beer,
         3,
       );
-
-      // When: User 2 logs 3rd beer
       const user2Badges = checkAchievements(
-        allBeers.filter((b) => b.id !== u2b3.id) as Beer[],
-        u2b3 as Beer,
-        3,
+        allBeers.filter((b) => b.id !== u2b2.id) as Beer[],
+        u2b2 as Beer,
+        2,
       );
 
-      // Then: User 1 has Hat Trick, User 2 does not
       expect(user1Badges).toContain("hat_trick");
       expect(user2Badges).not.toContain("hat_trick");
     });
