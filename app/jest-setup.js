@@ -9,8 +9,15 @@ import 'react-native-gesture-handler/jestSetup';
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
   MaterialIcons: () => null,
+  // MaterialCommunityIcons fehlte hier: jede Komponente, die es benutzt
+  // (SafeRideCard, ResponsibleDrinkingNotice, AgeGate), renderte damit ein
+  // undefined-Element und liess den Test mit "Element type is invalid" fallen.
+  MaterialCommunityIcons: () => null,
   FontAwesome: () => null,
+  FontAwesome5: () => null,
+  Feather: () => null,
   AntDesign: () => null,
+  Entypo: () => null,
 }));
 
 // Mock react-query async storage persister to avoid timers and open handles.

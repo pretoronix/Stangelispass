@@ -32,21 +32,50 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
     }
   };
 
-  const callTaxi = () => {
-    Linking.openURL("tel:0800800800"); // Example taxi number
+  // Vorher stand hier eine Beispiel-Nummer (`tel:0800800800`). Ein Platzhalter
+  // in einem Sicherheitspfad ist doppelt schlecht: sichtbarer Platzhalter
+  // (Guideline 2.1) und ein Notfall-Button, der ins Leere führt. Statt einer
+  // hartkodierten Nummer öffnet der Button jetzt die Taxi-Suche in der Karten-App
+  // — das funktioniert unabhängig vom Land, in dem die App benutzt wird.
+  const findTaxi = () => {
+    const url = Platform.select({
+      ios: "http://maps.apple.com/?q=Taxi",
+      android: "geo:0,0?q=Taxi",
+      default: "https://www.google.com/maps/search/Taxi",
+    }) as string;
+
+    Linking.canOpenURL(url)
+      .then((supported) =>
+        Linking.openURL(
+          supported ? url : "https://www.google.com/maps/search/Taxi",
+        ),
+      )
+      .catch(() => {
+        Linking.openURL("https://www.google.com/maps/search/Taxi").catch(
+          () => {},
+        );
+      });
   };
 
   if (stats.bac === 0) return null;
 
   return (
     <View style={styles.card}>
+      {/*
+        Die Karte hiess "Safe Ride Monitor" und zeigte unterhalb von 0,5 ‰ ein
+        grünes Häkchen — also faktisch grünes Licht zum Fahren, auf Basis einer
+        groben Widmark-Schätzung mit Default-Gewicht. Das ist ein Haftungsrisiko
+        und ein Ablehnungsgrund (Guideline 1.4.1, Physical Harm). Die Karte gibt
+        jetzt keine Fahrtauglichkeit mehr aus: neutrales Icon, neutrale Farbe,
+        und der Disclaimer steht immer da, nicht nur im Warnfall.
+      */}
       <View style={styles.header}>
         <MaterialCommunityIcons
-          name={stats.canDrive ? "check-circle" : "alert-circle"}
+          name="glass-mug-variant"
           size={24}
-          color={stats.canDrive ? colors.success : colors.error}
+          color={colors.textSecondary}
         />
-        <Text style={styles.title}>Safe Ride Monitor</Text>
+        <Text style={styles.title}>Get Home Safely</Text>
       </View>
 
       <View style={styles.statsRow}>
@@ -61,13 +90,15 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
         </View>
       </View>
 
-      {!stats.canDrive && (
-        <View style={styles.warningBox}>
-          <Text style={styles.warningText}>
-            You're over the limit. Please don't drive.
-          </Text>
-        </View>
-      )}
+      <View style={styles.warningBox}>
+        <Text style={styles.warningText}>Never drive after drinking.</Text>
+      </View>
+
+      <Text style={styles.disclaimer}>
+        Rough estimate based on the beers you logged, your weight and gender.
+        Not a measurement, not legal advice, and no indication that you are fit
+        to drive.
+      </Text>
 
       <View style={styles.buttonRow}>
         <TouchableOpacity
@@ -84,14 +115,14 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
 
         <TouchableOpacity
           style={[styles.button, styles.taxiButton]}
-          onPress={callTaxi}
+          onPress={findTaxi}
         >
           <MaterialCommunityIcons
-            name="phone"
+            name="map-marker"
             size={20}
             color={colors.textPrimary}
           />
-          <Text style={styles.buttonText}>Call Taxi</Text>
+          <Text style={styles.buttonText}>Find a Taxi</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -144,6 +175,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.error,
+  },
+  disclaimer: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginBottom: spacing.md,
   },
   warningText: {
     ...typography.body,

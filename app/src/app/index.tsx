@@ -56,6 +56,7 @@ import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 // Safety features
 import { estimateBAC } from "@/services/safety";
 import { SafeRideCard } from "@/components/features/SafeRideCard";
+import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 
 const showNoActiveRound = (message: string) => {
   Alert.alert("No Active Round", message);
@@ -284,6 +285,7 @@ export default function HomeScreen() {
           </View>
         }
         ListEmptyComponent={<HomeEmptyState />}
+        ListFooterComponent={<ResponsibleDrinkingNotice />}
       />
     </SafeAreaView>
   );

@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { User } from "@/services/supabase";
 import { useApp } from "@/providers/AppProvider";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
@@ -158,6 +159,8 @@ export default function AddBeerScreen() {
           showAnimation={showAnimation}
           handleAnimationComplete={handleAnimationComplete}
         />
+
+        <ResponsibleDrinkingNotice compact />
       </View>
     </SafeAreaView>
   );

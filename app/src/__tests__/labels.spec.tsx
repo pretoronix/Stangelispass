@@ -97,6 +97,7 @@ jest.mock("@/hooks/query", () => ({
 
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
+  MaterialCommunityIcons: () => null,
 }));
 
 jest.mock("expo-router", () => ({
