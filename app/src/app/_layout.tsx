@@ -15,6 +15,7 @@ import { AppProvider } from "@/providers/AppProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { AgeGate } from "@/components/AgeGate";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
@@ -53,7 +54,14 @@ export default function RootLayout() {
       <AppErrorBoundary>
         <QueryProvider>
           <AppProvider>
-            <RootLayoutContent />
+            {/*
+              Age-Gate umschliesst die gesamte App: Guideline 1.1.7 / 5.1.1
+              erwartet bei einer reinen Alkohol-Tracking-App eine blockierende
+              Altersabfrage, nicht nur ein Age-Rating in App Store Connect.
+            */}
+            <AgeGate>
+              <RootLayoutContent />
+            </AgeGate>
           </AppProvider>
         </QueryProvider>
       </AppErrorBoundary>
