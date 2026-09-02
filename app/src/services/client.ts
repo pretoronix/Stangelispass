@@ -74,6 +74,7 @@ function createNoopClient() {
       onAuthStateChange: () => ({ data: null }),
     },
     from: (_: string) => makeBuilder(),
+    rpc: (..._args: any[]) => makeBuilder(),
     channel: (_: string) => ({
       on: () => ({
         subscribe: () => ({
@@ -104,14 +105,12 @@ try {
   });
 } catch (e) {
   const errorMessage = (e && (e as any).message) || e;
-  if (process.env.NODE_ENV === "production") {
-    logWarn("Supabase not configured; aborting init", {
-      scope: "supabase",
-      action: "init",
-      metadata: { error: errorMessage },
-    });
-    throw e;
-  }
+  // Bewusst kein `throw` mehr, auch nicht in Production: dieses Modul wird beim
+  // App-Start importiert. Ein Wurf hier hiess sofortiger Absturz beim Öffnen der
+  // App, wenn die EAS-Environment-Variablen fehlen — für einen App-Review ein
+  // Ablehnungsgrund nach Guideline 2.1 (App Completeness).
+  // Stattdessen: Noop-Client, `isSupabaseConfigured === false`, und die UI zeigt
+  // einen erklärenden Zustand statt eines weissen Bildschirms.
   logWarn("Supabase not configured; using noop client", {
     scope: "supabase",
     action: "init",
