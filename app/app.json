@@ -21,7 +21,10 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Stängelispass verwendet die Kamera ausschliesslich zum Scannen von QR-Codes, damit du einem Event beitreten und anderen Teilnehmenden ein Bier eintragen kannst. Es werden keine Fotos oder Videos aufgenommen oder gespeichert.",
         "NSPhotoLibraryAddUsageDescription": "Stängelispass speichert deine Event-Sharecard als Bild in deiner Fotomediathek, wenn du im Teilen-Dialog «In Fotos sichern» wählst.",
-        "NSPhotoLibraryUsageDescription": "Stängelispass fragt den Zugriff auf die Fotomediathek nur ab, um deine Event-Sharecard dort zu sichern. Die App liest oder überträgt keine bestehenden Fotos."
+        "NSPhotoLibraryUsageDescription": "Stängelispass fragt den Zugriff auf die Fotomediathek nur ab, um deine Event-Sharecard dort zu sichern. Die App liest oder überträgt keine bestehenden Fotos.",
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -40,6 +43,13 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/adaptive-icon.png",
+          "color": "#1a1a2e"
+        }
+      ],
       [
         "expo-build-properties",
         {

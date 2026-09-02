@@ -82,11 +82,10 @@ auf der Seite sichtbar hervorgehoben. Vor dem Produktiv-Deploy ersetzen:
 - `[E-Mail einfügen]`
 
 **`public/support.html`**
-- `[Support-E-Mail einfügen]` — kommt zweimal vor (Kontakt-Block und Abschnitt
-  „Konto und Daten löschen")
+- `[Support-E-Mail einfügen]` — im Kontakt-Block
 - `[Übliche Antwortzeit einfügen, …]`
 
-Ebenfalls prüfen: das Datum „Zuletzt aktualisiert: 3. Juli 2026" in `privacy.html` und
+Ebenfalls prüfen: das Datum „Zuletzt aktualisiert" in `privacy.html` (21. August 2026) und
 `terms.html` (aus den Quell-Markdowns übernommen).
 
 Alle Platzhalter finden:
@@ -97,7 +96,10 @@ grep -rn 'class="placeholder"' web/legal/public
 
 ## Offener inhaltlicher Punkt
 
-Die Support-Seite beschreibt die Kontolöschung als Anfrage per E-Mail, weil im App-Code
-(`app/src`) kein In-App-Löschflow gefunden wurde. Apple Guideline 5.1.1(v) verlangt bei
-Konto-Registrierung eine Löschmöglichkeit **in der App**. Sobald der In-App-Flow existiert,
-den Abschnitt „Konto und Daten löschen" um den konkreten Pfad in der App ergänzen.
+_Erledigt (2026-08-21):_ Der In-App-Löschflow existiert (`Einstellungen → Account → „Delete Account“`,
+`app/src/components/settings/AccountSection.tsx` und die RPC `delete_user_account` aus
+`app/supabase/migrations/018_delete_user_account.sql`). Die Support-Seite und die Datenschutzerklärung
+beschreiben jetzt diesen Weg statt einer E-Mail-Anfrage.
+
+**Verbleibend vor dem Produktiv-Deploy:** nur noch die oben aufgeführten Betreiber-Platzhalter
+(Name/Firma, Adresse, Support-E-Mail, Antwortzeit).

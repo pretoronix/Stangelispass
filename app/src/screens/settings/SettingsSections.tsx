@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
+import Constants from "expo-constants";
 import { colors, spacing, typography } from "@/lib/theme";
 import type {
   Event,
@@ -32,7 +33,17 @@ import {
   LifetimePassSection,
   PromoCodeSection,
   UserSelectionGrid,
+  AccountSection,
+  LegalSection,
 } from "@/components/settings";
+import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
+
+// Die Versionsnummer kommt aus app.json, damit Footer und Store-Version nicht
+// auseinanderlaufen (der Footer zeigte fest verdrahtet v1.5.0 bei App-Version 1.0.0).
+const APP_VERSION =
+  (Constants as any)?.expoConfig?.version ||
+  (Constants as any)?.manifest?.version ||
+  "1.0.0";
 
 type UserManagement = ReturnType<typeof useUserManagement>;
 type NotificationPreferences = ReturnType<typeof useNotificationPreferences>;
@@ -252,8 +263,26 @@ export function SettingsSections({
         />
       </View>
 
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>Account</Text>
+        <AccountSection
+          userName={currentUser?.name}
+          deleting={userManagement.deletingAccount}
+          onDeleteAccount={userManagement.handleDeleteAccount}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>Legal</Text>
+        <LegalSection />
+      </View>
+
+      <View style={styles.section}>
+        <ResponsibleDrinkingNotice />
+      </View>
+
       <View style={styles.footer}>
-        <Text style={styles.footerText}>Stängelispass v1.5.0</Text>
+        <Text style={styles.footerText}>Stängelispass v{APP_VERSION}</Text>
         <Text style={styles.footerSubtext}>Crafted for Beer Lovers 🍻</Text>
       </View>
 

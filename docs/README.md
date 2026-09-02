@@ -12,6 +12,13 @@ User-facing guides and tutorials
 - User guide
 - Troubleshooting
 
+### 🧭 [/decisions](./decisions)
+Architecture Decision Records — je eine Datei pro Entscheidung, mit Kontext,
+verworfenen Alternativen und Konsequenzen
+- **[README.md](./decisions/README.md)** - Index aller ADRs
+- ADR 0001–0008: Entscheidungen der App-Store-Launch-Vorbereitung (Auth/RLS,
+  Account-Löschung, Age-Gate, Safe Ride, Achievements, Konfiguration, Rechtstexte, Sprache)
+
 ### 💻 [/development](./development)
 Developer documentation and technical guides
 - **[agents.md](./development/agents.md)** - Autonomous agent system guide

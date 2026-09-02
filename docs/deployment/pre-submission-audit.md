@@ -7,6 +7,11 @@ eine konkrete Fundstelle `pfad/datei:zeile`.
 
 ---
 
+> **Status 2026-08-21:** Die Befunde dieses Audits sind bis auf 5.1 (Platzhalter in
+> den Rechtstexten) behoben. Der aktuelle Stand pro Befund steht in
+> `docs/deployment/app-store-submission.md`. Dieses Dokument bleibt unverändert als
+> Aufnahme des Zustands vom 2026-08-16.
+
 ## Zusammenfassung
 
 > **6 BLOCKER — die App ist in diesem Zustand nicht einreichbar.**

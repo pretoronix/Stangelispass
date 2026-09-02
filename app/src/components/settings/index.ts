@@ -12,3 +12,5 @@ export { NotificationsSection } from "./NotificationsSection";
 export { UserSelectionGrid } from "./UserSelectionGrid";
 export { StartEventModal } from "./StartEventModal";
 export { LiveBeerLogSection } from "./LiveBeerLogSection";
+export { AccountSection } from "./AccountSection";
+export { LegalSection } from "./LegalSection";
