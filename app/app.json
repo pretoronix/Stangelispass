@@ -19,9 +19,9 @@
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Stängelispass verwendet die Kamera ausschliesslich zum Scannen von QR-Codes, damit du einem Event beitreten und anderen Teilnehmenden ein Bier eintragen kannst. Es werden keine Fotos oder Videos aufgenommen oder gespeichert.",
-        "NSPhotoLibraryAddUsageDescription": "Stängelispass speichert deine Event-Sharecard als Bild in deiner Fotomediathek, wenn du im Teilen-Dialog «In Fotos sichern» wählst.",
-        "NSPhotoLibraryUsageDescription": "Stängelispass fragt den Zugriff auf die Fotomediathek nur ab, um deine Event-Sharecard dort zu sichern. Die App liest oder überträgt keine bestehenden Fotos.",
+        "NSCameraUsageDescription": "Stängelispass uses the camera only to scan QR codes so you can join an event and log a beer for other participants. No photos or videos are captured or stored.",
+        "NSPhotoLibraryAddUsageDescription": "Stängelispass saves your event share card as an image to your photo library when you choose \"Save to Photos\" in the share sheet.",
+        "NSPhotoLibraryUsageDescription": "Stängelispass requests photo library access only to save your event share card there. The app does not read or upload any existing photos.",
         "UIBackgroundModes": [
           "remote-notification"
         ]

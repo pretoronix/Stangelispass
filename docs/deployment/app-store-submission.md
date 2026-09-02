@@ -31,7 +31,7 @@ noch von Hand passieren muss, und in welcher Reihenfolge.
 | 5.5 | Kein In-App-Link auf die Rechtstexte ([ADR 0007](../decisions/0007-rechtstexte-extern-basis-url-aus-env.md)) | **erledigt** | `LegalSection.tsx`, Settings → Legal |
 | 6.1 | Pass-Zähler ohne Kaufweg | **erledigt** | `PremiumTierCard` blendet sie ohne IAP aus und nennt den Promo-Code-Weg |
 | 6.3 | `expo-notifications` nicht als Plugin | **erledigt (Config)** | `app.json` plugins + `UIBackgroundModes`; APNs-Key siehe Abschnitt 3 |
-| 6.4 | UI Englisch, Store-Auftritt Deutsch ([ADR 0008](../decisions/0008-englisch-als-primaersprache.md)) | **Entscheidung: Englisch als Primärsprache** | Info.plist-Strings vor der Einreichung angleichen (siehe Abschnitt 2) |
+| 6.4 | UI Englisch, Store-Auftritt Deutsch ([ADR 0008](../decisions/0008-englisch-als-primaersprache.md)) | **erledigt** — Englisch als Primärsprache; Info.plist-Strings in `app.json` auf Englisch | `app/app.json` `infoPlist` |
 | 6.5 | `# Code Citations.md` in `src/` | **erledigt** | gelöscht |
 
 ---
@@ -68,9 +68,9 @@ Settings-Links ins Leere.
 
 ### 2.3 Info.plist-Strings auf Englisch
 
-Primärsprache im Store ist Englisch, die Purpose-Strings in `app/app.json` sind
-deutsch. Vor dem Build angleichen (`NSCameraUsageDescription`,
-`NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`).
+_Erledigt (2026-09-02):_ `NSCameraUsageDescription`,
+`NSPhotoLibraryAddUsageDescription` und `NSPhotoLibraryUsageDescription` in
+`app/app.json` sind auf Englisch. Nichts weiter zu tun.
 
 ---
 
