@@ -1,0 +1,76 @@
+import { supabase } from "./client";
+import { isMissingTableError } from "./helpers";
+import { unregisterPushToken } from "./notifications";
+import { reportError } from "@/utils/logger";
+
+/**
+ * Account-Löschung — App Store Guideline 5.1.1(v).
+ *
+ * Apple verlangt für jede App, die Account-Erstellung unterstützt, eine
+ * Löschmöglichkeit *innerhalb* der App: keine Support-Mail, kein Weblink.
+ * Stängelispass legt Profile über `addUser` an, also greift die Regel, obwohl
+ * es (Stand 1.0.0) keine Supabase-Auth-Session gibt.
+ *
+ * Die eigentliche Löschung passiert in der SECURITY-DEFINER-Funktion
+ * `public.delete_user_account` (Migration 018_delete_user_account.sql), damit
+ * sie transaktional über alle abhängigen Tabellen läuft und nicht davon
+ * abhängt, welche Rechte der Anon-Key gerade hat.
+ */
+
+export type DeleteAccountResult =
+  | { ok: true }
+  | { ok: false; reason: "unavailable" | "invalid_user" | "failed" };
+
+const isMissingFunctionError = (error: any) =>
+  !!error &&
+  (error.code === "PGRST202" ||
+    error.code === "42883" ||
+    isMissingTableError(error));
+
+export const deleteAccount = async (
+  userId: string,
+  pushToken?: string | null,
+): Promise<DeleteAccountResult> => {
+  if (!userId) return { ok: false, reason: "invalid_user" };
+
+  // Push-Token zuerst abmelden, damit das Gerät auch dann keine Nachrichten
+  // mehr bekommt, wenn der Löschlauf danach scheitert.
+  if (pushToken) {
+    try {
+      await unregisterPushToken(userId, pushToken);
+    } catch (e) {
+      reportError(e as Error, { scope: "account", action: "unregister_token" });
+    }
+  }
+
+  try {
+    const { data, error } = await (supabase as any).rpc("delete_user_account", {
+      p_user_id: userId,
+    });
+
+    if (error) {
+      if (isMissingFunctionError(error)) {
+        reportError(new Error("delete_user_account RPC missing"), {
+          scope: "account",
+          action: "delete_account",
+        });
+        return { ok: false, reason: "unavailable" };
+      }
+      throw error;
+    }
+
+    const result = data as { ok: boolean; reason?: string } | null;
+    if (!result) return { ok: false, reason: "unavailable" };
+    if (!result.ok) {
+      return {
+        ok: false,
+        reason: result.reason === "invalid_user" ? "invalid_user" : "failed",
+      };
+    }
+
+    return { ok: true };
+  } catch (e) {
+    reportError(e as Error, { scope: "account", action: "delete_account" });
+    return { ok: false, reason: "failed" };
+  }
+};

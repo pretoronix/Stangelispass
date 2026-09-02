@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { Alert } from "react-native";
 import { User, addUser, updateUser } from "@/services/supabase";
 import { registerForPushNotificationsAsync } from "@/services/notifications";
+import { deleteAccount } from "@/services/account";
 import {
   playHapticSelection,
   playHapticSuccess,
@@ -24,6 +25,7 @@ export const useUserManagement = ({
   const [newUserName, setNewUserName] = useState("");
   const [isNewUserAdmin, setIsNewUserAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const handleSelectUser = useCallback(
     async (user: User) => {
@@ -103,6 +105,89 @@ export const useUserManagement = ({
     setCurrentUser(null);
   }, [setCurrentUser]);
 
+  /**
+   * Account-Löschung (Guideline 5.1.1(v)).
+   *
+   * Zwei Stufen: der erste Dialog zählt auf, was gelöscht wird, der zweite ist
+   * die endgültige Bestätigung. Beides passiert in der App — kein Weblink, keine
+   * Support-Mail, wie von Apple gefordert.
+   */
+  const handleDeleteAccount = useCallback(async () => {
+    if (!currentUser) {
+      Alert.alert("No Account", "Select a profile before deleting it.");
+      return;
+    }
+
+    const runDeletion = async () => {
+      setDeletingAccount(true);
+      try {
+        const result = await deleteAccount(currentUser.id);
+        if (!result.ok) {
+          playHapticError();
+          Alert.alert(
+            "Deletion Failed",
+            result.reason === "unavailable"
+              ? "Account deletion is temporarily unavailable. Please try again later."
+              : "We could not delete your account. Please try again.",
+          );
+          return;
+        }
+
+        // Lokalen Zustand zurücksetzen: `setCurrentUser(null)` löscht auch den
+        // im SecureStore gespeicherten Profil-Eintrag (siehe useCurrentUser).
+        await setCurrentUser(null);
+        await refreshUsers();
+        playHapticSuccess();
+        Alert.alert(
+          "Account Deleted",
+          "Your profile and all related data have been permanently deleted.",
+        );
+      } catch (e) {
+        playHapticError();
+        Alert.alert("Deletion Failed", "We could not delete your account.");
+        reportError(e as Error, {
+          scope: "useUserManagement",
+          action: "delete_account",
+        });
+      } finally {
+        setDeletingAccount(false);
+      }
+    };
+
+    const confirmFinally = () => {
+      Alert.alert(
+        "Delete permanently?",
+        "This cannot be undone.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete Permanently",
+            style: "destructive",
+            onPress: () => {
+              runDeletion();
+            },
+          },
+        ],
+        { cancelable: true },
+      );
+    };
+
+    playHapticImpact();
+    Alert.alert(
+      "Delete Account",
+      `This permanently deletes the profile "${currentUser.name}" and everything attached to it:\n\n• your profile, including weight and gender\n• all logged beers and beer stamps\n• achievements and Wall of Fame entries\n• comments and toasts\n• event memberships and push tokens\n\nEvents you started stay available for the other participants, but are no longer linked to you.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Continue",
+          style: "destructive",
+          onPress: confirmFinally,
+        },
+      ],
+      { cancelable: true },
+    );
+  }, [currentUser, refreshUsers, setCurrentUser]);
+
   const handleUpdateUserField = useCallback(
     async (field: Partial<User>) => {
       if (!currentUser) return;
@@ -127,9 +212,11 @@ export const useUserManagement = ({
     isNewUserAdmin,
     setIsNewUserAdmin,
     loading,
+    deletingAccount,
     handleSelectUser,
     handleAddUser,
     handleLogout,
+    handleDeleteAccount,
     handleUpdateUserField,
   };
 };
