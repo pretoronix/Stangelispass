@@ -12,6 +12,17 @@ jest.mock("@tanstack/react-query", () => {
   };
 });
 
+jest.mock("@/hooks/useModeration", () => ({
+  useBlockedUsers: () => ({ data: [], isLoading: false }),
+  useUnblockUser: () => ({ mutate: jest.fn() }),
+  useContentReports: () => ({ data: [], isLoading: false }),
+  useResolveReport: () => ({ mutate: jest.fn(), isPending: false }),
+  useHiddenContent: () => ({ blockedUserIds: [], reportedCommentIds: [] }),
+  useReportContent: () => ({ mutate: jest.fn(), isPending: false }),
+  useBlockUser: () => ({ mutate: jest.fn() }),
+  useAdminDeleteComment: () => ({ mutate: jest.fn() }),
+}));
+
 // Mock Expo Router
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn() }),

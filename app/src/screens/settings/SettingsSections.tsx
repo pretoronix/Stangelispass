@@ -35,6 +35,8 @@ import {
   UserSelectionGrid,
   AccountSection,
   LegalSection,
+  ModerationSection,
+  BlockedMembersSection,
 } from "@/components/settings";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 
@@ -131,6 +133,11 @@ export function SettingsSections({
           isAdmin={isAdmin}
           hasCurrentUser={!!currentUser}
         />
+        {isAdmin && (
+          <View style={styles.subCard}>
+            <ModerationSection />
+          </View>
+        )}
       </View>
 
       {activeEvent && eventPermissions.canManageMembers && (
@@ -261,6 +268,11 @@ export function SettingsSections({
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionLabel}>Blocked Members</Text>
+        <BlockedMembersSection />
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionLabel}>Account</Text>
         <AccountSection
           userName={currentUser?.name}
@@ -291,6 +303,9 @@ export function SettingsSections({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  subCard: {
+    marginTop: spacing.sm,
   },
   scrollContent: {
     paddingTop: spacing.sm,
