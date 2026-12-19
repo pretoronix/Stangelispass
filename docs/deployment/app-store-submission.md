@@ -123,11 +123,16 @@ gegen die migrierte Datenbank durchspielen:
 Name, Health (Gewicht/Geschlecht), User Content (Bier-Logs, Kommentare), Device ID
 (Push-Token). Tracking: **nein**.
 
-**Review Notes** (Vorschlag):
+**Review Notes** (Kurzfassung; vollständiger, verbindlicher Text in
+`store-listing-copy.md` §8):
 
-> The app has no login. On first launch you confirm you are 18 or older, then create a
-> profile under Settings → Switch Member → Manage. Event passes are unlocked with a
-> promo code (Settings → Promo Codes); in-app purchases are disabled in this version.
-> Account deletion: Settings → Account → Delete Account.
+> The app has no login. On first launch you confirm you are 18 or older. Then open
+> Settings → "Switch Member" and select the prepared reviewer profile (it has the
+> organizer rights needed to start a round; new profiles cannot give themselves these
+> rights). Every profile gets one free round; further rounds are unlocked with the
+> provided promo code under Settings → "Promo Codes" → "Redeem Code". In-app purchases
+> are disabled in this version. Start a round via Home → "Start a Round", log a beer
+> via the "Add" tab → "Add 1 Beer!". Account deletion: Settings → "Account" →
+> "Delete Account".
 
 Store-Texte und Screenshots: `docs/deployment/store-listing-copy.md`.

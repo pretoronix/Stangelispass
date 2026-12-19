@@ -22,140 +22,207 @@
 
 ## 1. App-Name & Subtitle
 
+> **Sprache der Listing-Texte:** Primärsprache in ASC ist **Englisch**
+> (`docs/deployment/app-store-submission.md` §4), passend zur englischen App-UI.
+> Alle paste-fertigen Blöcke in §1–§5 sind darum englisch; eine optionale deutsche
+> Lokalisierung steht jeweils darunter. Die finale Feld-für-Feld-Fassung steht
+> gesammelt in **§6a**.
+>
+> **Regeln für alle Texte (geprüft, Stand dieses Commits):**
+> - **Guideline 1.4.3** — kein Wording, das schnelles, viel oder kompetitives Trinken
+>   bewirbt: keine „Rangliste/wer trinkt am meisten", kein „Challenge", kein Tempo,
+>   keine Streaks, keine Mengenziele. Framing: gemeinsam festhalten, Deckel/Rechnung
+>   führen, Erinnerungen, Verantwortung.
+> - **Guideline 3.1.1** — v1.0 hat keine In-App-Käufe. Keine Pässe, keine Preise,
+>   kein „mit Code freischalten" in irgendeinem Listing-Text oder Screenshot.
+> - **Ehrlichkeit** — jede Feature-Aussage ist am Code belegt (Tabelle in §3).
+
 ### App Name (max. 30 Zeichen)
 
 ```
 Stängelispass
 ```
 
-**13 Zeichen** ✅
+**13 Zeichen** ✅ (14 Bytes UTF-8 wegen `ä`; Apple zählt Zeichen)
 
 ### Subtitle (max. 30 Zeichen)
 
 ```
-Biertracker für deine Crew
+Beer tally for your crew
 ```
 
-**26 Zeichen** ✅
+**24 Zeichen** ✅
 
-Alternativen (falls der Name schon vergeben ist bzw. A/B-Test gewünscht):
+Alternativen:
 
-| Variante | Zeichen |
-| --- | --- |
-| `Biertracker für deine Crew` | 26 |
-| `Runden tracken mit Freunden` | 27 |
-| `Biere zählen im Freundeskreis` | 29 |
+| Variante | Zeichen | Hinweis |
+| --- | --- | --- |
+| `Beer tally for your crew` | 24 | **gewählt** |
+| `Keep the tab with friends` | 25 | ohne „Beer" → `beer` dann in Keywords aufnehmen |
+| `Your group's shared beer log` | 28 | |
+
+Deutsche Lokalisierung (optional): `Bierdeckel für deine Crew` (25 Zeichen).
+
+Verworfen (1.4.3): `Biertracker für deine Crew` war okay, aber die frühere Kombination mit
+„Rangliste" in den Keywords und „Wer trinkt am schnellsten?" im Promo-Text ergab
+ein kompetitives Gesamtbild.
 
 ---
 
-## 2. Keywords (max. 100 Zeichen)
+## 2. Keywords (max. 100 Bytes)
 
 ```
-bier,trinken,rangliste,freunde,gruppe,party,runde,zählen,statistik,promille,event,stammtisch,qr
+counter,tracker,log,friends,group,round,tab,bill,pub,bar,party,event,qr,stammtisch,badges,history
 ```
 
-**95 Zeichen** ✅
+**97 Bytes / 97 Zeichen** ✅ (reines ASCII)
 
 Regeln, die hier eingehalten sind:
-- Kommasepariert **ohne** Leerzeichen (Leerzeichen zählen als Zeichen und bringen kein Ranking).
-- Keine Wiederholung von Wörtern aus Name (`Stängelispass`) oder Subtitle
-  (`Biertracker`, `für`, `deine`, `Crew`) — Apple indexiert diese Felder bereits.
-- Kein Plural, wenn der Singular reicht (Apple matcht Wortstämme).
+- Kommasepariert **ohne** Leerzeichen.
+- Keine Wörter aus Name (`Stängelispass`) oder Subtitle (`Beer`, `tally`, `for`,
+  `your`, `crew`) — Apple indexiert diese Felder bereits.
+- Singular statt Plural, wo möglich (Apple matcht Wortstämme).
 - Keine Markennamen Dritter, keine Wettbewerberbegriffe.
+- **1.4.3:** keine Begriffe wie `drinking game`, `challenge`, `leaderboard`,
+  `rangliste`, `saufen`, `chug`, `promillerechner`.
 
-Reserve-Keywords für spätere Iterationen (falls Ranking-Optimierung nötig):
-`saufen`, `oktoberfest`, `wgleben`, `bestenliste`, `apero`, `feierabend`, `promillerechner`.
+Deutsche Lokalisierung (optional, 87 Zeichen / 88 Bytes):
+
+```
+zähler,trinkrunde,freunde,gruppe,runde,deckel,rechnung,kneipe,party,event,qr,stammtisch
+```
+
+**Gestrichen gegenüber der Vorfassung (1.4.3):** `rangliste`, `trinken`, `promille`;
+aus der Reserve-Liste `saufen`, `bestenliste`, `promillerechner`.
 
 ---
 
 ## 3. Description (max. 4000 Zeichen)
 
-> Zeichenzahl der folgenden Fassung: **ca. 2.480 Zeichen** ✅ (Limit 4000)
+> Englische Primärfassung: **2264 Zeichen** ✅ (Limit 4000). Gezählt per Skript, siehe §6a.
 
 ```
-Stängelispass macht aus dem gemeinsamen Feierabendbier ein Spiel: Wer hat heute
-die Nase vorn, wer schuldet der Runde noch was – und wer war der Held des Abends?
+Stängelispass is a shared beer log for your group of friends. Keep track of who had what during a night out, keep the tab straight, and look back on the evening together the next day.
 
-BIER LOGGEN IN ZWEI SEKUNDEN
-Ein Tipp, und das Bier ist eingetragen. Kein Formular, kein Login, keine Hürde.
-Wer will, ergänzt Sorte und Preis für die Kostenübersicht.
+ONE TAP TO LOG
+Pick a name and tap "Add 1 Beer!". No sign-up and no password - a profile is just a display name.
 
-QR-CODE STATT DISKUSSION
-Jede Person hat ihren eigenen QR-Code. Einmal scannen und der Eintrag landet beim
-richtigen Namen – auch wenn nur ein Handy am Tisch liegt. Die Kamera wird
-ausschliesslich zum Scannen genutzt, es werden keine Fotos gespeichert.
+QR CODES FOR THE TABLE
+Every member has a personal QR code. The organizer scans it and the entry lands under the right name, even if only one phone is on the table. Friends can also join a round by scanning. The camera is only used for scanning; no photos are taken or stored.
 
-EVENTS UND RUNDEN
-Startet eine Runde für den Abend, das Grillfest oder das Turnier. Alle Einträge,
-Statistiken und Ranglisten laufen sauber getrennt pro Event.
+ROUNDS
+Start a round for the barbecue, the pub night or the regulars' table. Entries, totals and costs are kept separate for each round.
 
-LIVE-RANGLISTE
-Die Bestenliste aktualisiert sich in Echtzeit auf allen Geräten. Tempo,
-Gesamtzahl und Platzierung immer im Blick.
+SHARED, LIVE TALLY
+The round's tally updates in real time on every phone, so the whole group sees the same numbers and nobody has to keep count on a beer mat.
 
-KOMMENTARE
-Jeder Eintrag lässt sich kommentieren. Die Sprüche vom Abend bleiben da, wo sie
-hingehören: beim Beweisstück.
+THE TAB
+The organizer sets a price per beer when starting a round, and everyone sees their running total. You settle up among yourselves - the app processes no payments. Export a round as a CSV file if you want to keep the numbers.
+
+WHO PAYS?
+Can't decide who gets the next one? One tap picks someone from the round at random. Just for fun - nothing is staked and no money changes hands in the app.
+
+COMMENTS
+Comment on any entry in the round history. The best lines of the night stay with the moment they belong to.
+
+BADGES
+Light-hearted badges such as Early Bird, Night Owl and Weekend Warrior. None of them reward drinking fast.
+
+LEGENDS GALLERY
+Finished rounds are kept in the Legends Gallery, so the stories of good nights stay with the group.
+
+NOTIFICATIONS
+Get a push notification when someone in your group starts a round.
+
+GET HOME SAFELY
+An optional, rough blood alcohol estimate (Widmark formula) with a clear reminder never to drive after drinking, plus buttons to open Uber or search for a taxi. It is not a measurement and never tells you that you are fit to drive.
+
+--------------------------------
+
+RESPONSIBILITY
+Stängelispass is for adults aged 18 and over. It does not sell alcohol, take orders or link to any vendor, and it does not set drinking goals or reward drinking speed.
+
+Drink responsibly. Know your limit, look after each other, and never drive after drinking.
+```
+
+> **Formatierungshinweis:** ASC zeigt reinen Text mit Zeilenumbrüchen. Keine Emojis.
+> Grossbuchstaben-Zwischenüberschriften funktionieren gut als Trennung.
+
+### Feature-Belege (jede Aussage der Description am Code geprüft)
+
+| Aussage | Beleg |
+| --- | --- |
+| „Add 1 Beer!" mit einem Tipp, kein Login, Profil = Name | `app/src/components/add/SelectedUserCard.tsx:43-47`; `app/src/services/users.ts:60-62` |
+| Persönlicher QR-Code, Organizer scannt und loggt | `app/src/components/features/QRGenerator.tsx` (Modi `log`/`participant_log`), `app/src/hooks/home/useScanHandler.ts:218-224` |
+| Runde per Scan beitreten | `app/src/hooks/home/useScanHandler.ts:107` (`joinEvent`), `QRGenerator.tsx:38` (`JOIN_EVENT`) |
+| Kamera nur zum Scannen | `app/src/components/features/QRScanner.tsx:94-96` |
+| Runden, getrennte Zählung | `app/src/services/events/lifecycle.ts`, Filter `beers.event_id` |
+| Live-Aktualisierung auf allen Geräten | `app/src/hooks/home/useHomeSubscriptions.ts:10-30` (Supabase Realtime), `app/src/config/featureFlags.ts:47` |
+| Preis pro Bier beim Rundenstart, eigene Summe | `app/src/hooks/home/useEventActions.ts:60-66`; `app/src/components/features/CostSummaryCard.tsx:28-63` („Your Total"); Profil „Current Round Spending" `app/src/app/profile.tsx:83` |
+| Keine Zahlungsabwicklung | `app/src/utils/home/homeHelpers.ts:41-43` (`calculateBill`, nur Anzeige) |
+| CSV-Export | `app/src/hooks/home/useExportData.ts:40-64`, Button `app/src/components/home/HomeHeader.tsx:110-115` |
+| „Who Pays?" Zufallsauswahl | `app/src/utils/home/homeHelpers.ts:18-30`, `HomeHeader.tsx:99-107` |
+| Kommentare an Einträgen in der History | `app/src/app/history.tsx:87`, `app/src/components/features/BeerLogItemWithComments.tsx` |
+| Badges Early Bird / Night Owl / Weekend Warrior, keins auf Tempo | `app/src/services/achievements.ts:13-58` (Hat Trick = „Logged 3 beers at the same event.") |
+| Legends Gallery mit abgeschlossenen Runden | `app/src/app/legends.tsx:52`, `app/src/components/features/WallOfFame.tsx`, Insert `app/src/services/events/lifecycle.ts:89` |
+| Push bei Rundenstart | `app/src/services/notifications.ts:311` (`enqueueNewRoundNotifications`), aufgerufen `app/src/hooks/useEventsQuery.ts:216` |
+| „Get Home Safely": Widmark-Schätzung, Nicht-fahren-Hinweis, Uber/Taxi | `app/src/components/features/SafeRideCard.tsx:19-58`, `:78-127`; `app/src/app/profile.tsx:94` |
+| 18+-Gate | `app/src/components/AgeGate.tsx:63-113` |
+| Verantwortungs-Satz (wörtlich wie in der App) | `app/src/components/features/ResponsibleDrinkingNotice.tsx:34` |
+
+**Gestrichen gegenüber der Vorfassung:**
+- „macht aus dem Feierabendbier ein Spiel: Wer hat heute die Nase vorn" → kompetitiv (1.4.3).
+- „LIVE-RANGLISTE … Tempo, Gesamtzahl und Platzierung" → Tempo/Ranking (1.4.3); jetzt „Shared, live tally".
+- „Statistik ernster nehmen als nötig", „Hall of Fame … MVP gekürt … Rekorde" → Mengen-Wettbewerb (der MVP ist im Code schlicht die Person mit den meisten Bieren, `lifecycle.ts:81-91`); jetzt neutral „Legends Gallery".
+- „Sorte und Preis" pro Bier → **falsch**: es gibt keine Biersorte; der Preis wird pro Runde vom Organizer gesetzt (`useEventActions.ts:60-66`).
+- „SHARECARDS – Ergebnisse als Bild teilen" → **falsch**: als Bild teilbar ist nur der QR-Code (`useQrSharing.ts`); das MVP-Teilen ist Text (`MVPModal.tsx:36-37`). Entfernt.
+- „PUSH … wenn dich jemand überholt, ein Kommentar reinkommt oder eine Runde endet" → Kommentar- und Rundenende-Push gibt es nicht; Überhol-Push existiert (`009_notifications_queue.sql`), wird aber aus 1.4.3-Gründen nicht beworben. Jetzt nur „Rundenstart".
+- „DEIN PROFIL … Promille-Schätzung … ob Fahren tabu ist" → umformuliert: die App sagt nie, dass man fahren darf.
+
+### Deutsche Lokalisierung (optional, 2403 Zeichen)
+
+```
+Stängelispass ist das gemeinsame Bier-Logbuch für deine Freunde. Haltet fest, wer was hatte, führt den Deckel sauber und schaut am nächsten Tag gemeinsam auf den Abend zurück.
+
+EIN TIPP ZUM EINTRAGEN
+Namen wählen, „Add 1 Beer!" tippen, fertig. Keine Registrierung, kein Passwort - ein Profil ist nur ein Anzeigename.
+
+QR-CODES FÜR DEN TISCH
+Jede Person hat einen eigenen QR-Code. Die Organisatorin scannt ihn und der Eintrag landet beim richtigen Namen, auch wenn nur ein Handy am Tisch liegt. Per Scan kann man auch einer Runde beitreten. Die Kamera wird nur zum Scannen genutzt, es werden keine Fotos aufgenommen oder gespeichert.
+
+RUNDEN
+Startet eine Runde für den Grillabend, die Kneipe oder den Stammtisch. Einträge, Summen und Kosten bleiben pro Runde getrennt.
+
+GEMEINSAM UND LIVE
+Die Strichliste der Runde aktualisiert sich in Echtzeit auf allen Handys. Alle sehen dieselben Zahlen, niemand muss auf dem Bierdeckel mitzählen.
+
+DER DECKEL
+Beim Start der Runde wird ein Preis pro Bier festgelegt, und alle sehen ihre laufende Summe. Abgerechnet wird unter euch - die App wickelt keine Zahlungen ab. Wer will, exportiert die Runde als CSV-Datei.
 
 WER ZAHLT?
-Ein Tipp, und die App würfelt aus, wer die nächste Runde übernimmt. Rein zum
-Spass — es wird kein Geld eingesetzt und keine Zahlung abgewickelt.
+Ihr könnt euch nicht einigen, wer die nächste übernimmt? Ein Tipp wählt zufällig jemanden aus der Runde. Rein zum Spass - es wird nichts eingesetzt und in der App fliesst kein Geld.
 
-KOSTENÜBERSICHT
-Wenn ihr Preise mitschreibt, seht ihr pro Event, was zusammengekommen ist. Die
-Zahlen tippt ihr selbst ein, die App wickelt nichts ab.
+KOMMENTARE
+Jeder Eintrag in der Verlaufsansicht lässt sich kommentieren. Die besten Sprüche des Abends bleiben da, wo sie hingehören.
 
-AUSZEICHNUNGEN
-Hat Trick, Early Bird, Night Owl, Century Club und mehr. Abzeichen für alle, die
-Statistik ernster nehmen als nötig.
+ABZEICHEN
+Augenzwinkernde Abzeichen wie Early Bird, Night Owl und Weekend Warrior. Keines davon belohnt schnelles Trinken.
 
-HALL OF FAME
-Am Ende jeder Runde wird der MVP gekürt und in die Legenden-Liste aufgenommen.
-Die Rekorde bleiben, auch wenn der Abend vorbei ist.
+LEGENDS GALLERY
+Abgeschlossene Runden landen in der Legends Gallery - so bleiben die Geschichten guter Abende in der Gruppe.
 
-SHARECARDS
-Ergebnisse als Bild teilen – für die Gruppenchat-Nachbesprechung am nächsten
-Morgen.
+BENACHRICHTIGUNGEN
+Push-Nachricht, wenn jemand aus deiner Gruppe eine Runde startet.
 
-PUSH-BENACHRICHTIGUNGEN
-Wenn dich jemand überholt, ein Kommentar reinkommt oder eine Runde endet.
-
-DEIN PROFIL
-Persönliche Statistiken, verdiente Abzeichen und – wenn du Gewicht und
-Geschlecht hinterlegst – eine grobe Promille-Schätzung nach der
-Widmark-Formel inklusive Hinweis, ob Fahren tabu ist.
+SICHER NACH HAUSE
+Eine optionale, grobe Promille-Schätzung (Widmark-Formel) mit dem klaren Hinweis, nach dem Trinken nie zu fahren, dazu Buttons für Uber oder die Taxi-Suche. Sie ist keine Messung und sagt nie, dass du fahrtüchtig bist.
 
 --------------------------------
 
 VERANTWORTUNG
+Stängelispass ist für Erwachsene ab 18 Jahren. Die App verkauft keinen Alkohol, nimmt keine Bestellungen an, verlinkt auf keine Händler, gibt keine Trinkziele vor und belohnt kein schnelles Trinken.
 
-Stängelispass ist eine Spass- und Protokoll-App für Erwachsene. Sie verkauft
-keinen Alkohol, vermittelt keine Bestellungen und fordert niemanden zum
-Übermässigen Trinken auf.
-
-Die Promille-Anzeige ist eine grobe Schätzung auf Basis der Widmark-Formel und
-ersetzt KEIN Messgerät. Verlasse dich niemals darauf, um zu entscheiden, ob du
-fahren kannst. Im Zweifel: Fahrzeug stehen lassen.
-
-Nutzung ab 18 Jahren. Bitte trinke verantwortungsvoll.
-```
-
-> **Formatierungshinweis:** App Store Connect zeigt reinen Text mit Zeilenumbrüchen.
-> Keine Emojis in der Description verwenden (Apple lehnt Emoji-Überladung gelegentlich ab),
-> Grossbuchstaben-Zwischenüberschriften sind erlaubt und funktionieren gut als visuelle Trennung.
-
-### Kürzestfassung (falls Localizations gekürzt werden müssen, ~490 Zeichen)
-
-```
-Stängelispass macht aus dem Feierabendbier ein Spiel. Bier mit einem Tipp
-eintragen, per QR-Code auch für Freunde, alles sauber getrennt nach Event.
-Live-Rangliste, Kommentare zu jedem Eintrag, Abzeichen, MVP-Kürung und eine
-Hall of Fame für legendäre Abende. Ergebnisse als Sharecard teilen.
-
-Kein Login nötig. Kein Alkoholverkauf, keine Vermittlung. Die optionale
-Promille-Schätzung ist nur ein Richtwert und ersetzt kein Messgerät.
-
-Ab 18 Jahren. Bitte trinke verantwortungsvoll.
+Trink verantwortungsvoll. Kenne dein Limit, achtet aufeinander und fahr nach dem Trinken nie selbst.
 ```
 
 ---
@@ -163,54 +230,140 @@ Ab 18 Jahren. Bitte trinke verantwortungsvoll.
 ## 4. Promotional Text (max. 170 Zeichen)
 
 ```
-Wer trinkt heute am schnellsten? Bier per Tipp oder QR-Code eintragen, Live-Rangliste checken, MVP küren. Ab 18 – und bitte verantwortungsvoll.
+Log every round with one tap, keep a shared tab and look back on good nights with friends. For adults 18+. Drink responsibly and never drive after drinking.
 ```
 
-**143 Zeichen** ✅
+**156 Zeichen** ✅
 
-> Der Promotional Text lässt sich **ohne neues Review** jederzeit ändern —
-> gut für Saison-Aktionen (Oktoberfest, Feierabend-Kampagnen).
+Deutsche Lokalisierung (optional, 156 Zeichen):
+
+```
+Runden mit einem Tipp festhalten, den Deckel gemeinsam führen, auf gute Abende zurückblicken. Ab 18. Trink verantwortungsvoll und fahr nach dem Trinken nie.
+```
+
+**Ersetzt (1.4.3):** „Wer trinkt heute am schnellsten? … Live-Rangliste checken, MVP küren."
+
+> Der Promotional Text lässt sich **ohne neues Review** jederzeit ändern. Auch bei
+> Saison-Aktionen gilt 1.4.3: kein Tempo, keine Mengen, keine Wettbewerbe.
 
 ---
 
 ## 5. What's New in This Version (v1.0.0)
 
 ```
-Willkommen bei Stängelispass – die erste Version ist da.
+Welcome to Stängelispass - the first version is here.
 
-• Bier mit einem Tipp eintragen, optional mit Sorte und Preis
-• QR-Codes, um Freunden am selben Tisch ein Bier einzutragen
-• Events und Runden mit getrennter Zählung
-• Live-Rangliste, die sich in Echtzeit auf allen Geräten aktualisiert
-• Kommentare zu jedem einzelnen Eintrag
-• Abzeichen, MVP-Kürung und Hall of Fame
-• Sharecards für den Gruppenchat
-• Push-Benachrichtigungen bei Überholmanövern und Rundenende
-• Optionale Promille-Schätzung im Profil (Richtwert, kein Messgerät)
+- Log a beer with one tap, no sign-up needed
+- Personal QR codes, so one phone on the table is enough
+- Rounds with separate tallies, synced live to every phone
+- A shared tab with a price per beer and CSV export
+- Comments on every entry in the round history
+- Light-hearted badges and the Legends Gallery
+- Push notification when a round starts
+- "Get Home Safely" card with a rough blood alcohol estimate and taxi shortcuts
 
-Feedback willkommen – schreib uns über die Support-Seite.
+For adults 18+. Drink responsibly. Feedback is welcome via the support page.
+```
+
+**559 Zeichen** ✅
+
+Deutsche Lokalisierung (optional, 555 Zeichen):
+
+```
+Willkommen bei Stängelispass - die erste Version ist da.
+
+- Bier mit einem Tipp eintragen, ohne Registrierung
+- Persönliche QR-Codes, ein Handy am Tisch reicht
+- Runden mit getrennter Zählung, live auf allen Handys
+- Gemeinsamer Deckel mit Preis pro Bier und CSV-Export
+- Kommentare zu jedem Eintrag im Verlauf
+- Augenzwinkernde Abzeichen und die Legends Gallery
+- Push-Nachricht, wenn eine Runde startet
+- Karte „Sicher nach Hause" mit grober Promille-Schätzung und Taxi-Abkürzungen
+
+Ab 18. Trink verantwortungsvoll. Feedback gern über die Support-Seite.
 ```
 
 ---
 
-## 6. URLs — **Platzhalter, vom Menschen zu füllen**
+## 6. URLs — ⛔ TODO: Domain noch nicht deployt
 
-Die Domain steht noch nicht fest. Die Legal-Seiten liegen unter `web/legal/` und
-werden auf Vercel deployt; die Routen sind bereits fix.
+> ⛔ **TODO (Mensch, vor Submit):** `<TODO-DOMAIN>` überall ersetzen, sobald
+> `web/legal` auf Vercel deployt ist (Schritt 5 in `app-store-todo.md`).
+> Der App-Default ist `https://stangelispass.app` (`app/src/config/legal.ts`); weicht
+> die echte Domain ab, muss sie auch dort bzw. per EAS-Env gesetzt werden.
+> **Bis dahin nichts davon in ASC eintragen.**
 
 | Feld in ASC | Wert | Pflicht | Status |
 | --- | --- | --- | --- |
-| Support URL | `https://<TODO-DOMAIN>/support` | ✅ Pflicht | ⛔ Domain fehlt |
-| Marketing URL | `https://<TODO-DOMAIN>` | optional | ⛔ Domain fehlt |
-| Privacy Policy URL | `https://<TODO-DOMAIN>/privacy` | ✅ Pflicht | ⛔ Domain fehlt |
-| AGB / Terms (EULA-Ersatz, App-Beschreibung) | `https://<TODO-DOMAIN>/terms` | optional | ⛔ Domain fehlt |
-| Impressum (DACH-Pflicht, in Support-Seite verlinken) | `https://<TODO-DOMAIN>/imprint` | rechtlich empfohlen | ⛔ Domain fehlt |
+| Support URL | `https://<TODO-DOMAIN>/support` | ✅ Pflicht | ⛔ TODO: Domain fehlt |
+| Marketing URL | `https://<TODO-DOMAIN>` | optional | ⛔ TODO: Domain fehlt |
+| Privacy Policy URL | `https://<TODO-DOMAIN>/privacy` | ✅ Pflicht | ⛔ TODO: Domain fehlt |
+| Terms (in Description/EULA verlinkbar) | `https://<TODO-DOMAIN>/terms` | optional | ⛔ TODO: Domain fehlt |
+| Impressum (DACH, von Support-Seite verlinkt) | `https://<TODO-DOMAIN>/imprint` | rechtlich empfohlen | ⛔ TODO: Domain fehlt |
 
 **Checkliste vor Submit:**
-1. Domain registrieren und in Vercel als Production-Domain verbinden.
-2. Alle vier Routen im Browser öffnen und auf HTTP 200 prüfen (`/privacy`, `/terms`, `/imprint`, `/support`).
+1. ⛔ TODO: Domain registrieren und in Vercel als Production-Domain verbinden.
+2. ⛔ TODO: Alle vier Routen im Browser öffnen und auf HTTP 200 prüfen (`/privacy`, `/terms`, `/imprint`, `/support`).
 3. Routen müssen **ohne Login** und **ohne Redirect auf einen App-Store-Link** erreichbar sein — Apple lehnt sonst ab.
-4. `<TODO-DOMAIN>` in diesem Dokument, in `app.json` (falls dort verlinkt) und in der In-App-Settings-Verlinkung ersetzen.
+4. ⛔ TODO: `<TODO-DOMAIN>` in diesem Dokument (§6 und §6a) ersetzen; In-App-Links kommen aus `app/src/config/legal.ts`.
+
+---
+
+## 6a. Final — paste-ready pro ASC-Feld (English, Primärsprache)
+
+> Zeichenzahlen per Python-Skript gezählt (`len()` = Zeichen, `len(s.encode("utf-8"))` = Bytes).
+> Blöcke 1:1 in die gleichnamigen ASC-Felder kopieren.
+
+| Feld | Limit | Zeichen | Bytes | Status |
+| --- | --- | --- | --- | --- |
+| Name | 30 | 13 | 14 | ✅ |
+| Subtitle | 30 | 24 | 24 | ✅ |
+| Keywords | 100 Bytes | 97 | 97 | ✅ |
+| Promotional Text | 170 | 156 | 156 | ✅ |
+| Description | 4000 | 2264 | 2266 | ✅ |
+| What's New | 4000 | 559 | 560 | ✅ |
+
+**Name**
+
+```
+Stängelispass
+```
+
+**Subtitle**
+
+```
+Beer tally for your crew
+```
+
+**Keywords**
+
+```
+counter,tracker,log,friends,group,round,tab,bill,pub,bar,party,event,qr,stammtisch,badges,history
+```
+
+**Promotional Text**
+
+```
+Log every round with one tap, keep a shared tab and look back on good nights with friends. For adults 18+. Drink responsibly and never drive after drinking.
+```
+
+**Description** — identisch mit dem englischen Block in §3 (dort kopieren; hier nicht
+dupliziert, damit die beiden Fassungen nicht auseinanderlaufen).
+
+**What's New** — identisch mit dem englischen Block in §5.
+
+**Support URL** — ⛔ TODO: Domain fehlt
+
+```
+https://<TODO-DOMAIN>/support
+```
+
+**Marketing URL** — ⛔ TODO: Domain fehlt (optional; leer lassen, falls keine eigene Landingpage)
+
+```
+https://<TODO-DOMAIN>
+```
 
 ---
 
@@ -227,63 +380,89 @@ werden auf Vercel deployt; die Routen sind bereits fix.
 - Reihenfolge in ASC = Reihenfolge unten. Screenshot 1 ist der wichtigste (wird in Suchergebnissen gezeigt).
 - Statusleiste: sauber halten (voller Akku, volles Signal, Uhrzeit `09:41`) — siehe Aufnahme-Anleitung.
 
+### 1.4.3- und 3.1.1-Regeln für alle Screenshots
+
+- **Nicht im Bild:** die Karte „Velocity (Pace) … Beers/hr" (`VelocityMetricCard`), die
+  „Hot Streak"-/Streak-Anzeige und das „… took the lead!"-Banner samt Konfetti im
+  `HomeHeader`, Meilenstein-Toasts. Vor der Aufnahme wegscrollen bzw. abwarten, bis
+  Banner verschwunden sind (Auto-Clear nach 3 s).
+- **Keine hohen Mengen:** moderate Testzahlen (siehe unten), keine Lifetime-Zähler im
+  dreistelligen Bereich, kein „Century Club" im Fokus.
+- **Keine Kaufflächen** (3.1.1): weder „Promo Codes", „Lifetime Pass" noch die
+  Premium-/Pass-Karte in Settings zeigen.
+- Der Hinweis „Drink responsibly …" (`ResponsibleDrinkingNotice`) darf und soll im
+  Bild bleiben, wo er ohnehin erscheint.
+
 ### Testdaten-Setup (einmalig, gilt für alle Screenshots)
 
-Vor der Aufnahme im Simulator anlegen (Settings → Nutzerverwaltung):
+Vor der Aufnahme im Simulator anlegen (Settings → „Admin Tools" → „Add Member";
+danach über Settings → „Switch Member" zurück auf das Organizer-Profil):
 
 - **5 Nutzer:** `Lena`, `Jonas`, `Mira`, `Timo`, `Fabi` — je ein Avatar/Emoji setzen.
-- **1 aktives Event:** Name `Grillabend bei Timo`, gestartet vor ~3 Stunden.
-- **Beer-Log:** Lena 7, Jonas 6, Mira 4, Timo 3, Fabi 2 Biere, Zeitstempel über die
-  letzten 3 Stunden verteilt (nicht alle in derselben Minute — sonst wirkt die Velocity-Anzeige tot).
+- **1 aktives Event:** gestartet vor ~3 Stunden, Preis pro Bier z. B. `4.50`.
+  (Der Rundenname wird beim Start fest als `Night Out` gesetzt,
+  `useEventActions.ts:66` — nicht als Caption-Versprechen verwenden.)
+- **Beer-Log (moderat):** Lena 4, Jonas 3, Mira 3, Timo 2, Fabi 2 Biere, Zeitstempel
+  locker über die letzten 3 Stunden verteilt.
 - **Kommentare:** mindestens 3 Kommentare an unterschiedlichen Einträgen, kurze
-  Texte ohne echte Namen Dritter, z. B. „Das war ein Halbes, zählt nicht!", „Rekordverdächtig", „Beweisfoto fehlt".
-- **Abzeichen:** so loggen, dass `Hat Trick` (3 Biere in unter 1 Stunde) und
-  `Early Bird` (Eintrag vor 18:00) bei Lena freigeschaltet sind.
-- **Hall of Fame:** mindestens ein abgeschlossenes Vor-Event mit gekürtem MVP,
-  damit der Legends-Screen nicht leer ist.
-- **Profil-Physiologie:** Gewicht 72 kg, Geschlecht gesetzt — sonst zeigt die
-  Promille-Karte nur Defaultwerte.
+  Texte ohne echte Namen Dritter und ohne Mengen-/Tempo-Bezug, z. B.
+  „Das war ein Halbes, zählt nicht!", „Prost auf Timos Grill", „Wer hat die Zange?".
+- **Abzeichen:** `Hat Trick` schaltet beim **3. Bier derselben Person im selben Event**
+  frei, unabhängig vom Zeitabstand (Commit `c73845c`, Migration
+  `019_hat_trick_no_speed.sql`) → ergibt sich bei Lena automatisch.
+  `Early Bird` (Eintrag vor 18:00) ebenfalls bei Lena freischalten.
+- **Vor-Events:** mindestens ein abgeschlossenes Vor-Event, damit History und
+  Legends Gallery nicht leer sind.
+- **Profil-Physiologie:** Gewicht 72 kg, Geschlecht gesetzt — nur relevant für den
+  Reserve-Screen „Get Home Safely".
 
-⚠️ Keine echten Personennamen, keine echten Fotos, keine Preise in Fremdwährung
-mit realen Lokalnamen. Keine Screenshots von Kaufflächen (IAP ist deaktiviert).
+⚠️ Keine echten Personennamen, keine echten Fotos, keine realen Lokalnamen.
 
 ### Die 5 Screens
 
-#### Screenshot 1 — Live-Rangliste (Home)
-- **App-Screen:** `app/src/app/index.tsx` (Home mit aktivem Event + Leaderboard)
-- **Testdaten:** aktives Event `Grillabend bei Timo`, 5 Nutzer mit obiger Verteilung, Lena auf Platz 1
-- **Caption (Overlay):** `Wer führt gerade?`
-- **Subcaption:** `Live-Rangliste, die sich bei jedem Bier aktualisiert.`
+Captions englisch (wie UI und Primärsprache); deutsche Variante in Klammern für eine
+optionale DE-Lokalisierung.
+
+#### Screenshot 1 — Gemeinsame Live-Strichliste (Home)
+- **App-Screen:** `app/src/app/index.tsx` (Home mit aktivem Event)
+- **Testdaten:** aktives Event, 5 Nutzer mit obiger Verteilung
+- **Caption:** `Everyone sees the same tally.` (`Alle sehen dieselbe Strichliste.`)
+- **Subcaption:** `Synced live to every phone at the table.` (`Live auf jedem Handy am Tisch.`)
+- Velocity-Karte, Hot-Streak und Leader-Banner **nicht** im Frame (s. o.).
 
 #### Screenshot 2 — Bier eintragen
 - **App-Screen:** `app/src/app/add.tsx` (Nutzer-Grid + ausgewählte Person)
-- **Testdaten:** `Jonas` ausgewählt, Sorte und Preis ausgefüllt, Button aktiv
-- **Caption:** `Ein Tipp. Eingetragen.`
-- **Subcaption:** `Sorte und Preis optional — für die Kostenübersicht.`
+- **Testdaten:** `Jonas` ausgewählt, Button „Add 1 Beer!" sichtbar
+- **Caption:** `One tap. Logged.` (`Ein Tipp. Eingetragen.`)
+- **Subcaption:** `No sign-up, no password.` (`Keine Registrierung, kein Passwort.`)
 
-#### Screenshot 3 — QR-Code fürs Peer-Logging
-- **App-Screen:** QR-Modal aus `app/src/app/add.tsx` → `components/features/QRGenerator.tsx` / `components/add/AddQrModal.tsx`
-- **Testdaten:** `Mira` ausgewählt, QR-Modus `log`, QR sichtbar gerendert
-- **Caption:** `Ein Handy reicht.`
-- **Subcaption:** `QR scannen und das Bier landet beim richtigen Namen.`
+#### Screenshot 3 — QR-Code für den Tisch
+- **App-Screen:** QR-Modal aus `app/src/app/add.tsx` → `components/add/AddQrModal.tsx` / `components/features/QRGenerator.tsx`
+- **Testdaten:** `Mira` ausgewählt, „User QR (Admin Log)", QR sichtbar gerendert
+- **Caption:** `One phone is enough.` (`Ein Handy reicht.`)
+- **Subcaption:** `Scan the code and the entry lands under the right name.` (`QR scannen, der Eintrag landet beim richtigen Namen.`)
 
-#### Screenshot 4 — Profil mit Abzeichen
-- **App-Screen:** `app/src/app/profile.tsx` (`ProfileHeader`, `ProfileStats`, `ProfileAchievements`)
-- **Testdaten:** `Lena` aktiv, mindestens 2 freigeschaltete Abzeichen sichtbar, Lifetime-Zähler > 50
-- **Caption:** `Deine Bilanz.`
-- **Subcaption:** `Statistiken und Abzeichen, die niemand gebraucht hat — aber alle wollen.`
-- ⚠️ Promille-Karte (`ProfileBACCard`) **nicht** als Verkaufsargument gross ins Bild rücken.
-  Falls sie sichtbar ist: einen niedrigen, unkritischen Wert zeigen und den Disclaimer-Text im Frame lassen.
+#### Screenshot 4 — Der Deckel (Kosten)
+- **App-Screen:** `app/src/app/profile.tsx`, Abschnitt „Current Round Spending"
+  (`components/features/CostSummaryCard.tsx`) und darunter die Abzeichen
+- **Testdaten:** `Lena` aktiv, 2 freigeschaltete Abzeichen (Hat Trick, Early Bird)
+- **Caption:** `Keep the tab straight.` (`Der Deckel stimmt.`)
+- **Subcaption:** `Everyone sees their own total. You settle up yourselves.` (`Alle sehen ihre Summe. Abgerechnet wird unter euch.`)
+- ⚠️ Promille-Karte („Soberness Estimator", `ProfileBACCard`) **nicht** im Frame.
 
-#### Screenshot 5 — Hall of Fame / Legends
-- **App-Screen:** `app/src/app/legends.tsx` (`components/features/WallOfFame.tsx`)
-- **Testdaten:** mindestens 3 abgeschlossene Events mit gekürten MVPs
-- **Caption:** `Legenden vergisst man nicht.`
-- **Subcaption:** `Nach jeder Runde wird der MVP gekürt.`
+#### Screenshot 5 — Verlauf mit Kommentaren
+- **App-Screen:** `app/src/app/history.tsx` (`components/features/BeerLogItemWithComments.tsx` / `CommentsList.tsx`)
+- **Testdaten:** Einträge mit den 3 Kommentaren von oben
+- **Caption:** `The best lines of the night.` (`Die besten Sprüche des Abends.`)
+- **Subcaption:** `Comment on any entry and remember the evening together.` (`Jeden Eintrag kommentieren, gemeinsam erinnern.`)
 
-**Optionaler Reserve-Screen** (falls einer der obigen leer/hässlich wirkt):
-Kommentar-Ansicht (`components/features/BeerLogItemWithComments.tsx` / `CommentsList.tsx`)
-mit Caption `Die Sprüche bleiben beim Beweisstück.`
+**Optionaler Reserve-Screen** — „Get Home Safely" (`components/features/SafeRideCard.tsx`
+auf Home): niedrigen, unkritischen Schätzwert zeigen, Disclaimer und Uber/Taxi-Buttons
+vollständig im Frame. Caption `Get home safely.` (`Sicher nach Hause.`), Subcaption
+`Never drive after drinking - one tap to a ride.`
+
+**Bewusst nicht als Screenshot:** Legends Gallery (`legends.tsx`) — zeigt pro Runde
+Gewinner + „BEERS"-Zahl, also einen Mengen-Wettbewerb (1.4.3-Risiko).
 
 ### Aufnahme-Anleitung (abarbeitbar)
 
@@ -302,7 +481,7 @@ mit Caption `Die Sprüche bleiben beim Beweisstück.`
    Toasts/Modals mehr offen sind.
 5. Zum Screen navigieren, kurz warten bis Animationen ausgelaufen sind, dann:
    ```
-   xcrun simctl io booted screenshot ~/Desktop/shots/6.9/01-leaderboard.png
+   xcrun simctl io booted screenshot ~/Desktop/shots/6.9/01-tally.png
    ```
    Dateinamen `01`…`05` verwenden — ASC übernimmt die Sortierung nicht automatisch.
 6. Auflösung verifizieren:
@@ -312,7 +491,7 @@ mit Caption `Die Sprüche bleiben beim Beweisstück.`
    Muss exakt `1320 × 2868` bzw. `1242 × 2688` ergeben. Abweichung → falscher Simulator.
 7. Alphakanal entfernen (Apple lehnt PNGs mit Alpha ab):
    ```
-   sips -s format jpeg -s formatOptions 95 ~/Desktop/shots/6.9/01-leaderboard.png --out 01-leaderboard.jpg
+   sips -s format jpeg -s formatOptions 95 ~/Desktop/shots/6.9/01-tally.png --out 01-tally.jpg
    ```
 8. Captions als Overlay setzen (Figma/Sketch-Template oder Fastlane `frameit`).
    Textgrösse so wählen, dass sie in der Store-Vorschau (ca. 1/3 Grösse) noch lesbar ist.
@@ -327,7 +506,7 @@ mit Caption `Die Sprüche bleiben beim Beweisstück.`
 
 ### App Preview Video (optional, für v1.0 nicht nötig)
 - 15–30 Sekunden, gleiche Zielauflösungen, nur echtes App-Material (kein Renderfilm).
-- Falls doch gedreht: keine Szene, die Trinkgeschwindigkeit glorifiziert.
+- Falls doch gedreht: keine Szene, die Trinkgeschwindigkeit, Mengen oder Ranglisten zeigt.
 
 ---
 
