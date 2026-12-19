@@ -25,7 +25,7 @@ import type { Beer } from "@/services/supabase";
 
 function NoUserView() {
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={[styles.centered, { backgroundColor: colors.background }]}>
         <Text style={styles.textMuted}>
           Please select a user in Settings first.
@@ -54,7 +54,7 @@ export default function ProfileScreen() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.navBar}>
           <Pressable onPress={() => router.back()} style={styles.backButton}>

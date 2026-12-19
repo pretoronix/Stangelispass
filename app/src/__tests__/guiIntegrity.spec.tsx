@@ -3,6 +3,8 @@ import { render, waitFor, act, fireEvent } from "@testing-library/react-native";
 import { AppProvider } from "@/providers/AppProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native";
+import { colors } from "@/lib/theme";
 
 jest.mock("@tanstack/react-query", () => {
   const actual = jest.requireActual("@tanstack/react-query");
@@ -37,10 +39,19 @@ jest.mock("@expo/vector-icons", () => ({
   MaterialCommunityIcons: "MaterialCommunityIcons",
 }));
 
-jest.mock("react-native-safe-area-context", () => ({
-  SafeAreaProvider: ({ children }: any) => <>{children}</>,
-  SafeAreaView: ({ children }: any) => <>{children}</>,
-}));
+jest.mock("react-native-safe-area-context", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    SafeAreaProvider: ({ children }: any) => <>{children}</>,
+    // Render a View that keeps the style so tests can check the background
+    // painted behind the status bar.
+    SafeAreaView: ({ children, style }: any) => (
+      <View testID="safe-area-view" style={style}>
+        {children}
+      </View>
+    ),
+  };
+});
 
 const defaultAppContext = {
   currentUser: { id: "u1", name: "Test User", is_admin: true },
@@ -531,6 +542,56 @@ describe("GUI Integrity Tests", () => {
       });
       await waitFor(() => expect(getByText(/Round History/i)).toBeTruthy());
       expect(getByText("Past rounds with your crew")).toBeTruthy();
+    });
+  });
+
+  // The SafeAreaView paints the strip behind the status bar; without the
+  // theme background it shows light grey in dark mode.
+  describe("Safe area background", () => {
+    const expectThemedSafeAreas = (getAllByTestId: (id: string) => any[]) => {
+      const safeAreas = getAllByTestId("safe-area-view");
+      expect(safeAreas.length).toBeGreaterThan(0);
+      safeAreas.forEach((node) => {
+        expect(StyleSheet.flatten(node.props.style)?.backgroundColor).toBe(
+          colors.background,
+        );
+      });
+    };
+
+    it("profile screen (logged in) uses the theme background", async () => {
+      mockAppContext.currentUser = {
+        id: "u1",
+        name: "Alice",
+        is_admin: false,
+      } as any;
+      const { getAllByTestId } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      expectThemedSafeAreas(getAllByTestId);
+    });
+
+    it("profile screen (no user) uses the theme background", async () => {
+      mockAppContext.currentUser = null as any;
+      const { getAllByTestId } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      expectThemedSafeAreas(getAllByTestId);
+    });
+
+    it.each([
+      ["home", HomeScreen],
+      ["add", AddBeerScreen],
+      ["history", HistoryScreen],
+      ["legends", LegendsScreen],
+      ["settings", SettingsScreen],
+    ])("%s screen uses the theme background", async (_name, Screen) => {
+      const { getAllByTestId } = await render(<Screen />, {
+        wrapper: AllProviders,
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expectThemedSafeAreas(getAllByTestId);
     });
   });
 });
