@@ -249,9 +249,15 @@ jest.mock("@/hooks/settings", () => ({
     refreshPromoCodes: jest.fn(),
     handleGeneratePromoCode: jest.fn(),
     handleRedeemPromoCode: jest.fn(),
-    handlePurchaseEventPass: jest.fn(),
-    handlePurchaseLifetime: jest.fn(),
-    iapEnabled: jest.requireActual("@/services/iap").IAP_ENABLED,
+    purchasesAvailable: true,
+    eventPassPrice: "CHF 4.00",
+    lifetimePrice: "CHF 49.00",
+    productsLoading: false,
+    purchasing: null,
+    restoring: false,
+    handleBuyEventPass: jest.fn(),
+    handleBuyLifetime: jest.fn(),
+    handleRestorePurchases: jest.fn(),
   }),
   useLifetimePasses: () => ({
     codes: [],
@@ -425,34 +431,28 @@ describe("GUI Integrity Tests", () => {
       await waitFor(() => expect(getByText(/Admin Tools/i)).toBeTruthy());
     });
 
-    it("shows the tier card with the free credit count", async () => {
-      const { getByText, queryByText } = await render(<SettingsScreen />, {
+    it("shows the tier card with the pass balance", async () => {
+      const { getByText } = await render(<SettingsScreen />, {
         wrapper: AllProviders,
       });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
       expect(getByText(/Free Events/i)).toBeTruthy();
-      // Solange IAP aus ist (v1.0), gibt es keinen Kaufweg für Day-/Weekend-Pässe.
-      // Zähler für nicht erwerbbare Pässe lesen sich wie ein halbfertiges
-      // Feature (Guideline 2.1) und sind deshalb ausgeblendet.
-      expect(queryByText(/Day Passes/i)).toBeNull();
-      expect(queryByText(/Weekend Passes/i)).toBeNull();
+      expect(getByText(/Event Passes/i)).toBeTruthy();
     });
 
-    // IAP is deferred to v1.1 (IAP_ENABLED === false). No purchase entry point
-    // may be reachable in v1.0 — a broken purchase flow is an App Store
-    // rejection under Guideline 2.1.
-    it("does not render any purchase call-to-action while IAP is disabled", async () => {
+    // v1.0 sells event passes via StoreKit (Guideline 3.1.1): buy buttons use
+    // the localized StoreKit price and Restore Purchases is reachable.
+    it("renders the in-app purchase actions with StoreKit prices and Restore Purchases", async () => {
       const { IAP_ENABLED } = jest.requireActual("@/services/iap");
-      expect(IAP_ENABLED).toBe(false);
+      expect(IAP_ENABLED).toBe(true);
 
-      const { queryByText, getByText } = await render(<SettingsScreen />, {
+      const { getByText } = await render(<SettingsScreen />, {
         wrapper: AllProviders,
       });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
-      expect(queryByText(/Buy Single Event/i)).toBeNull();
-      expect(queryByText(/Buy Weekend Unlimited/i)).toBeNull();
-      expect(queryByText(/Become a Supporter/i)).toBeNull();
-      expect(queryByText(/CHF/i)).toBeNull();
+      expect(getByText("Buy Event Pass (CHF 4.00)")).toBeTruthy();
+      expect(getByText("Buy Lifetime Pass (CHF 49.00)")).toBeTruthy();
+      expect(getByText("Restore Purchases")).toBeTruthy();
     });
 
     it("shows Event Administration only when active event and permissions exist", async () => {

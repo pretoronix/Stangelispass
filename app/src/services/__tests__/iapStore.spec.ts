@@ -8,8 +8,8 @@ const mockIap = {
   purchaseUpdatedListener: jest.fn(() => ({ remove: jest.fn() })),
 };
 
-jest.mock("expo-iap", () => mockIap, { virtual: true });
-jest.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+jest.mock("expo-iap", () => mockIap);
+jest.mock("react-native", () => ({ Platform: { OS: "ios", select: (o: any) => o.ios } }));
 
 import { createExpoIapStore, mapStoreError } from "@/services/iapStore";
 import { StoreError } from "@/services/iapService";

@@ -32,6 +32,7 @@ import { useScanHandler } from "@/hooks/home/useScanHandler";
 import { useEventActions } from "@/hooks/home/useEventActions";
 import { useExportData } from "@/hooks/home/useExportData";
 import { useHomeStats } from "@/hooks/home/useHomeStats";
+import { usePassPaywall } from "@/hooks/home/usePassPaywall";
 
 // Extracted components
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
@@ -42,7 +43,6 @@ import {
   selectRandomPayer,
   calculateBill,
   getEventDurationLabel,
-  getStartRoundPriceLabel,
 } from "@/utils/home/homeHelpers";
 import { getLeaderboardLinks } from "@/utils/links";
 
@@ -62,10 +62,6 @@ const showAdminRequired = (message: string) => {
   Alert.alert("Admin Required", message);
 };
 
-const showPassRequired = (message: string) => {
-  Alert.alert("Pass Required", message);
-};
-
 export default function HomeScreen() {
   const {
     currentUser,
@@ -76,7 +72,9 @@ export default function HomeScreen() {
     showRecap,
     setShowRecap,
     eventPermissions,
+    refreshUsers,
   } = useApp();
+  const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
 
   // Business logic & data hooks
   const {

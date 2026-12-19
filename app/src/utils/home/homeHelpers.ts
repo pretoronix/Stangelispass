@@ -1,10 +1,8 @@
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
-import {
-  EVENT_PASS_TYPE_DURATIONS_DAYS,
-  PASS_TYPE_PRICES_CHF,
-} from "@/utils/settings/settingsConstants";
-import type { Event } from "@/services/supabase";
+import { EVENT_PASS_TYPE_DURATIONS_DAYS } from "@/utils/settings/settingsConstants";
+import type { Event, User } from "@/services/supabase";
+import { getAvailableCredits, hasLifetimeAccess } from "@/services/eventPasses";
 
 interface BeerCount {
   userId: string;
@@ -42,8 +40,25 @@ export function calculateBill(totalBeers: number, beerPrice: number): number {
   return totalBeers * beerPrice;
 }
 
-export function getStartRoundPriceLabel(): string {
-  return `CHF ${PASS_TYPE_PRICES_CHF.day.toFixed(2)}`;
+/**
+ * Price shown on "Start a Round": the localized StoreKit price of one event
+ * pass, but only when the next round actually needs a purchase. Never a
+ * hardcoded amount; `null` = no price label.
+ */
+export function getStartRoundPriceLabel(
+  eventPassPrice: string | null | undefined,
+  user: Pick<
+    User,
+    | "free_event_credits"
+    | "paid_event_credits_day"
+    | "paid_event_credits_weekend"
+    | "lifetime_pass"
+    | "subscription_tier"
+  > | null,
+): string | null {
+  if (!eventPassPrice || !user || hasLifetimeAccess(user as User)) return null;
+  const { free, day, weekend } = getAvailableCredits(user as User);
+  return free + day + weekend > 0 ? null : eventPassPrice;
 }
 
 export function getEventDurationLabel(passType?: Event["pass_type"]): string {
