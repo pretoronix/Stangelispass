@@ -163,6 +163,13 @@ function RootLayoutContent() {
             href: null,
           }}
         />
+        {/* Deep-link-only route (shared leaderboard); keep it out of the tab bar. */}
+        <Tabs.Screen
+          name="leaderboard/[eventId]"
+          options={{
+            href: null,
+          }}
+        />
       </Tabs>
     </>
   );
