@@ -40,7 +40,8 @@ app ── finishTransaction() only if the response is ok:true
 
 The `appAccountToken` set at purchase time (= profile id) wins over
 `profileId`, so a replayed transaction is always credited to the profile it
-was bought for.
+was bought for. Exception: a lifetime restore whose original profile is not
+owned by the caller (e.g. after a reinstall) falls back to `profileId`.
 
 ## Configuration
 

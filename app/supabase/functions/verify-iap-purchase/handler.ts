@@ -167,32 +167,50 @@ export async function handleVerifyIapRequest(req: Request, deps: VerifyIapDeps):
   const tx = validateTransaction(payload, deps.config);
   if (!tx.ok) return json(422, { ok: false, reason: tx.reason });
 
-  let result: { ok?: boolean; status?: string; reason?: string } | null = null;
-  try {
-    const res = await deps.fetch(`${deps.config.supabaseUrl}/rest/v1/rpc/process_iap_transaction`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: deps.config.serviceRoleKey,
-        Authorization: `Bearer ${deps.config.serviceRoleKey}`,
-      },
-      body: JSON.stringify({
-        p_auth_uid: authUid,
-        // A purchase made for a specific profile (appAccountToken) is always
-        // credited to that profile, also when replayed later from another one.
-        p_profile_id: tx.appAccountToken ?? profileId.toLowerCase(),
-        p_transaction_id: tx.transactionId,
-        p_original_transaction_id: tx.originalTransactionId,
-        p_product_id: tx.product.id,
-        p_product_kind: tx.product.kind,
-        p_credits: tx.credits,
-        p_environment: tx.environment,
-        p_purchased_at: tx.purchasedAt,
-      }),
-    });
-    if (res.ok) result = await res.json();
-  } catch {
-    result = null;
+  const processFor = async (
+    targetProfileId: string,
+  ): Promise<{ ok?: boolean; status?: string; reason?: string } | null> => {
+    try {
+      const res = await deps.fetch(`${deps.config.supabaseUrl}/rest/v1/rpc/process_iap_transaction`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: deps.config.serviceRoleKey,
+          Authorization: `Bearer ${deps.config.serviceRoleKey}`,
+        },
+        body: JSON.stringify({
+          p_auth_uid: authUid,
+          p_profile_id: targetProfileId,
+          p_transaction_id: tx.transactionId,
+          p_original_transaction_id: tx.originalTransactionId,
+          p_product_id: tx.product.id,
+          p_product_kind: tx.product.kind,
+          p_credits: tx.credits,
+          p_environment: tx.environment,
+          p_purchased_at: tx.purchasedAt,
+        }),
+      });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // A purchase made for a specific profile (appAccountToken) is credited to
+  // that profile, also when it is replayed later while another one is active.
+  const requested = profileId.toLowerCase();
+  let result = await processFor(tx.appAccountToken ?? requested);
+  // Restore of a non-consumable after a reinstall: the original profile may
+  // belong to an old installation, so fall back to the caller's own profile.
+  if (
+    result &&
+    !result.ok &&
+    (result.reason === "not_owner" || result.reason === "invalid_user") &&
+    tx.product.kind === "non_consumable" &&
+    tx.appAccountToken &&
+    tx.appAccountToken !== requested
+  ) {
+    result = await processFor(requested);
   }
 
   if (!result) return json(502, { ok: false, reason: "server_error" });

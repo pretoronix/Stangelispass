@@ -115,6 +115,38 @@ describe("verify-iap-purchase handler", () => {
     expect(rpcBody().p_profile_id).toBe(OTHER_PROFILE);
   });
 
+  it("restores a lifetime pass onto the caller's profile when the original profile is gone", async () => {
+    const bodies: any[] = [];
+    const { deps } = makeDeps();
+    const base = deps.fetch;
+    deps.fetch = (async (url: string, init: RequestInit = {}) => {
+      if (url.endsWith("/rpc/process_iap_transaction")) {
+        const body = JSON.parse(String(init.body));
+        bodies.push(body);
+        const reason = body.p_profile_id === OTHER_PROFILE ? "not_owner" : undefined;
+        return new Response(JSON.stringify(reason ? { ok: false, reason } : { ok: true, status: "restored" }));
+      }
+      return base(url, init);
+    }) as typeof fetch;
+    const jws = await signTestJws({
+      ...basePayload,
+      productId: "com.stangelispass.app.lifetime",
+      type: "Non-Consumable",
+      appAccountToken: OTHER_PROFILE,
+    });
+    const res = await call({ signedTransaction: jws, profileId: PROFILE }, deps);
+    expect(res.json).toMatchObject({ ok: true, status: "restored" });
+    expect(bodies.map((b) => b.p_profile_id)).toEqual([OTHER_PROFILE, PROFILE]);
+  });
+
+  it("never moves a consumable to another profile than the one it was bought for", async () => {
+    const { deps, calls } = makeDeps({ rpc: { status: 200, body: { ok: false, reason: "not_owner" } } });
+    const jws = await signTestJws({ ...basePayload, appAccountToken: OTHER_PROFILE });
+    const res = await call({ signedTransaction: jws, profileId: PROFILE }, deps);
+    expect(res.status).toBe(403);
+    expect(calls.filter((c) => c.url.endsWith("/rpc/process_iap_transaction"))).toHaveLength(1);
+  });
+
   it("multiplies credits by the purchased quantity", async () => {
     const { deps, rpcBody } = makeDeps();
     await call({ signedTransaction: await signTestJws({ ...basePayload, quantity: 3 }), profileId: PROFILE }, deps);
