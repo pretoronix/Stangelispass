@@ -31,10 +31,6 @@ jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: any) => <>{children}</>,
 }));
 
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
-}));
-
 const defaultAppContext = {
   currentUser: { id: "u1", name: "Test User", is_admin: true },
   setCurrentUser: jest.fn(),
@@ -126,15 +122,6 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: jest.fn(() => ({ isOnline: true })),
 }));
 
-jest.mock("@/hooks/home/useLeaderboardAnnouncements", () => ({
-  useLeaderboardAnnouncements: jest.fn(() => ({
-    leaderAnnouncement: null,
-    streakAnnouncement: null,
-    showConfetti: false,
-    setShowConfetti: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/home/useScanHandler", () => ({
   useScanHandler: jest.fn(() => ({
     handleScan: jest.fn(),
@@ -163,14 +150,6 @@ jest.mock("@/hooks/home/useExportData", () => ({
   })),
 }));
 
-jest.mock("@/hooks/usePacePreset", () => ({
-  usePacePreset: jest.fn(() => ({
-    savedPace: null,
-    savePace: jest.fn(),
-    clearSavedPace: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/useWallOfFame", () => ({
   useUserToasts: jest.fn(() => ({ data: [] })),
   useBeerClink: jest.fn(() => ({ toggleToast: jest.fn(), isLoading: false })),
@@ -194,10 +173,6 @@ jest.mock("@/components/features/InviteModal", () => ({
 
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: () => null,
-}));
-
-jest.mock("@/components/animations/Confetti", () => ({
-  Confetti: () => null,
 }));
 
 jest.mock("@/components/features/SafeRideCard", () => ({
@@ -338,7 +313,9 @@ describe("GUI Integrity Tests", () => {
   describe("Home Screen", () => {
     it("renders initial state with no active round", async () => {
       mockAppContext.activeEvent = null;
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/No active round/i)).toBeTruthy();
       expect(getByText(/Start a Round/i)).toBeTruthy();
     });
@@ -349,7 +326,9 @@ describe("GUI Integrity Tests", () => {
         name: "Friday Beers",
         created_at: new Date().toISOString(),
       };
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText("Friday Beers")).toBeTruthy();
     });
 
@@ -359,7 +338,9 @@ describe("GUI Integrity Tests", () => {
         { userId: "u1", name: "Alice", count: 5 },
         { userId: "u2", name: "Bob", count: 3 },
       ];
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText("Alice")).toBeTruthy();
       expect(getByText("Bob")).toBeTruthy();
       expect(getByText("5")).toBeTruthy();
@@ -369,7 +350,9 @@ describe("GUI Integrity Tests", () => {
     it('disables "End" button for non-admins', async () => {
       mockAppContext.activeEvent = { id: "e1", name: "Friday Beers" };
       mockAppContext.eventPermissions.canCloseEvent = false;
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
 
       const endButton = getByText(/End/i);
       expect(endButton).toBeTruthy();
@@ -382,7 +365,9 @@ describe("GUI Integrity Tests", () => {
         { id: "u1", name: "Alice", is_admin: false },
         { id: "u2", name: "Bob", is_admin: false },
       ];
-      const { getByText } = await render(<AddBeerScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<AddBeerScreen />, {
+        wrapper: AllProviders,
+      });
       await act(async () => {
         await Promise.resolve();
       });
@@ -393,7 +378,9 @@ describe("GUI Integrity Tests", () => {
 
     it("shows action buttons when a user is selected", async () => {
       mockAppContext.users = [{ id: "u1", name: "Alice", is_admin: false }];
-      const { getByText } = await render(<AddBeerScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<AddBeerScreen />, {
+        wrapper: AllProviders,
+      });
 
       await act(async () => {
         fireEvent.press(getByText("Alice"));
@@ -406,36 +393,42 @@ describe("GUI Integrity Tests", () => {
 
   describe("History Screen", () => {
     it("renders correctly", async () => {
-      const { getAllByText } = await render(<HistoryScreen />, { wrapper: AllProviders });
+      const { getAllByText } = await render(<HistoryScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() =>
         expect(getAllByText(/History/i).length).toBeGreaterThan(0),
       );
     });
 
     it("shows empty state", async () => {
-      const { getByText } = await render(<HistoryScreen />, { wrapper: AllProviders });
-      await waitFor(() =>
-        expect(getByText(/History is empty/i)).toBeTruthy(),
-      );
+      const { getByText } = await render(<HistoryScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() => expect(getByText(/History is empty/i)).toBeTruthy());
     });
   });
 
   describe("Settings Screen", () => {
     it("renders correctly", async () => {
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Settings/i)).toBeTruthy());
       expect(getByText(/Notifications/i)).toBeTruthy();
     });
 
     it("shows Admin Tools section", async () => {
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
-      await waitFor(() =>
-        expect(getByText(/Admin Tools/i)).toBeTruthy(),
-      );
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() => expect(getByText(/Admin Tools/i)).toBeTruthy());
     });
 
     it("shows the tier card with the free credit count", async () => {
-      const { getByText, queryByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText, queryByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
       expect(getByText(/Free Events/i)).toBeTruthy();
       // Solange IAP aus ist (v1.0), gibt es keinen Kaufweg für Day-/Weekend-Pässe.
@@ -452,7 +445,9 @@ describe("GUI Integrity Tests", () => {
       const { IAP_ENABLED } = jest.requireActual("@/services/iap");
       expect(IAP_ENABLED).toBe(false);
 
-      const { queryByText, getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { queryByText, getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
       expect(queryByText(/Buy Single Event/i)).toBeNull();
       expect(queryByText(/Buy Weekend Unlimited/i)).toBeNull();
@@ -463,11 +458,15 @@ describe("GUI Integrity Tests", () => {
     it("shows Event Administration only when active event and permissions exist", async () => {
       mockAppContext.activeEvent = { id: "e1", name: "Test Event" };
       mockAppContext.eventPermissions.canManageMembers = true;
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/Event Administration/i)).toBeTruthy();
 
       mockAppContext.activeEvent = null;
-      const { unmount, queryByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { unmount, queryByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(queryByText(/Event Administration/i)).toBeNull();
       unmount();
     });
@@ -477,7 +476,9 @@ describe("GUI Integrity Tests", () => {
         { id: "u1", name: "Alice", is_admin: false },
         { id: "u2", name: "Bob", is_admin: false },
       ];
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/Switch Member/i)).toBeTruthy();
       expect(getByText("Alice")).toBeTruthy();
       expect(getByText("Bob")).toBeTruthy();
@@ -487,13 +488,25 @@ describe("GUI Integrity Tests", () => {
   describe("Profile Screen", () => {
     it("renders no user view when no current user", async () => {
       mockAppContext.currentUser = null as any;
-      const { getByText } = await render(<ProfileScreen />, { wrapper: AllProviders });
-      await waitFor(() => expect(getByText(/Please select a user/i)).toBeTruthy());
+      const { getByText } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() =>
+        expect(getByText(/Please select a user/i)).toBeTruthy(),
+      );
     });
 
     it("renders profile content when user is logged in", async () => {
-      mockAppContext.currentUser = { id: "u1", name: "Alice", is_admin: false, weight_kg: 70, gender: "female" } as any;
-      const { getByText } = await render(<ProfileScreen />, { wrapper: AllProviders });
+      mockAppContext.currentUser = {
+        id: "u1",
+        name: "Alice",
+        is_admin: false,
+        weight_kg: 70,
+        gender: "female",
+      } as any;
+      const { getByText } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Trophy Case/i)).toBeTruthy());
       expect(getByText(/Soberness Estimator/i)).toBeTruthy();
       expect(getByText(/Consumption Stats/i)).toBeTruthy();
@@ -502,12 +515,14 @@ describe("GUI Integrity Tests", () => {
 
   describe("Legends Screen", () => {
     it("renders correctly", async () => {
-      const { getByText } = await render(<LegendsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<LegendsScreen />, {
+        wrapper: AllProviders,
+      });
       await act(async () => {
         await Promise.resolve();
       });
-      await waitFor(() => expect(getByText(/Legends Gallery/i)).toBeTruthy());
-      expect(getByText(/Hall of Fame/i)).toBeTruthy();
+      await waitFor(() => expect(getByText(/Round History/i)).toBeTruthy());
+      expect(getByText("Past rounds with your crew")).toBeTruthy();
     });
   });
 });

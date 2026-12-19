@@ -24,7 +24,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   return (
     <Card>
       <View style={styles.bioRow}>
-        <Text style={styles.bioLabel}>Lead Change Alerts</Text>
+        <Text style={styles.bioLabel}>Leaderboard Updates</Text>
         <Switch
           value={notificationPrefs.leader_change}
           onValueChange={onToggleLeaderChange}
@@ -36,7 +36,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
         const enabled = notificationPrefs.milestones.includes(milestone);
         return (
           <View style={styles.bioRow} key={`milestone-${milestone}`}>
-            <Text style={styles.bioLabel}>{milestone} Beers Milestone</Text>
+            <Text style={styles.bioLabel}>Check-in at {milestone} Beers</Text>
             <Switch
               value={enabled}
               onValueChange={(value) => onToggleMilestone(milestone, value)}
@@ -69,7 +69,8 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
       )}
 
       <Text style={styles.bioDisclaimer}>
-        Choose when you want push alerts for lead changes and beer milestones.
+        Choose which push alerts you receive. Check-ins remind you to drink
+        water and never drive after drinking.
       </Text>
     </Card>
   );

@@ -23,7 +23,7 @@ export function ProfileAchievements({
           </View>
         ))
       ) : (
-        <Text style={styles.emptyText}>No badges yet. Start drinking! 🍻</Text>
+        <Text style={styles.emptyText}>No badges yet.</Text>
       )}
     </View>
   );

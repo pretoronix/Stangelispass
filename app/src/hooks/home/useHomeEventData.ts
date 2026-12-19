@@ -8,7 +8,6 @@ import {
 } from "@/hooks/query";
 import {
   buildCountsFromStats,
-  computeHotStreak,
   computeLeaderLead,
   computeTotalBeers,
   resolveLeaderInfo,
@@ -79,13 +78,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     return beerCounts[0]?.count || 0;
   }, [beerCounts, gameStatsQuery.data, leaderInfo]);
 
-  const hotStreak = React.useMemo(() => {
-    if (gameStatsQuery.data && !gameStatsQuery.data.missingTable) {
-      return computeHotStreak(beerCounts);
-    }
-    return null;
-  }, [beerCounts, gameStatsQuery.data]);
-
   const gameStatsAvailable = !!gameStatsQuery.data?.missingTable
     ? false
     : !!gameStatsQuery.data;
@@ -122,7 +114,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     totalBeers,
     leaderInfo,
     leaderLead,
-    hotStreak,
     gameStatsAvailable,
     loading,
     refreshing,

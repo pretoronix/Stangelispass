@@ -29,19 +29,14 @@ export const estimateBAC = (
   if (!user || beerCount === 0)
     return { bac: 0, canDrive: true, clearInHours: 0 };
 
-  const weight = user.physiology?.weight_kg || 75;
+  const weight = user.weight_kg || 75;
   const alcoholGrams = beerCount * ALCOHOL_GRAMS_PER_STANDARD_BEER;
 
   const now = new Date();
   const hoursSinceStart =
     (now.getTime() - startTime.getTime()) / (1000 * 60 * 60);
 
-  const bac = bacPerMille(
-    alcoholGrams,
-    weight,
-    user.physiology?.gender,
-    hoursSinceStart,
-  );
+  const bac = bacPerMille(alcoholGrams, weight, user.gender, hoursSinceStart);
 
   return {
     bac: Number(bac.toFixed(2)),

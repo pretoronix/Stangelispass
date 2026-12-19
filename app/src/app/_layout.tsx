@@ -170,9 +170,9 @@ function RootLayoutContent() {
         <Tabs.Screen
           name="legends"
           options={{
-            title: "Legends",
+            title: "Rounds",
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="trophy" color={color} size={size} />
+              <Ionicons name="albums" color={color} size={size} />
             ),
           }}
         />

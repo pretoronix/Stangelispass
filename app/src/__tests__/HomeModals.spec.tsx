@@ -18,15 +18,11 @@ jest.mock("@/components/features/InviteModal", () => ({
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: jest.fn(() => null),
 }));
-jest.mock("@/components/animations/Confetti", () => ({
-  Confetti: jest.fn(() => null),
-}));
 
 describe("HomeModals", () => {
   const defaultProps = {
     showRecap: false,
     setShowRecap: jest.fn(),
-    winner: { name: "Alice", count: 5 },
     scanning: false,
     setScanning: jest.fn(),
     handleScan: jest.fn(),
@@ -48,8 +44,6 @@ describe("HomeModals", () => {
     setShowInvite: jest.fn(),
     showBroadcast: false,
     setShowBroadcast: jest.fn(),
-    showConfetti: false,
-    setShowConfetti: jest.fn(),
   };
 
   beforeEach(() => {
@@ -66,8 +60,6 @@ describe("HomeModals", () => {
     expect(MVPModal.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         visible: true,
-        winnerName: "Alice",
-        totalBeers: 5,
       }),
     );
   });
@@ -129,13 +121,5 @@ describe("HomeModals", () => {
       <HomeModals {...defaultProps} showBroadcast={true} activeEvent={null} />,
     );
     expect(BroadcastModal).not.toHaveBeenCalled();
-  });
-
-  it("triggers Confetti with correct trigger prop", async () => {
-    const { Confetti } = require("@/components/animations/Confetti");
-    await render(<HomeModals {...defaultProps} showConfetti={true} />);
-    expect(Confetti.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ trigger: true }),
-    );
   });
 });

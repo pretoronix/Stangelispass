@@ -91,7 +91,6 @@ describe("useBeers", () => {
     expect(result.current.totalBeers).toBe(8);
     expect(result.current.leaderInfo?.userId).toBe("u1");
     expect(result.current.leaderLead).toBe(4); // 10 - 6
-    expect(result.current.hotStreak?.userId).toBe("u1");
     expect(result.current.rawBeers).toHaveLength(1);
 
     await unmount();
@@ -119,7 +118,6 @@ describe("useBeers", () => {
     expect(result.current.gameStatsAvailable).toBe(false);
     expect(result.current.leaderInfo?.userId).toBe("u1");
     expect(result.current.leaderLead).toBe(5);
-    expect(result.current.hotStreak).toBeNull();
   });
 
   it("handles single-user events (no runner-up) when stats are available", async () => {

@@ -40,10 +40,6 @@ export type EventPermissions = {
 
 export type User = Database["public"]["Tables"]["users"]["Row"] & {
   subscription_tier?: "pilsner" | "craft" | "brewmaster" | "lifetime";
-  physiology?: {
-    weight_kg?: number;
-    gender?: "male" | "female" | "other";
-  };
   notification_prefs?: NotificationPrefs;
   lifetime_pass?: boolean;
   lifetime_pass_granted_at?: string | null;

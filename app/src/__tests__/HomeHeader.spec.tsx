@@ -1,0 +1,68 @@
+import React from "react";
+import { render } from "@testing-library/react-native";
+import { HomeHeader } from "@/components/home/HomeHeader";
+
+jest.mock("@expo/vector-icons", () => ({
+  Ionicons: "Ionicons",
+}));
+
+// App Store Guideline 1.4.3: the Home header must not reward drinking pace
+// or streaks. Guard against the Velocity card / Hot Streak UI coming back.
+describe("HomeHeader (responsible drinking)", () => {
+  const leader = {
+    userId: "u1",
+    name: "Alice",
+    count: 6,
+    isAdmin: false,
+    points: 9,
+    streakCount: 5,
+  };
+
+  const props = {
+    activeEvent: {
+      id: "e1",
+      name: "Night Out",
+      created_at: new Date().toISOString(),
+    } as any,
+    currentUser: { id: "u1", name: "Alice" } as any,
+    eventPermissions: {
+      canManageEvent: true,
+      canManageMembers: true,
+      canManageLogs: true,
+      canIssueStamps: true,
+      canCloseEvent: true,
+      canInvite: true,
+      canResetEventData: true,
+    },
+    onStartRound: jest.fn(),
+    onWhoPays: jest.fn(),
+    onExport: jest.fn(),
+    onScan: jest.fn(),
+    onEnd: jest.fn(),
+    onInvite: jest.fn(),
+    onShareLeaderboard: jest.fn(),
+    onBroadcast: jest.fn(),
+    startRoundPriceLabel: "Free",
+    activeEventDurationLabel: "24h",
+    gameStatsAvailable: true,
+    leaderInfo: leader,
+    leaderLead: 3,
+    totalBeers: 6,
+    totalBill: 30,
+  };
+
+  it("does not render pace, velocity or streak UI", async () => {
+    const screen = await render(<HomeHeader {...props} />);
+    expect(screen.queryByText(/beers\s*\/\s*hr/i)).toBeNull();
+    expect(screen.queryByText(/pace/i)).toBeNull();
+    expect(screen.queryByText(/velocity/i)).toBeNull();
+    expect(screen.queryByText(/streak/i)).toBeNull();
+    expect(screen.queryByText(/took the lead/i)).toBeNull();
+  });
+
+  it("still shows the social tally (totals)", async () => {
+    const screen = await render(<HomeHeader {...props} />);
+    expect(screen.getByText("Night Out")).toBeTruthy();
+    expect(screen.getByText("30.00 CHF")).toBeTruthy();
+  });
+});
