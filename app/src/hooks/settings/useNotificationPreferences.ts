@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { Alert } from "react-native";
 import { User, updateUser, NotificationPrefs } from "@/services/supabase";
-import { MILESTONES } from "@/utils/settings/settingsConstants";
 import { reportError } from "@/utils/logger";
 
 interface UseNotificationPreferencesProps {
@@ -38,29 +37,6 @@ export const useNotificationPreferences = ({
     [currentUser, setCurrentUser],
   );
 
-  const toggleLeaderChange = useCallback(
-    (value: boolean) => {
-      updateNotificationPrefs({
-        ...notificationPrefs,
-        leader_change: value,
-      });
-    },
-    [notificationPrefs, updateNotificationPrefs],
-  );
-
-  const toggleMilestone = useCallback(
-    (milestone: number, value: boolean) => {
-      const nextMilestones = value
-        ? [...notificationPrefs.milestones, milestone]
-        : notificationPrefs.milestones.filter((m) => m !== milestone);
-      updateNotificationPrefs({
-        ...notificationPrefs,
-        milestones: [...new Set(nextMilestones)].sort((a, b) => a - b),
-      });
-    },
-    [notificationPrefs, updateNotificationPrefs],
-  );
-
   const toggleAdminBroadcasts = useCallback(
     (value: boolean) => {
       updateNotificationPrefs({
@@ -83,10 +59,7 @@ export const useNotificationPreferences = ({
 
   return {
     updateNotificationPrefs,
-    toggleLeaderChange,
-    toggleMilestone,
     toggleAdminBroadcasts,
     toggleNewRound,
-    milestones: MILESTONES,
   };
 };

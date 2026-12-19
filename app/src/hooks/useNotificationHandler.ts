@@ -64,12 +64,6 @@ export const useNotificationHandler = () => {
           router.push("/");
         } else if (data?.type === "new_round") {
           router.push("/");
-        } else if (data?.type === "leader_change") {
-          // Navigate to home screen for leader changes
-          router.push("/");
-        } else if (data?.type === "milestone") {
-          // Navigate to history screen for milestones
-          router.push("/history");
         } else {
           // Default: navigate to home
           router.push("/");

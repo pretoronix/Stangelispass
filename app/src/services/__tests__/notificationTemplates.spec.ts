@@ -6,14 +6,9 @@ describe("NotificationTemplates", () => {
   const ENCOURAGING =
     /drink!|took the lead|crush|chug|legend|milestone reached/i;
 
-  it("leaderChange is a neutral standings update", () => {
-    const t = NotificationTemplates.leaderChange("Alice", "evt_1");
-    expect(t.title).toBe("Leaderboard update");
-    expect(t.body).toBe("The standings in your round have changed.");
-    expect(`${t.title} ${t.body}`).not.toMatch(ENCOURAGING);
-    expect(t.sound).toBe("default");
-    expect(t.priority).toBe("normal");
-    expect(t.data).toEqual({ type: "leader_change", eventId: "evt_1" });
+  it("has no quantity or lead-change templates (Guideline 1.4.3)", () => {
+    expect((NotificationTemplates as any).leaderChange).toBeUndefined();
+    expect((NotificationTemplates as any).milestone).toBeUndefined();
   });
 
   it("newRound does not tell people to drink", () => {
@@ -22,16 +17,6 @@ describe("NotificationTemplates", () => {
     expect(t.body).toBe("Friday has started. Open the app to join the tab.");
     expect(`${t.title} ${t.body}`).not.toMatch(ENCOURAGING);
     expect(t.data).toEqual({ type: "new_round", eventId: "evt_9" });
-  });
-
-  it("milestone is a responsible-drinking check-in, not a reward", () => {
-    const t = NotificationTemplates.milestone("You", 10, "evt_4");
-    expect(t.title).toBe("Check-in");
-    expect(t.body).toBe(
-      "You've logged 10 beers this round. Have some water, and never drive after drinking.",
-    );
-    expect(`${t.title} ${t.body}`).not.toMatch(ENCOURAGING);
-    expect(t.data).toEqual({ type: "milestone", eventId: "evt_4", count: 10 });
   });
 
   it("roundExpiring pluralizes hours", () => {

@@ -22,19 +22,17 @@ describe("useNotificationPreferences", () => {
         currentUser: null,
         setCurrentUser,
         notificationPrefs: {
-          leader_change: true,
-          milestones: [5],
           admin_broadcasts: true,
-        } as any,
+          new_round: true,
+        },
       }),
     );
 
     await act(async () => {
       await result.current.updateNotificationPrefs({
-        leader_change: false,
-        milestones: [],
         admin_broadcasts: false,
-      } as any);
+        new_round: false,
+      });
     });
 
     expect(updateUser).not.toHaveBeenCalled();
@@ -51,15 +49,14 @@ describe("useNotificationPreferences", () => {
         currentUser,
         setCurrentUser,
         notificationPrefs: {
-          leader_change: true,
-          milestones: [5],
           admin_broadcasts: false,
-        } as any,
+          new_round: true,
+        },
       }),
     );
 
     await act(async () => {
-      result.current.toggleLeaderChange(false);
+      result.current.toggleAdminBroadcasts(true);
     });
 
     expect(setCurrentUser).toHaveBeenCalledWith(
@@ -75,9 +72,8 @@ describe("useNotificationPreferences", () => {
       id: "u1",
       name: "A",
       notification_prefs: {
-        leader_change: true,
-        milestones: [],
         admin_broadcasts: false,
+        new_round: true,
       },
     } as any;
 
@@ -86,10 +82,9 @@ describe("useNotificationPreferences", () => {
         currentUser,
         setCurrentUser,
         notificationPrefs: {
-          leader_change: true,
-          milestones: [],
           admin_broadcasts: false,
-        } as any,
+          new_round: true,
+        },
       }),
     );
 
@@ -103,47 +98,35 @@ describe("useNotificationPreferences", () => {
     expect(setCurrentUser).toHaveBeenCalledWith(currentUser);
   });
 
-  it("toggleMilestone adds/removes and de-dupes/sorts", async () => {
-    (updateUser as jest.Mock).mockResolvedValue(true);
+  it("no longer exposes leader-change or milestone toggles", async () => {
+    const { result } = await renderHook(() =>
+      useNotificationPreferences({
+        currentUser: null,
+        setCurrentUser: jest.fn(),
+        notificationPrefs: { admin_broadcasts: true, new_round: true },
+      }),
+    );
+    expect((result.current as any).toggleLeaderChange).toBeUndefined();
+    expect((result.current as any).toggleMilestone).toBeUndefined();
+    expect((result.current as any).milestones).toBeUndefined();
+  });
+
+  it("toggleNewRound persists the new_round flag", async () => {
+    (updateUser as jest.Mock).mockResolvedValueOnce(true);
     const setCurrentUser = jest.fn();
     const currentUser = { id: "u1", name: "A", notification_prefs: {} } as any;
-
-    const { result, rerender } = await renderHook(
-      (prefs) =>
-        useNotificationPreferences({
-          currentUser,
-          setCurrentUser,
-          notificationPrefs: prefs as any,
-        }),
-      {
-        initialProps: {
-          leader_change: true,
-          milestones: [10, 5],
-          admin_broadcasts: false,
-        },
-      },
+    const { result } = await renderHook(() =>
+      useNotificationPreferences({
+        currentUser,
+        setCurrentUser,
+        notificationPrefs: { admin_broadcasts: true, new_round: true },
+      }),
     );
-
     await act(async () => {
-      result.current.toggleMilestone(5, false);
+      result.current.toggleNewRound(false);
     });
-
-    // Simulate the screen re-rendering with the updated prefs after the first change.
-    await act(async () => {
-      await rerender({
-        leader_change: true,
-        milestones: [10],
-        admin_broadcasts: false,
-      });
+    expect(updateUser).toHaveBeenCalledWith("u1", {
+      notification_prefs: { admin_broadcasts: true, new_round: false },
     });
-
-    await act(async () => {
-      result.current.toggleMilestone(20, true);
-    });
-
-    // The hook builds the outgoing prefs; we validate it via the optimistic setCurrentUser calls.
-    const calls = setCurrentUser.mock.calls.map((c) => c[0]);
-    const last = calls[calls.length - 1];
-    expect(last.notification_prefs.milestones).toEqual([10, 20]);
   });
 });

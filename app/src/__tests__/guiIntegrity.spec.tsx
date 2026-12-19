@@ -209,9 +209,6 @@ jest.mock("@/hooks/settings", () => ({
     handleUpdateUserField: jest.fn(),
   }),
   useNotificationPreferences: () => ({
-    milestones: [],
-    toggleLeaderChange: jest.fn(),
-    toggleMilestone: jest.fn(),
     toggleAdminBroadcasts: jest.fn(),
     toggleNewRound: jest.fn(),
   }),

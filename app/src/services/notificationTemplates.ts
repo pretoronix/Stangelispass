@@ -8,21 +8,8 @@ export interface NotificationTemplate {
 
 export const NotificationTemplates = {
   // Copy here must stay neutral (App Store Guideline 1.4.3): no celebrating
-  // drinking quantity or speed, no calls to drink.
-  leaderChange: (
-    _userName: string,
-    eventId?: string,
-  ): NotificationTemplate => ({
-    title: "Leaderboard update",
-    body: "The standings in your round have changed.",
-    sound: "default",
-    priority: "normal",
-    data: {
-      type: "leader_change",
-      eventId,
-    },
-  }),
-
+  // drinking quantity or speed, no calls to drink. Leader-change and
+  // "N beers" pushes were retired entirely (20261219002100).
   newRound: (eventName: string, eventId?: string): NotificationTemplate => ({
     title: "🍺 New Round Started",
     body: `${eventName} has started. Open the app to join the tab.`,
@@ -31,22 +18,6 @@ export const NotificationTemplates = {
     data: {
       type: "new_round",
       eventId,
-    },
-  }),
-
-  milestone: (
-    userName: string,
-    count: number,
-    eventId?: string,
-  ): NotificationTemplate => ({
-    title: "Check-in",
-    body: `${userName === "You" ? "You've" : `${userName} has`} logged ${count} beers this round. Have some water, and never drive after drinking.`,
-    sound: "default",
-    priority: "normal",
-    data: {
-      type: "milestone",
-      eventId,
-      count,
     },
   }),
 

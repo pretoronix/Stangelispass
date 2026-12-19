@@ -89,20 +89,22 @@ describe("services/users", () => {
 
   test("normalizeNotificationPrefs includes new_round and defaults", () => {
     const prefs = normalizeNotificationPrefs({
-      leader_change: false,
-      milestones: [10],
       admin_broadcasts: false,
       new_round: false,
     });
-    expect(prefs.leader_change).toBe(false);
-    expect(prefs.admin_broadcasts).toBe(false);
-    expect(prefs.new_round).toBe(false);
-    expect(prefs.milestones).toEqual([10]);
+    expect(prefs).toEqual({ admin_broadcasts: false, new_round: false });
 
     const defaults = normalizeNotificationPrefs(null);
-    expect(defaults.leader_change).toBe(true);
-    expect(defaults.admin_broadcasts).toBe(true);
-    expect(defaults.new_round).toBe(true);
-    expect(defaults.milestones.length).toBeGreaterThan(0);
+    expect(defaults).toEqual({ admin_broadcasts: true, new_round: true });
+  });
+
+  test("normalizeNotificationPrefs drops retired leader/milestone keys", () => {
+    const prefs = normalizeNotificationPrefs({
+      leader_change: true,
+      milestones: [5, 10],
+      admin_broadcasts: true,
+      new_round: false,
+    });
+    expect(prefs).toEqual({ admin_broadcasts: true, new_round: false });
   });
 });

@@ -242,9 +242,6 @@ export function SettingsSections({
           <Text style={styles.sectionLabel}>Notifications</Text>
           <NotificationsSection
             notificationPrefs={notificationPrefs}
-            milestones={notificationPreferences.milestones}
-            onToggleLeaderChange={notificationPreferences.toggleLeaderChange}
-            onToggleMilestone={notificationPreferences.toggleMilestone}
             onToggleAdminBroadcasts={
               notificationPreferences.toggleAdminBroadcasts
             }

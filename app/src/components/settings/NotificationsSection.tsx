@@ -6,46 +6,17 @@ import { NotificationPrefs } from "@/services/supabase";
 
 interface NotificationsSectionProps {
   notificationPrefs: NotificationPrefs;
-  milestones: readonly number[];
-  onToggleLeaderChange: (value: boolean) => void;
-  onToggleMilestone: (milestone: number, value: boolean) => void;
   onToggleAdminBroadcasts?: (value: boolean) => void;
   onToggleNewRound?: (value: boolean) => void;
 }
 
 export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   notificationPrefs,
-  milestones,
-  onToggleLeaderChange,
-  onToggleMilestone,
   onToggleAdminBroadcasts,
   onToggleNewRound,
 }) => {
   return (
     <Card>
-      <View style={styles.bioRow}>
-        <Text style={styles.bioLabel}>Leaderboard Updates</Text>
-        <Switch
-          value={notificationPrefs.leader_change}
-          onValueChange={onToggleLeaderChange}
-          trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-        />
-      </View>
-
-      {milestones.map((milestone) => {
-        const enabled = notificationPrefs.milestones.includes(milestone);
-        return (
-          <View style={styles.bioRow} key={`milestone-${milestone}`}>
-            <Text style={styles.bioLabel}>Check-in at {milestone} Beers</Text>
-            <Switch
-              value={enabled}
-              onValueChange={(value) => onToggleMilestone(milestone, value)}
-              trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-            />
-          </View>
-        );
-      })}
-
       {onToggleAdminBroadcasts && (
         <View style={styles.bioRow}>
           <Text style={styles.bioLabel}>Admin Broadcasts</Text>
@@ -69,8 +40,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
       )}
 
       <Text style={styles.bioDisclaimer}>
-        Choose which push alerts you receive. Check-ins remind you to drink
-        water and never drive after drinking.
+        Choose which push alerts you receive.
       </Text>
     </Card>
   );

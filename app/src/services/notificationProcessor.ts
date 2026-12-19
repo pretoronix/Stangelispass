@@ -10,15 +10,13 @@ export type FetchLike = (
   text: () => Promise<string>;
 }>;
 
-type NotificationType =
-  | "leader_change"
-  | "milestone"
-  | "admin_broadcast"
-  | "new_round";
+// Only these types are ever delivered. Leader-change and milestone pushes were
+// retired (App Store Guideline 1.4.3: no rewarding drinking quantity, see
+// migration 20261219002100_retire_quantity_pushes.sql); any such row, or an
+// unknown type, is marked processed without sending.
+type NotificationType = "admin_broadcast" | "new_round";
 
 const DEFAULT_PREFS = {
-  leader_change: true,
-  milestones: [5, 10, 20],
   admin_broadcasts: true,
   new_round: true,
 };
@@ -31,16 +29,10 @@ const MAX_SEND_ATTEMPTS = 3;
 const normalizePrefs = (
   raw: any,
 ): {
-  leader_change: boolean;
-  milestones: number[];
   admin_broadcasts: boolean;
   new_round: boolean;
 } => {
   if (!raw || typeof raw !== "object") return DEFAULT_PREFS;
-  const leader_change =
-    typeof raw.leader_change === "boolean"
-      ? raw.leader_change
-      : DEFAULT_PREFS.leader_change;
   const admin_broadcasts =
     typeof raw.admin_broadcasts === "boolean"
       ? raw.admin_broadcasts
@@ -49,49 +41,17 @@ const normalizePrefs = (
     typeof raw.new_round === "boolean"
       ? raw.new_round
       : DEFAULT_PREFS.new_round;
-  const milestones: number[] = Array.isArray(raw.milestones)
-    ? raw.milestones
-        .map((n: any) => Number(n))
-        .filter((n: number) => Number.isFinite(n) && n > 0)
-    : [...DEFAULT_PREFS.milestones];
-  return {
-    leader_change,
-    admin_broadcasts,
-    new_round,
-    milestones: [...new Set<number>(milestones)].sort((a, b) => a - b),
-  };
+  return { admin_broadcasts, new_round };
 };
 
-const notificationTypeOf = (n: any): NotificationType => {
+const notificationTypeOf = (n: any): NotificationType | null => {
   const t = n?.payload?.type;
-  if (t === "milestone" || t === "admin_broadcast" || t === "new_round")
-    return t;
-  return "leader_change";
+  if (t === "admin_broadcast" || t === "new_round") return t;
+  return null;
 };
 
-const recipientOf = (n: any, notificationType: NotificationType) => {
-  if (notificationType === "milestone") {
-    return (
-      n?.target_user ||
-      n?.payload?.user_id ||
-      n?.payload?.target_user_id ||
-      null
-    );
-  }
-  if (
-    notificationType === "admin_broadcast" ||
-    notificationType === "new_round"
-  ) {
-    return n?.target_user || n?.payload?.user_id || null;
-  }
-  return (
-    n?.target_user ||
-    n?.new_leader ||
-    n?.payload?.new ||
-    n?.payload?.new_leader ||
-    null
-  );
-};
+const recipientOf = (n: any) =>
+  n?.target_user || n?.payload?.user_id || null;
 
 const buildPushMessage = (n: any, notificationType: NotificationType) => {
   const eventId = n?.event_id || n?.payload?.event_id;
@@ -109,37 +69,14 @@ const buildPushMessage = (n: any, notificationType: NotificationType) => {
     return { title, body, data, sound, priority };
   }
 
-  if (notificationType === "new_round") {
-    const eventName = n?.payload?.event_name || "New round";
-    const template = NotificationTemplates.newRound(eventName, eventId);
-    return {
-      title: template.title,
-      body: template.body,
-      data: { type: "new_round", event_id: eventId },
-      sound: template.sound || "default",
-      priority: template.priority || "normal",
-    };
-  }
-
-  if (notificationType === "milestone") {
-    const milestone = Number(n?.payload?.milestone || 0);
-    const template = NotificationTemplates.milestone("You", milestone, eventId);
-    return {
-      title: template.title,
-      body: template.body,
-      data: { type: "milestone", event_id: eventId, milestone },
-      sound: template.sound || "default",
-      priority: template.priority || "normal",
-    };
-  }
-
-  const template = NotificationTemplates.leaderChange("You", eventId);
+  const eventName = n?.payload?.event_name || "New round";
+  const template = NotificationTemplates.newRound(eventName, eventId);
   return {
     title: template.title,
     body: template.body,
-    data: { type: "leader_change", event_id: eventId },
+    data: { type: "new_round", event_id: eventId },
     sound: template.sound || "default",
-    priority: template.priority || "high",
+    priority: template.priority || "normal",
   };
 };
 
@@ -187,7 +124,7 @@ export async function processNotificationsBatch(opts: {
   for (const n of notifications) {
     const id = n.id;
     const notificationType = notificationTypeOf(n);
-    const recipientUserId = recipientOf(n, notificationType);
+    const recipientUserId = recipientOf(n);
 
     const markProcessed = async (extraBody: Record<string, any> = {}) => {
       await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
@@ -201,6 +138,12 @@ export async function processNotificationsBatch(opts: {
         }),
       }).catch(() => null);
     };
+
+    if (!notificationType) {
+      await markProcessed();
+      results.push({ id, success: true, reason: "retired notification type" });
+      continue;
+    }
 
     if (!recipientUserId) {
       await markProcessed();
@@ -220,15 +163,9 @@ export async function processNotificationsBatch(opts: {
     }
 
     const enabled =
-      notificationType === "leader_change"
-        ? prefs.leader_change
-        : notificationType === "admin_broadcast"
-          ? prefs.admin_broadcasts
-          : notificationType === "new_round"
-            ? prefs.new_round
-            : notificationType === "milestone"
-              ? prefs.milestones.includes(Number(n?.payload?.milestone || 0))
-              : true;
+      notificationType === "admin_broadcast"
+        ? prefs.admin_broadcasts
+        : prefs.new_round;
 
     if (!enabled) {
       await markProcessed();

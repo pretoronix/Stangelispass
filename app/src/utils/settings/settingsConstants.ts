@@ -1,5 +1,3 @@
-export const MILESTONES = [5, 10, 20] as const;
-
 // Pass types available when starting a new event
 export const PASS_TYPES = ["day", "week"] as const;
 export type PassType = (typeof PASS_TYPES)[number];
