@@ -1,6 +1,6 @@
 # ADR 0001 — Keine Supabase-Auth in 1.0.0, RLS über SECURITY-DEFINER-RPCs
 
-**Status:** Akzeptiert
+**Status:** Ersetzt (2026-12-19) durch [Anonymous sign-ins and profile ownership](../architecture/adr-0001-anonymous-auth-profile-ownership.md) — die RPCs vertrauten einer vom Client gelieferten `p_user_id`; mit Anonymous Sign-Ins prüfen sie jetzt `auth.uid()`.
 **Datum:** 2026-08-21
 **Auslöser:** Pre-Submission-Audit 2.1, 2.2, 2.3, 1.2
 
