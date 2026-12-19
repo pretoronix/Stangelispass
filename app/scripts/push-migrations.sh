@@ -1,72 +1,75 @@
-#!/bin/bash
-# Supabase Migration Push Script
-# This script links your local project to remote Supabase and pushes all migrations
+#!/usr/bin/env bash
+# Supabase migration push script (non-interactive).
+#
+# Secrets are NOT stored in this file. Provide them via the environment:
+#   SUPABASE_PROJECT_REF   project ref of the target Supabase project
+#   SUPABASE_DB_PASSWORD   database password (rotate it if it was ever committed)
+#
+# Usage (from anywhere):
+#   ./scripts/push-migrations.sh --dry-run   # list what would be applied, change nothing
+#   ./scripts/push-migrations.sh --yes       # actually apply pending migrations
+#
+# Without --yes or --dry-run the script refuses to run, so it never writes to a
+# database by accident and never waits for interactive input (agent/CI safe).
 
-set -e  # Exit on error
+set -euo pipefail
 
-PROJECT_REF="rsduijvlwlyspilrjalm"
-DB_PASSWORD="AR6dhUge8zIM0uWY"
-APP_DIR="/Users/ppf/Downloads/Stangelispass/app"
+usage() {
+  echo "Usage: $0 (--dry-run | --yes)" >&2
+}
 
-echo "🚀 Supabase Migration Push Script"
-echo "=================================="
-echo ""
+MODE=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) MODE="dry-run" ;;
+    --yes|-y) MODE="apply" ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown argument: $arg" >&2; usage; exit 2 ;;
+  esac
+done
 
-# Navigate to app directory
+if [[ -z "$MODE" ]]; then
+  echo "Refusing to run without --dry-run or --yes." >&2
+  usage
+  exit 2
+fi
+
+missing=0
+for var in SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
+  if [[ -z "${!var:-}" ]]; then
+    echo "Missing required environment variable: $var" >&2
+    missing=1
+  fi
+done
+if [[ "$missing" -ne 0 ]]; then
+  exit 1
+fi
+
+if ! command -v supabase >/dev/null 2>&1; then
+  echo "Supabase CLI not found (install: brew install supabase/tap/supabase)." >&2
+  exit 1
+fi
+
+# Run from app/ (the directory that contains supabase/), wherever the script is called from.
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
-echo "📁 Working directory: $(pwd)"
-echo ""
+echo "Working directory: $APP_DIR"
 
-# Step 1: Link project (if not already linked)
-echo "🔗 Step 1: Linking to Supabase project..."
-if supabase link --project-ref "$PROJECT_REF" --password "$DB_PASSWORD" 2>/dev/null; then
-    echo "✅ Project linked successfully"
-else
-    echo "ℹ️  Project already linked (this is fine)"
+echo "Linking project (no-op if already linked)..."
+supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" >/dev/null
+
+echo "Migration status (Local vs Remote):"
+supabase migration list --linked --password "$SUPABASE_DB_PASSWORD"
+
+if [[ "$MODE" == "dry-run" ]]; then
+  echo "Dry run: migrations that would be applied:"
+  supabase db push --linked --dry-run --password "$SUPABASE_DB_PASSWORD"
+  exit 0
 fi
-echo ""
 
-# Step 2: Check migration status
-echo "📋 Step 2: Checking migration status..."
-echo "Pending migrations:"
-supabase db diff --linked || echo "No diff available"
-echo ""
+echo "Applying pending migrations..."
+supabase db push --linked --yes --password "$SUPABASE_DB_PASSWORD"
 
-# Step 3: Push migrations
-echo "🚢 Step 3: Pushing migrations to remote database..."
-echo "This will apply all migrations in supabase/migrations/"
-echo ""
-read -p "Continue? (y/n) " -n 1 -r
-echo ""
-if [[ $REPLY =~ ^[Yy]$ ]]; then
-    supabase db push --linked
-    echo ""
-    echo "✅ Migrations pushed successfully!"
-else
-    echo "❌ Migration push cancelled"
-    exit 0
-fi
-echo ""
-
-# Step 4: Verify beer_price column
-echo "🔍 Step 4: Verifying beer_price column exists..."
-if supabase db diff --linked --schema public | grep -q "beer_price"; then
-    echo "✅ beer_price column verified in schema"
-else
-    echo "⚠️  Could not verify beer_price column (may need manual check)"
-fi
-echo ""
-
-# Step 5: Summary
-echo "📊 Summary"
-echo "=================================="
-echo "✅ Project linked: $PROJECT_REF"
-echo "✅ Migrations applied"
-echo "✅ Database schema updated"
-echo ""
-echo "🎯 Next steps:"
-echo "1. Restart Metro: cd $APP_DIR && npx expo start -c"
-echo "2. Test event creation in the app"
-echo "3. Verify no PGRST204 errors"
-echo ""
-echo "✨ Done!"
+echo "Migration status after push:"
+supabase migration list --linked --password "$SUPABASE_DB_PASSWORD"
+echo "Done."
