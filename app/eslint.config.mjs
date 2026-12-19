@@ -38,6 +38,13 @@ export default [
         },
     },
     {
+        // Expo config plugins are loaded via require() by the Expo CLI and must be CommonJS.
+        files: ['plugins/**/*.js'],
+        rules: {
+            '@typescript-eslint/no-require-imports': 'off',
+        },
+    },
+    {
         files: ['jest-setup.js', 'jest/**/*.js', '**/__tests__/**', '**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
         languageOptions: {
             globals: {
