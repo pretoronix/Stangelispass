@@ -1,7 +1,8 @@
 import React from "react";
-import { Text } from "react-native";
+import { Linking, Text } from "react-native";
 import { render, waitFor, fireEvent } from "@testing-library/react-native";
 import { AgeGate } from "@/components/AgeGate";
+import { LEGAL_URLS } from "@/config/legal";
 
 /**
  * Guideline 1.1.7 / 5.1.1: eine reine Alkohol-Tracking-App braucht in der Praxis
@@ -98,5 +99,28 @@ describe("AgeGate", () => {
 
     await waitFor(() => expect(queryByTestId("age-gate")).toBeNull());
     expect(queryByText("App Content")).toBeNull();
+  });
+
+  // Guideline 1.2: users must agree to terms with no tolerance for
+  // objectionable content or abusive users before using the app.
+  test("shows the terms acceptance line and links to the Terms of Use", async () => {
+    mockGetStatus.mockResolvedValue("unknown");
+    const openSpy = jest
+      .spyOn(Linking, "openURL")
+      .mockResolvedValue(true as any);
+
+    const { getByTestId, getByText } = await render(
+      <AgeGate>
+        <Child />
+      </AgeGate>,
+    );
+
+    await waitFor(() => expect(getByTestId("age-gate-terms")).toBeTruthy());
+    expect(
+      getByText(/No tolerance for objectionable content or abusive users\./),
+    ).toBeTruthy();
+    await fireEvent.press(getByTestId("age-gate-terms-link"));
+    expect(openSpy).toHaveBeenCalledWith(LEGAL_URLS.terms);
+    openSpy.mockRestore();
   });
 });
