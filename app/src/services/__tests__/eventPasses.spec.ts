@@ -137,13 +137,34 @@ describe("consumeEventCredit", () => {
     expect(row.paid_event_credits_weekend).toBe(1);
   });
 
-  test("does not spend a mismatched pricing type", async () => {
-    row.paid_event_credits_weekend = 2; // only weekend credits, but day requested
+  // One purchased event pass = one round on any day (IAP product
+  // com.stangelispass.app.eventpass.1). Day and weekend balances are pooled.
+  test("falls back to a weekend pass on a weekday", async () => {
+    row.paid_event_credits_weekend = 2;
 
     const res = await consumeEventCredit("u1", "day");
 
-    expect(res).toEqual({ ok: false, reason: "no_credits" });
-    expect(row.paid_event_credits_weekend).toBe(2);
+    expect(res).toEqual({ ok: true, used: "weekend" });
+    expect(row.paid_event_credits_weekend).toBe(1);
+  });
+
+  test("falls back to a day pass (where IAP credits land) on a weekend", async () => {
+    row.paid_event_credits_day = 1;
+
+    const res = await consumeEventCredit("u1", "weekend");
+
+    expect(res).toEqual({ ok: true, used: "day" });
+    expect(row.paid_event_credits_day).toBe(0);
+  });
+
+  test("prefers the matching pricing type", async () => {
+    row.paid_event_credits_day = 1;
+    row.paid_event_credits_weekend = 1;
+
+    await consumeEventCredit("u1", "weekend");
+
+    expect(row.paid_event_credits_weekend).toBe(0);
+    expect(row.paid_event_credits_day).toBe(1);
   });
 
   test("returns no_credits when the balance is empty", async () => {
