@@ -114,7 +114,6 @@ export default function HomeScreen() {
   // Derive all metrics and labels via hook
   const {
     totalBill,
-    winner,
     startRoundPriceLabel,
     activeEventDurationLabel,
     bacStats,
@@ -122,26 +121,22 @@ export default function HomeScreen() {
     activeEvent,
     currentUser,
     totalBeers,
-    leaderInfo,
     beerCounts,
   });
 
-  const {
-    handleWhoPays,
-    handleShareLeaderboard,
-    handleStartRound,
-  } = useHomeActions({
-    currentUser,
-    activeEvent,
-    eventPermissions,
-    startEvent: startEvent as any,
-    eventActions,
-    beerCounts,
-    selectRandomPayer,
-    showAdminRequired,
-    showNoActiveRound,
-    showPassRequired,
-  });
+  const { handleWhoPays, handleShareLeaderboard, handleStartRound } =
+    useHomeActions({
+      currentUser,
+      activeEvent,
+      eventPermissions,
+      startEvent: startEvent as any,
+      eventActions,
+      beerCounts,
+      selectRandomPayer,
+      showAdminRequired,
+      showNoActiveRound,
+      showPassRequired,
+    });
 
   if (loading && !refreshing) {
     return (
@@ -156,7 +151,6 @@ export default function HomeScreen() {
       <HomeModals
         showRecap={showRecap}
         setShowRecap={setShowRecap}
-        winner={winner}
         scanning={scanning}
         setScanning={setScanning}
         handleScan={handleScan}

@@ -23,7 +23,6 @@ describe("HomeModals", () => {
   const defaultProps = {
     showRecap: false,
     setShowRecap: jest.fn(),
-    winner: { name: "Alice", count: 5 },
     scanning: false,
     setScanning: jest.fn(),
     handleScan: jest.fn(),
@@ -61,8 +60,6 @@ describe("HomeModals", () => {
     expect(MVPModal.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         visible: true,
-        winnerName: "Alice",
-        totalBeers: 5,
       }),
     );
   });

@@ -9,9 +9,8 @@ import {
   Share,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, spacing, borderRadius, typography } from "@/lib/theme";
+import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
-import { Avatar } from "@/components/ui/Avatar";
 import * as Haptics from "expo-haptics";
 import { reportError } from "@/utils/logger";
 
@@ -20,21 +19,19 @@ const { width } = Dimensions.get("window");
 interface MVPModalProps {
   visible: boolean;
   onClose: () => void;
-  winnerName: string;
-  totalBeers: number;
 }
 
-export function MVPModal({
-  visible,
-  onClose,
-  winnerName,
-  totalBeers,
-}: MVPModalProps) {
+/**
+ * End-of-round recap. Intentionally does not crown the person who drank the
+ * most or show beer counts (App Store Guideline 1.4.3).
+ */
+export function MVPModal({ visible, onClose }: MVPModalProps) {
   const handleShare = async () => {
     Haptics.selectionAsync();
     try {
       await Share.share({
-        message: `🍻 Stängelispass MVP: ${winnerName} just crushed ${totalBeers} Stängeli! A new legend is born. #Stångelispass`,
+        message:
+          "🍻 We just wrapped up a round on Stängelispass. Cheers, and get home safe! #Stängelispass",
       });
       onClose();
     } catch (error) {
@@ -50,38 +47,27 @@ export function MVPModal({
       <View style={styles.overlay}>
         <View style={styles.container}>
           <View style={styles.card}>
-            <View style={styles.trophyContainer}>
-              <Ionicons name="trophy" size={80} color="#FFD700" />
+            <View style={styles.iconContainer}>
+              <Ionicons name="beer-outline" size={72} color={colors.primary} />
             </View>
 
-            <Text style={styles.label}>BREWMASTER OF THE NIGHT</Text>
+            <Text style={styles.label}>ROUND CLOSED</Text>
 
-            <View style={styles.avatarWrapper}>
-              <Avatar name={winnerName} size={100} />
-            </View>
-
-            <Text style={styles.winnerName}>{winnerName}</Text>
-
-            <View style={styles.statsRow}>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{totalBeers}</Text>
-                <Text style={styles.statLabel}>STÄNGELI</Text>
-              </View>
-            </View>
+            <Text style={styles.headline}>Thanks for keeping the tab!</Text>
 
             <Text style={styles.congratsText}>
-              Legends never die. They just get another round. 🍻
+              Get home safe. Never drive after drinking.
             </Text>
           </View>
 
           <View style={styles.actions}>
             <Button
-              title="Save to Camera Roll & Close"
+              title="Share & Close"
               onPress={handleShare}
               variant="primary"
             />
             <Pressable onPress={onClose} style={styles.closeLink}>
-              <Text style={styles.closeText}>Close without saving</Text>
+              <Text style={styles.closeText}>Close</Text>
             </Pressable>
           </View>
         </View>
@@ -111,7 +97,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     overflow: "hidden",
   },
-  trophyContainer: {
+  iconContainer: {
     marginBottom: spacing.md,
   },
   label: {
@@ -121,38 +107,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginBottom: spacing.lg,
   },
-  avatarWrapper: {
-    padding: 4,
-    borderRadius: 60,
-    borderWidth: 3,
-    borderColor: colors.primary,
-    marginBottom: spacing.md,
-  },
-  winnerName: {
-    ...typography.largeTitle,
+  headline: {
+    ...typography.title,
     color: colors.textPrimary,
     fontWeight: "800",
     textAlign: "center",
-  },
-  statsRow: {
-    marginTop: spacing.lg,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
-    backgroundColor: colors.primary + "20",
-    borderRadius: borderRadius.lg,
-  },
-  stat: {
-    alignItems: "center",
-  },
-  statValue: {
-    fontSize: 48,
-    fontWeight: "900",
-    color: colors.primary,
-  },
-  statLabel: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: "bold",
   },
   congratsText: {
     ...typography.body,

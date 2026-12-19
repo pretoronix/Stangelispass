@@ -11,7 +11,6 @@ interface UseHomeStatsParams {
   activeEvent: Event | null;
   currentUser: User | null;
   totalBeers: number;
-  leaderInfo: any;
   beerCounts: any[];
 }
 
@@ -19,7 +18,6 @@ export function useHomeStats({
   activeEvent,
   currentUser,
   totalBeers,
-  leaderInfo,
   beerCounts,
 }: UseHomeStatsParams) {
   const beerPriceFromEvent = activeEvent?.beer_price ?? 5.0;
@@ -28,7 +26,6 @@ export function useHomeStats({
     [totalBeers, beerPriceFromEvent],
   );
 
-  const winner = leaderInfo ?? beerCounts[0];
   const startRoundPriceLabel = useMemo(() => getStartRoundPriceLabel(), []);
   const activeEventDurationLabel = useMemo(
     () => getEventDurationLabel(activeEvent?.pass_type),
@@ -52,7 +49,6 @@ export function useHomeStats({
 
   return {
     totalBill,
-    winner,
     startRoundPriceLabel,
     activeEventDurationLabel,
     bacStats,

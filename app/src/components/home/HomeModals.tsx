@@ -9,7 +9,6 @@ import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 interface HomeModalsProps {
   showRecap: boolean;
   setShowRecap: (val: boolean) => void;
-  winner: any;
   scanning: boolean;
   setScanning: (val: boolean) => void;
   handleScan: (data: string) => void;
@@ -25,7 +24,6 @@ interface HomeModalsProps {
 export function HomeModals({
   showRecap,
   setShowRecap,
-  winner,
   scanning,
   setScanning,
   handleScan,
@@ -39,13 +37,8 @@ export function HomeModals({
 }: HomeModalsProps) {
   return (
     <>
-      {/* MVP Recap Modal */}
-      <MVPModal
-        visible={showRecap}
-        onClose={() => setShowRecap(false)}
-        winnerName={winner?.name || "Unknown"}
-        totalBeers={winner?.count || 0}
-      />
+      {/* Round recap (no top-drinker crowning) */}
+      <MVPModal visible={showRecap} onClose={() => setShowRecap(false)} />
 
       {/* QR Scanner Modal */}
       <Modal
