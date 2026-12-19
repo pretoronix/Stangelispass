@@ -36,12 +36,7 @@ export const estimateBAC = (
   const hoursSinceStart =
     (now.getTime() - startTime.getTime()) / (1000 * 60 * 60);
 
-  const bac = bacPerMille(
-    alcoholGrams,
-    weight,
-    user.gender,
-    hoursSinceStart,
-  );
+  const bac = bacPerMille(alcoholGrams, weight, user.gender, hoursSinceStart);
 
   return {
     bac: Number(bac.toFixed(2)),
