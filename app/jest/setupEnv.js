@@ -48,9 +48,18 @@ jest.mock('expo-constants', () => ({
 jest.mock('@supabase/supabase-js', () => ({
     createClient: jest.fn(() => ({
         auth: {
-            getSession: jest.fn(),
+            // Anonymous sign-in bootstrap (src/services/authSession.ts):
+            // default to "no persisted session, sign-in succeeds".
+            getSession: jest.fn(() => Promise.resolve({ data: { session: null }, error: null })),
+            signInAnonymously: jest.fn(() =>
+                Promise.resolve({
+                    data: { user: { id: 'test-anon-user' }, session: { user: { id: 'test-anon-user' } } },
+                    error: null,
+                }),
+            ),
             onAuthStateChange: jest.fn(),
         },
+        rpc: jest.fn(() => Promise.resolve({ data: null, error: null })),
         from: jest.fn(() => ({
             select: jest.fn().mockReturnThis(),
             insert: jest.fn().mockReturnThis(),

@@ -54,9 +54,29 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
 ## 4. Database migrations (run in order)
 
+- [ ] **Rotate the DB password** (Settings → Database). The old one was committed
+      in `app/scripts/push-migrations.sh` and is still in git history.
+- [ ] **Enable Anonymous Sign-Ins** (dashboard → Authentication → Sign In /
+      Providers → "Allow anonymous sign-ins"). Manual step — without it every
+      client write fails after the migrations (reads keep working). Consider
+      CAPTCHA / keeping the anonymous sign-in rate limit.
 - [ ] Back up the production DB first (Supabase dashboard → Database → Backups).
-- [ ] `cd app && ./scripts/push-migrations.sh` — applies 017, then 018, then 019.
+- [ ] `export SUPABASE_PROJECT_REF=… SUPABASE_DB_PASSWORD=…` (rotated value), then
+      `cd app && ./scripts/push-migrations.sh --dry-run` — must list exactly, in order:
+      `20261219000100_rls_hardening.sql` (was 017), `20261219000200_delete_user_account.sql`
+      (was 018), `20261219000300_hat_trick_no_speed.sql` (was 019),
+      `20261219000400_profile_ownership.sql`, `20261219000500_rpc_caller_verification.sql`,
+      `20261219000600_rls_owner_policies.sql`. No `--include-all` needed.
+- [ ] `./scripts/push-migrations.sh --yes` — applies them.
+- [ ] Release the app build with the anonymous-auth bootstrap together with (or
+      right after) the push: older builds have no session and can no longer write.
 - [ ] Post-migration smoke test against the migrated DB on a real build:
+  - [ ] Fresh install → `auth.users` gets an anonymous user; creating a profile
+        sets `users.owner_auth_id` to it.
+  - [ ] Existing install after update → the stored profile is claimed
+        (`owner_auth_id` filled) and logging beers still works.
+  - [ ] Second device selects a profile owned by the first → "Profile In Use".
+  - [ ] QR stamp: device B scans A's stamp → beer logged for A.
   - [ ] Create the very first profile → it becomes admin.
   - [ ] Create a second profile → it is NOT admin, and cannot be made admin from the client.
   - [ ] Redeem a promo code → credits land, code can't be redeemed twice.

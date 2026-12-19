@@ -91,7 +91,7 @@ export const checkAchievements = (
   // 5. Hat Trick: drei Biere desselben Nutzers im selben Event.
   // Kein Zeitfenster mehr — vorher wurden drei Biere in unter einer Stunde
   // prämiert, also ausdrücklich Binge-Drinking (Audit-Befund 4.3).
-  // Deckungsgleich mit der Trigger-Logik in 019_hat_trick_no_speed.sql.
+  // Deckungsgleich mit der Trigger-Logik in 20261219000300_hat_trick_no_speed.sql.
   const userBeers = [...currentBeers, newBeer].filter(
     (b) =>
       b.user_id === newBeer.user_id &&

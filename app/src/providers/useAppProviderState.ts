@@ -22,6 +22,7 @@ import {
   useCloseEvent,
 } from "@/hooks/useEventsQuery";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useAuthBootstrap } from "@/hooks/useAuthBootstrap";
 import { useOfflineMutations } from "@/hooks/useOfflineMutations";
 import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
 import { useAppSync } from "@/hooks/useAppSync";
@@ -47,6 +48,10 @@ export const useAppProviderState = (): AppContextType => {
     setCurrentUser,
     loading: userLoading,
   } = useCurrentUser();
+
+  // Anonymous Supabase session for this installation + claim of the stored
+  // profile (server authorizes writes via auth.uid()).
+  useAuthBootstrap(currentUser?.id ?? null);
 
   const initialSupabaseConfigured = assertSupabaseConfigured();
 

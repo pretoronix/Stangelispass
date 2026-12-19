@@ -4,15 +4,36 @@ Status: **analysis only — nothing has been pushed.** Prepared 2026-12-19 again
 `main` @ `a65b9e0`. The production DB has not been touched. Apply the migrations
 only after the owner approves (see "Approval needed" at the end).
 
-Scope: `app/supabase/migrations/017_rls_hardening.sql`,
-`018_delete_user_account.sql`, `019_hat_trick_no_speed.sql`, the earlier
+> **Update 2026-12-19 (branch `fix/supabase-auth-hardening`)** — the findings
+> below were addressed:
+> - 017/018/019 were renamed to `20261219000100_rls_hardening.sql`,
+>   `20261219000200_delete_user_account.sql`, `20261219000300_hat_trick_no_speed.sql`
+>   (sort after the live `20260215194500`; `--include-all` is no longer needed and a
+>   fresh DB applies cleanly).
+> - New: `20261219000400_profile_ownership.sql`, `20261219000500_rpc_caller_verification.sql`,
+>   `20261219000600_rls_owner_policies.sql` — Supabase Anonymous Sign-Ins, profile
+>   ownership via `users.owner_auth_id`, every RPC checks `auth.uid()`, no RPC is
+>   executable by `anon`, `grant_event_credits` is service_role only, `notifications`
+>   is locked, clients cannot change `is_admin`/`subscription_tier`/credits.
+>   Design: `docs/architecture/adr-0001-anonymous-auth-profile-ownership.md`.
+> - The guard trigger from 017 was SECURITY DEFINER, so `current_user` was never a
+>   client role and it guarded nothing; replaced in `…0400`.
+> - Verified locally (no Docker): `app/scripts/verify-migrations-local.sh` applies all
+>   migrations to a fresh Postgres 15, re-applies the 2026-12 set, and runs
+>   `app/supabase/tests/database/*.test.sql` (60 assertions, all passing).
+> - **Before pushing:** enable Anonymous Sign-Ins in the dashboard, rotate the DB
+>   password, then follow the updated checklist in (b). Sections (a), (c), (d) below
+>   are the original review and still describe 017–019 by their old numbers.
+
+Scope: `app/supabase/migrations/20261219000100_rls_hardening.sql`,
+`20261219000200_delete_user_account.sql`, `20261219000300_hat_trick_no_speed.sql`, the earlier
 migrations they depend on, and `app/scripts/push-migrations.sh`.
 
 ---
 
 ## (a) Migration review
 
-### 017_rls_hardening.sql
+### 20261219000100_rls_hardening.sql
 
 What it changes:
 
@@ -78,7 +99,7 @@ Failure risks on existing production data:
    is repeatable. (Constraint guard checks `pg_constraint.conname` without schema —
    fine for this project.)
 
-### 018_delete_user_account.sql
+### 20261219000200_delete_user_account.sql
 
 What it changes: one new `SECURITY DEFINER` fn `delete_user_account(uuid)`,
 `EXECUTE` to `anon`, `authenticated`. Deletes device tokens and notifications for
@@ -96,7 +117,7 @@ column is referenced unguarded, so the fn fails at call time if it is missing
 (check Q5). **Idempotent** (`CREATE OR REPLACE`; fn itself also idempotent).
 Depends on 017 only logically (nothing in 018 requires 017 objects).
 
-### 019_hat_trick_no_speed.sql
+### 20261219000300_hat_trick_no_speed.sql
 
 What it changes: `CREATE OR REPLACE FUNCTION public.award_achievements()`
 (same signature, `RETURNS trigger`, so it rebinds transparently to trigger
@@ -155,22 +176,20 @@ Run from `app/`. Do not use `./scripts/push-migrations.sh`.
       supabase migration list --linked
       ```
       Expected: every version up to `20260215194500` shows both Local and
-      Remote; only `017`, `018`, `019` are Local-only. If anything else is
+      Remote; only `20261219000100` … `20261219000600` are Local-only. If anything else is
       Local-only → STOP (see risk 2).
 - [ ] Optional pre-check: run query **Q0** (function clashes) in the SQL editor.
 - [ ] Dry run (supported by CLI 2.x):
       ```bash
-      supabase db push --linked --include-all --dry-run
+      ./scripts/push-migrations.sh --dry-run   # needs SUPABASE_PROJECT_REF + SUPABASE_DB_PASSWORD
       ```
-      Must list exactly `017_rls_hardening.sql`, `018_delete_user_account.sql`,
-      `019_hat_trick_no_speed.sql`.
+      Must list exactly the six `20261219000100` … `20261219000600` files, in order.
 - [ ] Apply (non-interactive, **requires approval**):
       ```bash
-      supabase db push --linked --include-all --yes
+      ./scripts/push-migrations.sh --yes
       ```
-      (`--include-all` is needed only because of the version ordering; drop it
-      if 017–019 get renamed to later timestamps.)
-- [ ] `supabase migration list --linked` again → 017/018/019 now Remote.
+      (No `--include-all`: the files now sort after the live migrations.)
+- [ ] `supabase migration list --linked` again → all six `20261219…` versions now Remote.
 - [ ] Run verification queries Q1–Q5 (section d), then the smoke test (section c).
 
 Rollback: there are no down-migrations. Restore from the backup taken above, or
@@ -266,27 +285,29 @@ SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;
 
 ## Open questions / security notes (not migration blockers)
 
-1. Rename 017–019 to timestamps after `20260215194500`? Removes the need for
-   `--include-all` and makes fresh replays (`db reset`, branches) work.
-2. The RPCs trust a caller-supplied `p_user_id`, and `users` stays publicly
+1. ~~Rename 017–019 to timestamps after `20260215194500`?~~ Done (see update at the top).
+2. **Fixed in `…0400`/`…0500`.** The RPCs trust a caller-supplied `p_user_id`, and `users` stays publicly
    readable (`"Public Access"`), so user and admin UUIDs are enumerable with the
    anon key. Anyone could then call `delete_user_account` for any user,
    `grant_event_credits` for unlimited credits (granted to `anon`, which undoes the
    credit guard), or `create_promo_code` / `create_lifetime_pass_code` by passing
    an admin's UUID. This is a limit of the "no auth session" design. Consider at
    least revoking `grant_event_credits` from `anon` while IAP is deferred.
-3. The guard trigger blocks only `subscription_tier = 'lifetime'`; a client can
+3. **Fixed in `…0400`.** The guard trigger blocks only `subscription_tier = 'lifetime'`; a client can
    still set `'craft'` (the premium tier per `001`) directly.
-4. `notifications` still has `"Public Access"` `USING (true)` (holds
+4. **Fixed in `…0600`.** `notifications` still has `"Public Access"` `USING (true)` (holds
    `target_user` + `payload`). Should it be locked like `device_tokens`?
-5. Rotate the DB password that is committed in `app/scripts/push-migrations.sh`.
+5. Rotate the DB password that was committed in `app/scripts/push-migrations.sh`
+   (the script now reads it from `SUPABASE_DB_PASSWORD`; the old value remains in
+   git history, so rotation is still required).
 
 ## Approval needed before the actual push
 
 Explicit owner approval for:
-- writing to the production DB with `supabase db push --linked --include-all --yes`
-  (applies 017, 018, 019); and, only if `migration list` shows gaps,
+- writing to the production DB with `./scripts/push-migrations.sh --yes`
+  (applies `20261219000100` … `20261219000600`); and, only if `migration list` shows gaps,
 - `supabase migration repair --status applied <versions>` (writes to the
   migration history table).
 Prerequisites: confirmed backup, working CLI, `SUPABASE_DB_PASSWORD` set
-(ideally after rotation), and a `--dry-run` that lists exactly 017–019.
+(ideally after rotation), Anonymous Sign-Ins enabled, and a `--dry-run` that
+lists exactly the six `20261219…` migrations.

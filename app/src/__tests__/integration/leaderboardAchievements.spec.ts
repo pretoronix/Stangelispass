@@ -43,7 +43,7 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
   describe('1. Hat Trick - "Three at the same event"', () => {
     // Die Badge hiess früher "3 Biere in unter 1 Stunde" und prämierte damit
     // ausdrücklich Trinkgeschwindigkeit (Audit-Befund 4.3, Guideline 1.4.1).
-    // Seit Migration 019_hat_trick_no_speed.sql zählt sie drei Biere im selben
+    // Seit Migration 20261219000300_hat_trick_no_speed.sql zählt sie drei Biere im selben
     // Event — unabhängig vom Zeitraum. Diese Tests halten genau das fest.
     test("unlocks on the third beer regardless of how fast they were logged", () => {
       const user = createTestUser();

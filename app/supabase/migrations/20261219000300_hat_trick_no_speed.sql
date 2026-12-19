@@ -1,4 +1,4 @@
--- Migration: 019_hat_trick_no_speed.sql
+-- Migration: 20261219000300_hat_trick_no_speed.sql (formerly 019_hat_trick_no_speed.sql)
 --
 -- Audit-Befund 4.3: Das Achievement "Hat Trick" wurde für drei Biere in unter
 -- einer Stunde vergeben — also ausdrücklich für Binge-Drinking. Apple reagiert

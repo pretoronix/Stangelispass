@@ -63,6 +63,6 @@ verhältnismässige Antwort.
 ## Fundstellen
 
 - `app/src/services/achievements.ts`
-- `app/supabase/migrations/019_hat_trick_no_speed.sql`
+- `app/supabase/migrations/20261219000300_hat_trick_no_speed.sql`
 - `app/src/components/features/ResponsibleDrinkingNotice.tsx`
 - `app/src/__tests__/integration/leaderboardAchievements.spec.ts`

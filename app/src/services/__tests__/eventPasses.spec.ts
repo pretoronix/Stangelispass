@@ -12,7 +12,7 @@ jest.mock("@/config/payments", () => ({
 
 /**
  * Guthaben werden nicht mehr per Compare-and-Swap aus dem Client geschrieben:
- * `users.paid_event_credits_*` ist seit Migration 017_rls_hardening.sql gegen
+ * `users.paid_event_credits_*` ist seit Migration 20261219000100_rls_hardening.sql gegen
  * direkte Client-Updates gesperrt, sonst könnte sich mit dem im Bundle
  * liegenden Anon-Key jeder beliebig Pässe gutschreiben.
  *
@@ -212,6 +212,14 @@ describe("grantEventCredits", () => {
 
   test("surfaces credits_unavailable when the table is missing", async () => {
     rpcError = { code: "PGRST205" };
+    const res = await grantEventCredits("u1", "day", 1);
+    expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
+  });
+
+  // grant_event_credits is service_role only (20261219000500): the app cannot
+  // mint credits; IAP verification will grant them from an edge function.
+  test("surfaces credits_unavailable instead of throwing when the server refuses", async () => {
+    rpcError = { code: "42501", message: "permission denied for function grant_event_credits" };
     const res = await grantEventCredits("u1", "day", 1);
     expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
   });

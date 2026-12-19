@@ -575,7 +575,7 @@ Admin-Profil **und** einen Promo-Code:
 
 Tabellen/RPCs (Quelle): Tabelle `promo_codes` in
 `app/supabase/migrations/20260215194500_event_pass_credits.sql:11-22`; RPCs
-`redeem_promo_code` (`017_rls_hardening.sql:159-226`), `create_promo_code` (`017:270-307`),
+`redeem_promo_code` (`20261219000100_rls_hardening.sql:159-226`), `create_promo_code` (`017:270-307`),
 `list_promo_codes` (`017:328-345`); direkter Tabellenzugriff für `anon` entzogen (`017:96-100`).
 Separates Lifetime-System: Tabelle `lifetime_pass_codes`
 (`20260213090000_lifetime_pass_codes.sql:8-16`), RPCs `create_lifetime_pass_code` /
@@ -683,20 +683,20 @@ delivered through Expo's push service.
 | „under 18" sperrt ohne Ausweg | `app/src/components/AgeGate.tsx:67-81` |
 | Nur das Ergebnis wird gespeichert, kein Geburtsdatum, Mindestalter 18 | `app/src/services/ageGate.ts:18-22`, `:53-61`; bei Lesefehler wird neu gefragt `:41-51` |
 | Kein Login, kein Passwort, Profil = Name | `app/src/services/client.ts:98` (Anon-Key-Client), `app/src/services/users.ts:60-62` (Insert nur `name`, `is_admin`) |
-| Neue Profile können sich keine Admin-Rechte geben; Admin nötig zum Starten | `app/supabase/migrations/017_rls_hardening.sql:382-385` (nur erstes Profil wird Admin), `:399-400` (Client-Update überschreibt `is_admin` nicht), `app/src/providers/useAppProviderState.ts:38-39`, `:155-156`, `app/src/hooks/home/useHomeActions.ts:74-76` |
+| Neue Profile können sich keine Admin-Rechte geben; Admin nötig zum Starten | `app/supabase/migrations/20261219000100_rls_hardening.sql:382-385` (nur erstes Profil wird Admin), `:399-400` (Client-Update überschreibt `is_admin` nicht), `app/src/providers/useAppProviderState.ts:38-39`, `:155-156`, `app/src/hooks/home/useHomeActions.ts:74-76` |
 | „Switch Member" in Settings | `app/src/screens/settings/SettingsSections.tsx:256-264` |
-| „Promo Codes" → „Redeem Code" | `app/src/screens/settings/SettingsSections.tsx:184-198`, `app/src/components/settings/PromoCodeSection.tsx:87-97`, RPC `017_rls_hardening.sql:159-226` |
-| Eine Gratis-Runde pro Profil, weitere per Credit | `017_rls_hardening.sql:395` (`free_event_credits` = 1 bei Insert), `:425-469` (`consume_event_credit`, Gratis zuerst), `app/src/providers/useAppProviderState.ts:159-173`; Lifetime überspringt den Verbrauch `app/src/services/eventPasses.ts:9-11` |
+| „Promo Codes" → „Redeem Code" | `app/src/screens/settings/SettingsSections.tsx:184-198`, `app/src/components/settings/PromoCodeSection.tsx:87-97`, RPC `20261219000100_rls_hardening.sql:159-226` |
+| Eine Gratis-Runde pro Profil, weitere per Credit | `20261219000100_rls_hardening.sql:395` (`free_event_credits` = 1 bei Insert), `:425-469` (`consume_event_credit`, Gratis zuerst), `app/src/providers/useAppProviderState.ts:159-173`; Lifetime überspringt den Verbrauch `app/src/services/eventPasses.ts:9-11` |
 | „Start a Round" auf Home | `app/src/components/home/HomeHeader.tsx:77-83` |
 | „Add 1 Beer!" im Add-Tab | `app/src/components/add/SelectedUserCard.tsx:43-47` |
-| Account-Löschung Settings → Account → „Delete Account", zwei Dialoge, sofort | `app/src/screens/settings/SettingsSections.tsx:266-273`, `app/src/components/settings/AccountSection.tsx:31-44`, `app/src/hooks/settings/useUserManagement.ts:115-189`, `app/src/services/account.ts:47`, `app/supabase/migrations/018_delete_user_account.sql:19-93` |
+| Account-Löschung Settings → Account → „Delete Account", zwei Dialoge, sofort | `app/src/screens/settings/SettingsSections.tsx:266-273`, `app/src/components/settings/AccountSection.tsx:31-44`, `app/src/hooks/settings/useUserManagement.ts:115-189`, `app/src/services/account.ts:47`, `app/supabase/migrations/20261219000200_delete_user_account.sql:19-93` |
 | Kein Verkauf, kein Shop, keine Affiliate-Links | `app/package.json:23-67` (keine Commerce-/Affiliate-Libs); einzige externen Links sind Uber/Karten-Suche `app/src/components/features/SafeRideCard.tsx:19-58` und Legal-Seiten |
 | Bierpreis = manuelle Zahl, nur Summenanzeige | `app/src/hooks/home/useEventActions.ts:60-66` (Preis-Eingabe), `app/src/utils/home/homeHelpers.ts:41-43` (`calculateBill`) |
 | „Who Pays?" = Zufallsauswahl, kein Einsatz | `app/src/utils/home/homeHelpers.ts:18-30`, Button `app/src/components/home/HomeHeader.tsx:99-107` |
 | IAP per Build-Flag aus, keine Kauf-Library, keine Kauf-Buttons | `app/src/services/iap.ts:23` (`IAP_ENABLED = false`), `:44-59` (Stubs werfen), `app/package.json:23-67` (kein `expo-iap`/`react-native-iap`/RevenueCat), Kauf-Buttons nur bei `purchasesEnabled` `app/src/components/settings/PremiumTierCard.tsx:87-104`; Hinweis auf Promo-Code `:81-85`, `app/src/services/iap.ts:29-31` |
 | Responsible-Drinking-Hinweis auf Age-Gate, Home, Add, Settings | `app/src/components/AgeGate.tsx:95-98`, `app/src/components/features/ResponsibleDrinkingNotice.tsx:31-35`; eingebunden `app/src/app/index.tsx:288`, `app/src/app/add.tsx:163`, `app/src/screens/settings/SettingsSections.tsx:281` |
-| Hat Trick ohne Zeitfenster („Logged 3 beers at the same event"), Client + Server | `app/src/services/achievements.ts:13-23`, `:91-103`; `app/supabase/migrations/019_hat_trick_no_speed.sql:40-49`; Commit `c73845c` |
-| Übrige Badges: Tageszeit, Wochentag, Lifetime-Summe, erstes Bier — kein Tempo | `app/src/services/achievements.ts:24-58`, `:69-89`, `:105-108`; `019_hat_trick_no_speed.sql:19-38`, `:51-57` |
+| Hat Trick ohne Zeitfenster („Logged 3 beers at the same event"), Client + Server | `app/src/services/achievements.ts:13-23`, `:91-103`; `app/supabase/migrations/20261219000300_hat_trick_no_speed.sql:40-49`; Commit `c73845c` |
+| Übrige Badges: Tageszeit, Wochentag, Lifetime-Summe, erstes Bier — kein Tempo | `app/src/services/achievements.ts:24-58`, `:69-89`, `:105-108`; `20261219000300_hat_trick_no_speed.sql:19-38`, `:51-57` |
 | „Get Home Safely"-Karte, immer „Never drive after drinking." + Disclaimer, Uber/Taxi | `app/src/components/features/SafeRideCard.tsx:78`, `:93-95`, `:97-101`, `:103-127`; eingebunden `app/src/app/index.tsx:280-284` |
 | Promille: Widmark, Gewicht/Geschlecht aus Settings, Profil-Label | `app/src/app/profile.tsx:50-54`, `:95`; `app/src/components/profile/ProfileBACCard.tsx:40-43`; Eingabe `app/src/app/settings.tsx:75-97` |
 | QR-Flow: „Admin Tools" → „Add Member", danach Wechsel aufs neue Profil | `app/src/components/settings/AddUserSection.tsx:57-64`, `app/src/screens/settings/SettingsSections.tsx:119-134`, `app/src/hooks/settings/useUserManagement.ts:70` |

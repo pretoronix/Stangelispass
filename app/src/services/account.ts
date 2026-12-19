@@ -12,7 +12,7 @@ import { reportError } from "@/utils/logger";
  * es (Stand 1.0.0) keine Supabase-Auth-Session gibt.
  *
  * Die eigentliche Löschung passiert in der SECURITY-DEFINER-Funktion
- * `public.delete_user_account` (Migration 018_delete_user_account.sql), damit
+ * `public.delete_user_account` (Migration 20261219000200_delete_user_account.sql), damit
  * sie transaktional über alle abhängigen Tabellen läuft und nicht davon
  * abhängt, welche Rechte der Anon-Key gerade hat.
  */
