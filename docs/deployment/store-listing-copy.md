@@ -343,222 +343,400 @@ mit Caption `Die Sprüche bleiben beim Beweisstück.`
 
 ### Sign-in required?
 
-Die App hat **keinen Login und keine Kontoerstellung** — Nutzerprofile werden lokal
-im Gerät ausgewählt bzw. angelegt (kein Supabase-Auth-Flow im Code auffindbar,
-`app/src/services/client.ts` nutzt den anonymen Client).
+Die App hat **keinen Login, kein Passwort, keine E-Mail/Telefonnummer**. Ein „Profil"
+ist nur ein Anzeigename, der **in Supabase gespeichert** wird (nicht lokal) und von jedem
+Gerät aus in Settings → „Switch Member" auswählbar ist. Kein Supabase-Auth-Flow, der
+Client nutzt den Anon-Key.
 
-→ In ASC den Haken bei **„Sign-in required" auf NEIN** setzen.
+→ In ASC **„Sign-in required" auf NEIN** setzen. Username/Passwort-Felder leer lassen.
 
-Falls die Review-Abteilung dennoch Zugangsdaten verlangt, diesen Platzhalter füllen:
+### Reviewer-Zugang — **Platzhalter, vom Menschen zu füllen**
+
+Ein frisch angelegtes Profil ist auf der Produktions-DB **kein Admin** (nur das allererste
+Profil eines leeren Projekts wird Admin, und der Client kann sich keine Admin-Rechte geben).
+Ohne Admin-Recht kann der Reviewer **keine Runde starten** — und ohne Runde lassen sich
+weder Biere loggen noch QR-Codes testen. Darum braucht der Reviewer ein vorbereitetes
+Admin-Profil **und** einen Promo-Code:
 
 | Feld | Wert |
 | --- | --- |
-| Demo-Benutzername | `<TODO — nur ausfüllen, falls Apple nachfragt>` |
-| Demo-Passwort | `<TODO>` |
-| Demo-Event-Code | `<TODO>` |
+| Reviewer-Profil (Name in „Switch Member") | `<TODO-REVIEWER-PROFILE, z. B. "App Review">` |
+| Reviewer-Promo-Code | `<TODO-REVIEWER-PROMO-CODE>` |
+
+#### So wird der Reviewer-Zugang angelegt (vom Menschen, vor dem Submit)
+
+⚠️ Schreibt in die Produktions-DB → bewusst manuell, nicht durch einen Agenten.
+
+1. **Admin-Profil anlegen.** Im Supabase SQL Editor (läuft als Owner, nicht als `anon`,
+   daher greift der Guard-Trigger aus 017 nicht):
+   ```sql
+   INSERT INTO public.users (name, is_admin)
+   VALUES ('App Review', true)
+   RETURNING id;
+   ```
+   Die zurückgegebene `id` notieren (= `<REVIEWER_UUID>`).
+   *Alternative ohne SQL:* in der App mit einem bestehenden Admin-Profil kann man das
+   Admin-Flag **nicht** setzen (017 überschreibt `is_admin` bei jedem Client-Update) —
+   SQL ist der einzige Weg.
+2. **Promo-Code erzeugen.** Zwei Wege, beide über die RPC `public.create_promo_code`:
+   - **In der App** (mit einem Admin-Profil, z. B. dem gerade angelegten): Settings →
+     „Promo Codes" → „Generate Day Pass Code" bzw. „Generate Weekend Pass Code". Erzeugt
+     immer **1 Credit** pro Code; der Code steht im Alert „Code Generated" und in der Liste.
+   - **Per SQL** (mehr Credits oder Lifetime möglich):
+     ```sql
+     -- 5 Day-Credits:
+     SELECT public.create_promo_code('event_day', '<REVIEWER_UUID>', 5);
+     -- oder unbegrenzte Runden (setzt lifetime_pass beim Einlösen):
+     SELECT public.create_promo_code('lifetime', '<REVIEWER_UUID>');
+     ```
+     `p_created_by` muss ein Admin sein, sonst `not authorized`. Rückgabe ist die Zeile
+     als JSON; der Code steht in `code` (8 Zeichen, Grossbuchstaben/Ziffern).
+   - Empfehlung: **`lifetime`** oder `event_day` mit ≥ 5 Credits — eine Review kann mehrere
+     Runden brauchen.
+3. **Code nicht vorab einlösen.** Codes sind **einmalig** einlösbar (danach `already_redeemed`).
+   Bei jeder erneuten Einreichung einen **neuen** Code erzeugen und hier eintragen.
+4. Optional prüfen: `SELECT code, type, credits, redeemed_by FROM public.promo_codes WHERE created_by = '<REVIEWER_UUID>';`
+
+Tabellen/RPCs (Quelle): Tabelle `promo_codes` in
+`app/supabase/migrations/20260215194500_event_pass_credits.sql:11-22`; RPCs
+`redeem_promo_code` (`017_rls_hardening.sql:159-226`), `create_promo_code` (`017:270-307`),
+`list_promo_codes` (`017:328-345`); direkter Tabellenzugriff für `anon` entzogen (`017:96-100`).
+Separates Lifetime-System: Tabelle `lifetime_pass_codes`
+(`20260213090000_lifetime_pass_codes.sql:8-16`), RPCs `create_lifetime_pass_code` /
+`redeem_lifetime_pass_code` (`017:104-155`, `017:230-268`), in der App unter
+Settings → „Lifetime Pass". Für den Reviewer reicht der Promo-Code.
 
 ### Notes (Feld „Notes" in ASC — englischer Text zum Kopieren)
 
 ```
 ABOUT THE APP
-
 Stängelispass is a social beer-logging app for adults in the German-speaking
-market (DE/AT/CH). Groups of friends record the beers they drink during an
-event, see a live leaderboard, comment on entries, and crown an MVP at the end
-of a round.
+market (DE/AT/CH). Friends record the beers they drink during a round
+("event"), see a live leaderboard, comment on entries, and crown an MVP at the
+end of a round.
 
-NO ACCOUNT NEEDED
-There is no sign-up or login. On first launch the reviewer creates one or more
-local profiles (Settings -> add user). No email, phone number, or password is
-required.
+AGE GATE (18+)
+On first launch the app shows a blocking screen asking the user to confirm they
+are 18 or older. "I am under 18" locks the app on a "Not available" screen with
+no way in. Only the answer is stored on the device - no date of birth.
+
+NO SIGN-UP, NO PASSWORD
+There is no sign-up or login. A profile is only a display name; no email, phone
+number or password is collected.
+
+HOW TO REVIEW
+1. Confirm the age gate ("I am 18 or older").
+2. Open Settings -> "Switch Member" and select the prepared profile
+   "<TODO-REVIEWER-PROFILE>". It has organizer rights, which are needed to
+   start a round. New profiles cannot give themselves organizer rights.
+3. Settings -> "Promo Codes" -> enter <TODO-REVIEWER-PROMO-CODE> -> "Redeem Code".
+   Every profile gets one free round; the code unlocks further rounds.
+4. Home -> "Start a Round". Then open the "Add" tab, select a member and tap
+   "Add 1 Beer!". The leaderboard on Home updates immediately.
+5. Account deletion: Settings -> "Account" -> "Delete Account" (two
+   confirmation dialogs, deletion is immediate and permanent).
 
 NO ALCOHOL IS SOLD
 The app does NOT sell, deliver, or facilitate the purchase of alcohol. There is
 no shop, no ordering, no delivery partner, and no affiliate link to any vendor.
-It only records what users say they drank, for entertainment among friends. The
-optional price field is a manual, user-entered number used to split a bill
-inside the group; no payment is processed.
+It only records what users say they drank. The optional beer price is a number
+the organizer types in so the group can see a bill total; no payment is
+processed.
 
 NO GAMBLING
-The "Who Pays?" button picks a random participant to buy the next round. It is a
-social gag: nothing is staked, nothing is won, nothing is paid out, and the app
-processes no payments of any kind. The optional per-beer price is a number the
-user types in so the group can split a bill among themselves.
+The "Who Pays?" button randomly picks one participant of the round to buy the
+next round. Nothing is staked, won or paid out, and the app processes no
+payments of any kind.
 
 NO IN-APP PURCHASES IN THIS VERSION
-Version 1.0.0 ships with in-app purchases disabled by a build flag. There is no
-purchase entry point, no paywall, and no StoreKit call reachable at runtime.
+In-app purchases are disabled in version 1.0.0 by a build flag and no purchase
+library is included. There are no purchase buttons. Rounds beyond the free one
+are unlocked only with a promo code (see step 3).
 
-HOW TO TEST THE QR SCANNING FEATURE WITH A SINGLE DEVICE
-
-The QR feature lets one person log a beer for another person sitting at the
-same table. It can be fully tested with one device only:
-
-1. Open Settings and create two local profiles, e.g. "Reviewer A" and
-   "Reviewer B".
-2. On the Home screen, start a round/event.
-3. Go to the "Add" tab, select "Reviewer B", and tap the QR button. The app
-   renders that user's QR code on screen.
-4. Tap "Share" in the QR dialog and send the generated PNG to any second
-   screen you have available - AirDrop to a Mac, save to Photos and open it on
-   a laptop, or simply print it. The QR code is a static image; no network
-   connection is needed to display it.
-5. Return to the Home screen and tap the scan icon. iOS will ask for camera
-   permission (this is the only place the camera is used - no photo or video is
-   ever captured or stored).
-6. Point the camera at the QR code shown on the second screen. The beer is
-   logged for "Reviewer B" and appears immediately in the leaderboard.
-
-If no second screen is available at all, the QR path is not required to
-evaluate the app: the same action is available without the camera by selecting
-a user in the "Add" tab and tapping the log button directly. The QR code is a
-convenience shortcut, not a gate to any functionality.
-
-CAMERA PERMISSION
-Requested only when the scan screen is opened, never at launch. Purpose string
-is declared in Info.plist (NSCameraUsageDescription).
+RESPONSIBLE DRINKING
+- A "Drink responsibly ... never drive after drinking" notice is shown on the
+  age gate, Home, Add and Settings screens.
+- Badges do not reward drinking speed. The former "3 beers in under 1 hour"
+  badge was changed to "Logged 3 beers at the same event", on the device and
+  on the server. The other badges are based on time of day, weekday, a
+  lifetime total or being first in a round - none on pace.
+- The "Get Home Safely" card shows a rough blood alcohol estimate, always with
+  "Never drive after drinking." and the disclaimer "Not a measurement, not
+  legal advice, and no indication that you are fit to drive." It offers
+  buttons to open Uber or a taxi search in Maps.
 
 BLOOD ALCOHOL ESTIMATE
-The profile screen can show a rough blood alcohol estimate based on the Widmark
-formula, using weight and gender that the user enters voluntarily. It is
-labelled inside the app as an estimate that must not be used to decide whether
-to drive. The app never encourages driving after drinking.
+The estimate (Widmark formula) uses the logged beers and, if the user entered
+them in Settings, weight and gender. The profile screen labels it "Strictly
+for entertainment. Never drive after drinking."
 
-AGE
-The app is rated for adults only and carries in-app responsible-drinking
-messaging.
+HOW TO TEST QR SCANNING WITH A SINGLE DEVICE
+QR codes let an organizer log a beer for another person at the same table.
+1. As "<TODO-REVIEWER-PROFILE>", go to Settings -> "Admin Tools", type a name
+   (e.g. "Reviewer B") and tap "Add Member". Note: the app switches to the new
+   profile after creating it - switch back via Settings -> "Switch Member" ->
+   "<TODO-REVIEWER-PROFILE>".
+2. Start a round on Home if none is running.
+3. Open the "Add" tab, select "Reviewer B" and tap "User QR (Admin Log)". The
+   app shows that member's QR code.
+4. Tap "Share QR" and send the PNG to any second screen (AirDrop to a Mac,
+   save to Photos and open it on a laptop, or print it).
+5. On Home, tap "Scan". iOS asks for camera permission at this point.
+6. Point the camera at the QR code. The beer is logged for "Reviewer B" and
+   shows up in the leaderboard.
+If no second screen is available, the same result comes from step 3 by
+tapping "Add 1 Beer!" instead. The QR code is a shortcut, not a gate.
+
+CAMERA AND PHOTOS
+The camera is only used inside the QR scanner and permission is requested only
+when the scanner opens, never at launch. No photo or video is captured or
+stored. Photo library access is only used to save a share card when the user
+chooses to.
 
 PRIVACY
-No third-party advertising SDKs, no analytics SDKs, and no tracking across apps
-or websites. The only backend is Supabase, used to sync a group's own entries.
+No advertising, analytics or crash-reporting SDKs and no tracking across apps
+or websites. Data is stored in Supabase (database). Push notifications are
+delivered through Expo's push service.
 ```
+
+#### Verification (Stand `a65b9e0` + Arbeitskopie, jede Aussage der Notes am Code geprüft)
+
+| Aussage in den Notes | Beleg (file:line) |
+| --- | --- |
+| Age-Gate blockiert beim ersten Start | `app/src/app/_layout.tsx:62-64` (umschliesst die App), `app/src/components/AgeGate.tsx:63-65` (App nur bei `confirmed`), `:90-113` (Frage + Buttons) |
+| „under 18" sperrt ohne Ausweg | `app/src/components/AgeGate.tsx:67-81` |
+| Nur das Ergebnis wird gespeichert, kein Geburtsdatum, Mindestalter 18 | `app/src/services/ageGate.ts:18-22`, `:53-61`; bei Lesefehler wird neu gefragt `:41-51` |
+| Kein Login, kein Passwort, Profil = Name | `app/src/services/client.ts:98` (Anon-Key-Client), `app/src/services/users.ts:60-62` (Insert nur `name`, `is_admin`) |
+| Neue Profile können sich keine Admin-Rechte geben; Admin nötig zum Starten | `app/supabase/migrations/017_rls_hardening.sql:382-385` (nur erstes Profil wird Admin), `:399-400` (Client-Update überschreibt `is_admin` nicht), `app/src/providers/useAppProviderState.ts:38-39`, `:155-156`, `app/src/hooks/home/useHomeActions.ts:74-76` |
+| „Switch Member" in Settings | `app/src/screens/settings/SettingsSections.tsx:256-264` |
+| „Promo Codes" → „Redeem Code" | `app/src/screens/settings/SettingsSections.tsx:184-198`, `app/src/components/settings/PromoCodeSection.tsx:87-97`, RPC `017_rls_hardening.sql:159-226` |
+| Eine Gratis-Runde pro Profil, weitere per Credit | `017_rls_hardening.sql:395` (`free_event_credits` = 1 bei Insert), `:425-469` (`consume_event_credit`, Gratis zuerst), `app/src/providers/useAppProviderState.ts:159-173`; Lifetime überspringt den Verbrauch `app/src/services/eventPasses.ts:9-11` |
+| „Start a Round" auf Home | `app/src/components/home/HomeHeader.tsx:77-83` |
+| „Add 1 Beer!" im Add-Tab | `app/src/components/add/SelectedUserCard.tsx:43-47` |
+| Account-Löschung Settings → Account → „Delete Account", zwei Dialoge, sofort | `app/src/screens/settings/SettingsSections.tsx:266-273`, `app/src/components/settings/AccountSection.tsx:31-44`, `app/src/hooks/settings/useUserManagement.ts:115-189`, `app/src/services/account.ts:47`, `app/supabase/migrations/018_delete_user_account.sql:19-93` |
+| Kein Verkauf, kein Shop, keine Affiliate-Links | `app/package.json:23-67` (keine Commerce-/Affiliate-Libs); einzige externen Links sind Uber/Karten-Suche `app/src/components/features/SafeRideCard.tsx:19-58` und Legal-Seiten |
+| Bierpreis = manuelle Zahl, nur Summenanzeige | `app/src/hooks/home/useEventActions.ts:60-66` (Preis-Eingabe), `app/src/utils/home/homeHelpers.ts:41-43` (`calculateBill`) |
+| „Who Pays?" = Zufallsauswahl, kein Einsatz | `app/src/utils/home/homeHelpers.ts:18-30`, Button `app/src/components/home/HomeHeader.tsx:99-107` |
+| IAP per Build-Flag aus, keine Kauf-Library, keine Kauf-Buttons | `app/src/services/iap.ts:23` (`IAP_ENABLED = false`), `:44-59` (Stubs werfen), `app/package.json:23-67` (kein `expo-iap`/`react-native-iap`/RevenueCat), Kauf-Buttons nur bei `purchasesEnabled` `app/src/components/settings/PremiumTierCard.tsx:87-104`; Hinweis auf Promo-Code `:81-85`, `app/src/services/iap.ts:29-31` |
+| Responsible-Drinking-Hinweis auf Age-Gate, Home, Add, Settings | `app/src/components/AgeGate.tsx:95-98`, `app/src/components/features/ResponsibleDrinkingNotice.tsx:31-35`; eingebunden `app/src/app/index.tsx:288`, `app/src/app/add.tsx:163`, `app/src/screens/settings/SettingsSections.tsx:281` |
+| Hat Trick ohne Zeitfenster („Logged 3 beers at the same event"), Client + Server | `app/src/services/achievements.ts:13-23`, `:91-103`; `app/supabase/migrations/019_hat_trick_no_speed.sql:40-49`; Commit `c73845c` |
+| Übrige Badges: Tageszeit, Wochentag, Lifetime-Summe, erstes Bier — kein Tempo | `app/src/services/achievements.ts:24-58`, `:69-89`, `:105-108`; `019_hat_trick_no_speed.sql:19-38`, `:51-57` |
+| „Get Home Safely"-Karte, immer „Never drive after drinking." + Disclaimer, Uber/Taxi | `app/src/components/features/SafeRideCard.tsx:78`, `:93-95`, `:97-101`, `:103-127`; eingebunden `app/src/app/index.tsx:280-284` |
+| Promille: Widmark, Gewicht/Geschlecht aus Settings, Profil-Label | `app/src/app/profile.tsx:50-54`, `:95`; `app/src/components/profile/ProfileBACCard.tsx:40-43`; Eingabe `app/src/app/settings.tsx:75-97` |
+| QR-Flow: „Admin Tools" → „Add Member", danach Wechsel aufs neue Profil | `app/src/components/settings/AddUserSection.tsx:57-64`, `app/src/screens/settings/SettingsSections.tsx:119-134`, `app/src/hooks/settings/useUserManagement.ts:70` |
+| „User QR (Admin Log)" braucht aktive Runde | `app/src/components/add/SelectedUserCard.tsx:63-71`, `app/src/app/add.tsx:88-97` |
+| „Share QR" | `app/src/components/add/AddQrModal.tsx:60-65` |
+| „Scan" auf Home, Kamera-Permission erst beim Öffnen | `app/src/components/home/HomeHeader.tsx:117-124`, Scanner nur im Modal `app/src/components/home/HomeModals.tsx:57-61`, Permission-Request beim Mount `app/src/components/features/QRScanner.tsx:21-33` |
+| Bier für andere loggen nur als Organizer (Reviewer-Profil) | `app/src/hooks/home/useScanHandler.ts:218-224`, `app/src/hooks/add/useAddBeerAction.ts:51` |
+| Kamera nur im Scanner, keine Aufnahme | einzige `CameraView`: `app/src/components/features/QRScanner.tsx:94-96`; Purpose-String `app/app.json:22` |
+| Fotomediathek nur zum Sichern der Sharecard | `app/src/utils/shareImage.ts:31-34`, `app/app.json:23-24` |
+| Keine Ads/Analytics/Crash-SDKs, kein Tracking | `app/package.json:23-67`; Logger schreibt nur auf die Konsole `app/src/utils/logger.ts:85-100`; `app/PrivacyInfo.xcprivacy:5-8` |
+| Supabase als Datenbank, Push über Expo | `app/src/services/client.ts:98`; `app/src/services/notifications.ts:29-38`; `app/supabase/functions/processNotifications/index.ts:13` (`exp.host`) |
+
+**Korrigiert gegenüber der Vorfassung:**
+- „creates one or more **local** profiles" → falsch: Profile liegen in Supabase (`users.ts:60-62`) und sind global sichtbar.
+- „Settings -> add user" → UI heisst „Admin Tools" → „Add Member"; Hinweis ergänzt, dass die App danach aufs neue Profil wechselt (sonst scheitert der QR-Schritt an fehlenden Organizer-Rechten).
+- „On the Home screen, start a round" ohne Admin → auf der Produktions-DB unmöglich für ein frisches Profil; Reviewer-Profil + Promo-Code ergänzt.
+- „tap the QR button" / „Share" / „scan icon" / „log button" → echte Button-Labels „User QR (Admin Log)", „Share QR", „Scan", „Add 1 Beer!".
+- „no paywall" entfernt — nach der Gratis-Runde blockiert die App mit „Redeem a promo code" (`iap.ts:29-31`). „no StoreKit call reachable" präzisiert zu „no purchase library is included".
+- „The only backend is Supabase" → Push läuft zusätzlich über Expo Push Service.
+- „The profile screen can show…" → die Schätzung erscheint auch auf Home („Get Home Safely"); Disclaimer-Texte wörtlich übernommen.
+- Neu (aus `app-store-todo.md` §7): Age-Gate, Safe-Ride-Disclaimer, Hat-Trick-Änderung, Account-Löschung, Promo-Code.
 
 ### Häufige Rückfragen der Review-Abteilung — vorbereitete Antworten
 
 **Q: Verkauft, vermittelt oder bewirbt die App Alkohol?**
 A: Nein. Es gibt keinen Shop, keine Bestellung, keine Lieferung, keinen Händler-Link
 und keine Affiliate-Verknüpfung. Die App protokolliert ausschliesslich vom Nutzer
-selbst eingegebene Konsumdaten innerhalb einer privaten Gruppe.
+selbst eingegebene Konsumdaten.
 
 **Q: Warum braucht die App Kamerazugriff?**
-A: Ausschliesslich zum Scannen von QR-Codes beim Peer-Logging. Der Zugriff wird erst
-beim Öffnen des Scanners angefragt, nicht beim App-Start. Es werden keine Fotos
-oder Videos aufgenommen oder gespeichert (siehe `NSCameraUsageDescription` in `app.json`).
+A: Ausschliesslich zum Scannen von QR-Codes (Bier für ein Gruppenmitglied loggen, Event
+beitreten, Bier-Stempel einlösen). Der Zugriff wird erst beim Öffnen des Scanners angefragt,
+nicht beim App-Start. Es werden keine Fotos oder Videos aufgenommen oder gespeichert
+(`NSCameraUsageDescription` in `app/app.json:22`).
 
-**Q: Ist die „Wer zahlt?"-/MVP-Funktion Glücksspiel?**
+**Q: Ist die „Who Pays?"-/MVP-Funktion Glücksspiel?**
 A: Nein. Es wird kein echtes Geld eingesetzt, gewonnen oder ausgezahlt. Der optionale
-Preis pro Bier ist eine manuell eingegebene Zahl, die nur zur Aufteilung einer
-Zeche innerhalb der Gruppe angezeigt wird. Es findet keine Zahlungsabwicklung statt.
+Preis pro Bier ist eine manuell eingegebene Zahl, die nur als Summe angezeigt wird.
+Es findet keine Zahlungsabwicklung statt.
 
 **Q: Fördert die App übermässigen Alkoholkonsum?**
-A: Nein. Die App dokumentiert Konsum und enthält Hinweise zu verantwortungsvollem
-Trinken sowie einen expliziten Nicht-Fahren-Hinweis. Sie gibt keine Trinkziele vor,
-setzt keine Mindestmengen und belohnt keine Geschwindigkeit mit realen Vorteilen.
+A: Nein. Blockierendes 18+-Gate, Hinweis „Drink responsibly … never drive after drinking"
+auf allen Hauptscreens, Promille-Karte mit explizitem Nicht-Fahren-Hinweis, und kein
+Abzeichen belohnt Trinkgeschwindigkeit (Hat Trick seit `c73845c` ohne Zeitfenster).
+Die App gibt keine Trinkziele vor und setzt keine Mindestmengen.
 
 **Q: Warum werden Gesundheitsdaten (Gewicht, Geschlecht) erhoben?**
-A: Rein optional und nur, um die Promille-Schätzung zu berechnen. Ohne Eingabe
-funktioniert die App vollständig; es wird dann ein generischer Defaultwert benutzt.
-Es erfolgt keine Verknüpfung mit HealthKit und keine Weitergabe an Dritte.
+A: Optional und nur für die Promille-Schätzung. Ohne Eingabe funktioniert die App
+vollständig; es wird dann ein Standardwert benutzt (Profil: 80 kg / „neutral",
+`app/src/app/profile.tsx:50-54`). Die Werte werden im Profil in Supabase gespeichert
+(`users.weight_kg`, `users.gender`). Keine HealthKit-Anbindung, keine Weitergabe an Dritte.
 
 **Q: Gibt es In-App-Käufe?**
 A: In Version 1.0.0 nicht. Die Funktion ist per Build-Flag deaktiviert
-(`IAP_ENABLED = false`), es existiert kein erreichbarer Kauf-Einstieg.
+(`IAP_ENABLED = false`), keine Kauf-Library ist eingebunden, es gibt keine Kauf-Buttons.
+
+**Q: Wie löscht man sein Konto? (5.1.1(v))**
+A: Settings → „Account" → „Delete Account", zwei Bestätigungen, sofortige und endgültige
+Löschung von Profil, Bieren, Abzeichen, Kommentaren, Event-Mitgliedschaften und Push-Tokens.
 
 ---
 
-## 9. Age Rating — ASC-Fragebogen (Ziel: 18+)
+## 9. Age Rating — ASC-Fragebogen (Ziel: höchste Stufe, 18+)
 
-Die App soll bewusst in der höchsten Alterskategorie landen. Antworten für den
-aktuellen App-Store-Connect-Fragebogen:
+Die App soll bewusst in der **höchsten** Alterskategorie landen. Apple hat 2025 auf die
+Stufen 4+/9+/13+/16+/18+ umgestellt; der Fragebogen fragt Häufigkeiten
+(None / Infrequent / Frequent) und zusätzlich Fähigkeiten der App ab. Feldnamen können in
+ASC leicht abweichen — sinngemäss nach dieser Tabelle beantworten; im Zweifel die strengere
+Antwort wählen.
+
+**Inhalte**
 
 | Frage | Antwort | Begründung |
 | --- | --- | --- |
-| Cartoon or Fantasy Violence | **None** | keine Gewaltdarstellung |
+| **Alcohol, Tobacco, or Drug Use or References** | **Frequent** | Alkoholkonsum ist das zentrale Thema der App |
+| Profanity or Crude Humor | **Infrequent** | Abzeichen-/UI-Texte flapsig („First Blood"), nicht vulgär |
+| Mature or Suggestive Themes | **Infrequent** | Partykontext |
+| Horror/Fear Themes | **None** | — |
+| Cartoon or Fantasy Violence | **None** | — |
 | Realistic Violence | **None** | — |
 | Prolonged Graphic or Sadistic Realistic Violence | **None** | — |
-| Profanity or Crude Humor | **Infrequent/Mild** | Abzeichen- und UI-Texte sind flapsig, aber nicht vulgär |
-| Mature/Suggestive Themes | **Infrequent/Mild** | Partykontext |
-| Horror/Fear Themes | **None** | — |
-| Medical/Treatment Information | **None** | Promille-Schätzung ist ausdrücklich als Nicht-Medizinprodukt gekennzeichnet |
-| **Alcohol, Tobacco, or Drug Use or References** | **Frequent/Intense** | Alkoholkonsum ist das zentrale Thema der App |
-| Simulated Gambling | **None** | keine Wetten, kein Einsatz, keine Auszahlung |
 | Sexual Content or Nudity | **None** | — |
 | Graphic Sexual Content and Nudity | **None** | — |
+| Medical or Treatment Information | **None** | Promille-Schätzung ist ausdrücklich keine Messung/kein Medizinprodukt (`SafeRideCard.tsx:97-101`) |
+| Health or Wellness Topics | **Yes** | Promille-Schätzung, Responsible-Drinking-Hinweise — konservativ angeben |
+| Simulated Gambling | **None** | „Who Pays?" = Zufallsauswahl ohne Einsatz (`homeHelpers.ts:18-30`) |
 | Contests | **None** | MVP-Kürung ist rein sozial, kein Preis |
 
-**Zusätzliche Deklarationen:**
+**Fähigkeiten / Zusatzfragen**
 
-| Frage | Antwort |
-| --- | --- |
-| Unrestricted Web Access | **No** (kein In-App-Browser mit freier URL-Eingabe) |
-| Gambling (real money) | **No** |
-| Made for Kids | **No** |
-| Age Verification / Age Assurance benötigt | **Ja — App richtet sich ausschliesslich an Erwachsene** |
+| Frage | Antwort | Begründung |
+| --- | --- | --- |
+| Unrestricted Web Access | **No** | Kein In-App-Browser; Links öffnen extern (Legal-Seiten, Uber, Karten) |
+| User-Generated Content | **Yes** | Profilnamen, Event-Namen und Kommentare sind für alle Nutzenden sichtbar (`privacy.html:43-52`, `:72-75`) |
+| Messaging and Chat | **No** | Nur Kommentare an Bier-Einträgen, keine Direktnachrichten — ⚠️ menschliche Einschätzung, siehe ⚠️ Punkt 4 |
+| Advertising | **No** | Keine Werbe-SDKs (`app/package.json:23-67`) |
+| Gambling (real money) | **No** | — |
+| Loot Boxes | **No** | — |
+| Parental Controls | **No** | — |
+| Age Assurance | **Yes** (Selbstauskunft) | Blockierendes 18+-Gate beim ersten Start (`AgeGate.tsx:63-81`, `_layout.tsx:62-64`) |
+| Made for Kids | **No** | — |
 
-**Ergebnis:** `Frequent/Intense` bei Alkohol führt im aktuellen Apple-Schema zu
-**18+** (bzw. `17+` im alten Schema). Das ist das gewünschte Ziel — nicht abmildern.
+**Ergebnis:** Mit `Alcohol … Frequent` wird die höchste Stufe erwartet (alt: 17+, neu: 18+).
+⚠️ **Vom Menschen in ASC prüfen:** Zeigt der Rechner eine niedrigere Stufe als **18+**,
+über die Option, eine höhere Altersfreigabe zu wählen (Age-Rating-Override), manuell auf
+**18+** anheben. Nicht abmildern. (Die Zuordnung Häufigkeit → Stufe legt Apple fest; sie
+ist hier nicht am Code überprüfbar.)
+
+**In-App-Absicherung (am Code verifiziert ✅):** Blockierendes Age-Gate beim ersten Start
+mit „I am 18 or older" / „I am under 18"; „under 18" sperrt dauerhaft
+(`app/src/components/AgeGate.tsx:63-113`, `app/src/services/ageGate.ts:20`,
+`app/src/app/_layout.tsx:62-64`). Passt zur 18+-Einstufung.
 
 **Territorien:** Vertrieb auf **DE, AT, CH** beschränken (ASC → Pricing and
 Availability). Länder mit Alkoholwerbeverbot (u. a. Saudi-Arabien, VAE, Kuwait,
-Katar, Iran, Türkei-Einschränkungen) explizit ausschliessen — sonst drohen
-Store-seitige Beanstandungen.
-
-**In-App-Absicherung, die vor dem Submit stehen sollte:** ein Alters-Gate beim
-ersten Start (Bestätigung „Ich bin 18 Jahre oder älter"). ⚠️ **Nicht am Code
-verifiziert** — vor Submit prüfen und ggf. nachziehen.
+Katar, Iran) nicht freigeben. ⚠️ Finale Länderliste = Entscheidung des Menschen.
 
 ---
 
 ## 10. App Privacy — Nutrition Labels
 
-Basis: `app/PrivacyInfo.xcprivacy` (geprüft). Dort deklariert:
-`UserID`, `DeviceID`, `Name`, `Health`, `OtherUserContent` — alle mit
-`Linked = true`, `Tracking = false`, Zweck jeweils `AppFunctionality`.
-`NSPrivacyTracking` ist `false`, `NSPrivacyTrackingDomains` ist leer.
+Quellen, gegeneinander abgeglichen: `app/PrivacyInfo.xcprivacy` (Manifest),
+`web/legal/public/privacy.html` (Policy) und der Code.
 
-**Die ASC-Antworten müssen exakt dazu passen:**
+Manifest deklariert (`PrivacyInfo.xcprivacy:9-71`): `UserID`, `DeviceID`, `Name`,
+`Health`, `OtherUserContent` — alle `Linked = true`, `Tracking = false`, Zweck
+`AppFunctionality`. `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` leer (`:5-8`).
 
-| ASC-Kategorie | Datentyp | Erhoben? | Zweck | Mit Identität verknüpft | Für Tracking | Quelle im Manifest |
-| --- | --- | --- | --- | --- | --- | --- |
-| Contact Info | **Name** | Ja | App Functionality | **Ja** | Nein | `NSPrivacyCollectedDataTypeName` |
-| Contact Info | Email, Phone, Address, Other | Nein | — | — | — | nicht deklariert |
-| Health & Fitness | **Health** (Gewicht, Geschlecht für Promille-Schätzung) | Ja | App Functionality | **Ja** | Nein | `NSPrivacyCollectedDataTypeHealth` |
-| Identifiers | **User ID** | Ja | App Functionality | **Ja** | Nein | `NSPrivacyCollectedDataTypeUserID` |
-| Identifiers | **Device ID** (Push-Token) | Ja | App Functionality | **Ja** | Nein | `NSPrivacyCollectedDataTypeDeviceID` |
-| User Content | **Other User Content** (Kommentare, Bier-Einträge, Event-Namen) | Ja | App Functionality | **Ja** | Nein | `NSPrivacyCollectedDataTypeOtherUserContent` |
-| Financial Info | — | **Nein** | — | — | — | keine Zahlungsabwicklung, IAP aus |
-| Location | — | **Nein** | — | — | — | nicht deklariert |
-| Purchases | — | **Nein** | — | — | — | IAP deaktiviert |
-| Usage Data | — | **Nein** | — | — | — | keine Analytics-SDKs |
-| Diagnostics | — | **Nein** | — | — | — | kein Sentry/Crashlytics/Bugsnag in `app/package.json` gefunden ✅ |
-| Search History / Browsing History | — | **Nein** | — | — | — | — |
-| Sensitive Info | — | **Nein** | — | — | — | — |
-| Contacts | — | **Nein** | — | — | — | — |
-| Photos or Videos | — | **Nein** | — | — | — | Kamera nur Live-Scan, kein Speichern |
-| Audio Data | — | **Nein** | — | — | — | App spielt Sounds ab, nimmt keine auf |
+**ASC-Antworten (deckungsgleich mit dem Manifest; Policy-Abweichungen siehe unten):**
 
-**Tracking:** In ASC die Frage „Do you or your third-party partners use data for
-tracking?" mit **NEIN** beantworten. Konsistent zu `NSPrivacyTracking = false`.
-→ **Kein** `App Tracking Transparency`-Prompt, kein `NSUserTrackingUsageDescription`.
+| ASC-Kategorie | Datentyp | Erhoben? | Zweck | Mit Identität verknüpft | Tracking | Manifest | Policy | Code |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Contact Info | **Name** (frei wählbarer Profilname) | Ja | App Functionality | **Ja** | Nein | `…TypeName` (`:35-46`) | `privacy.html:43-44` | `users.ts:60-62` |
+| Contact Info | Email, Phone, Address, Other | Nein | — | — | — | nicht deklariert | nicht erwähnt | kein Feld |
+| Health & Fitness | **Health** — Gewicht, Geschlecht **und** Alkoholkonsum-Logs (Biere mit Zeitstempel) | Ja | App Functionality | **Ja** | Nein | `…TypeHealth` (`:47-58`) | `privacy.html:46-50` (beides als Gesundheitsdaten Art. 9 DSGVO) | `010_profile_and_beer_stamps.sql:9-10`, `useUserManagement.ts:191-196` |
+| Health & Fitness | Fitness | Nein | — | — | — | nicht deklariert | — | — |
+| Identifiers | **User ID** (App-interne Profil-UUID) | Ja | App Functionality | **Ja** | Nein | `…TypeUserID` (`:11-22`) | `privacy.html:45` | — |
+| Identifiers | **Device ID** (Expo-Push-Token) | Ja | App Functionality | **Ja** | Nein | `…TypeDeviceID` (`:23-34`) | `privacy.html:51` | `notifications.ts:29-38` |
+| User Content | **Other User Content** (Kommentare, Toasts, Event-Namen, Bier-Stempel) | Ja | App Functionality | **Ja** | Nein | `…TypeOtherUserContent` (`:59-70`) | `privacy.html:49`, `:52` | — |
+| User Content | Photos or Videos | Nein | — | — | — | — | `privacy.html:58-61` (Kamera nur Live-Scan; Mediathek nur schreibend) | `shareImage.ts:31-34` (nur Speichern auf dem Gerät, kein Upload) |
+| User Content | Audio, Gameplay Content, Customer Support, E-Mails/Messages | Nein | — | — | — | — | — | — |
+| Usage Data | Product Interaction, Advertising Data, Other Usage Data | **Nein** | — | — | — | nicht deklariert | ⚠️ `privacy.html:53` nennt „Nutzungsdaten" — siehe Abweichung A | keine Analytics (`package.json:23-67`) |
+| Diagnostics | Crash Data, Performance Data, Other Diagnostic Data | **Nein** | — | — | — | nicht deklariert | `privacy.html:66-67` (kein Crash-Reporting) | Logger nur Konsole (`logger.ts:85-100`) |
+| Financial Info | — | **Nein** | — | — | — | — | — | Bierpreis ist Event-Einstellung, keine Zahlungsdaten |
+| Purchases | — | **Nein** | — | — | — | — | — | IAP aus (`iap.ts:23`) |
+| Location | Precise / Coarse | **Nein** | — | — | — | — | — | Taxi-Suche übergibt keinen Standort aus der App (`SafeRideCard.tsx:40-58`) |
+| Contacts, Search History, Browsing History, Sensitive Info, Other Data | — | **Nein** | — | — | — | — | — | — |
 
-**Data Deletion:** ASC fragt, ob Nutzer die Löschung ihres Kontos in der App
-anstossen können. Da es kein Konto gibt, ist „Account Creation" mit Nein zu
-beantworten; die Löschung lokaler Profile und der Event-Daten muss trotzdem
-in der Privacy Policy (`/privacy`) beschrieben sein.
+**Tracking:** „Do you or your third-party partners use data for tracking?" → **NEIN**
+(`NSPrivacyTracking = false`). Kein ATT-Prompt, kein `NSUserTrackingUsageDescription`, kein IDFA.
 
-### ⚠️ Vor dem Submit prüfen (nicht am Code verifiziert)
+**Mit Identität verknüpft = Ja** für alle Typen — so im Manifest. Grund: alle Daten hängen
+an der Profil-UUID und am Profilnamen, die für alle sichtbar sind (`privacy.html:72-75`).
 
-1. **Diagnostics:** In `app/package.json` ist kein Sentry/Crashlytics/Bugsnag/PostHog/
-   Amplitude/Firebase enthalten — `Diagnostics: No` ist damit belastbar. Sobald ein
-   solches SDK dazukommt, müssen `Crash Data` / `Performance Data` im Nutrition Label
-   **und** in `PrivacyInfo.xcprivacy` ergänzt werden.
-2. **Health-Kategorie:** Apple prüft die Kategorie `Health` streng. Wenn Gewicht und
-   Geschlecht ausschliesslich lokal auf dem Gerät bleiben und **nicht** an Supabase
-   gehen, darf `Health` gar nicht als „collected" deklariert werden — dann Manifest
-   **und** Nutrition Label anpassen. Serverseitig verifizieren, ob `physiology`
-   in Supabase persistiert wird.
-3. **Name:** Die App-internen Profilnamen sind frei gewählte Spitznamen. Deklaration
-   als `Name` ist die konservative, sichere Variante und wird hier beibehalten.
+**Konto/Löschung:** Profile werden serverseitig angelegt (`users.ts:60-62`) → für
+Guideline 5.1.1(v) als Account-Erstellung behandeln. In-App-Löschung vorhanden
+(Settings → Account, siehe §8 Verification); die Policy beschreibt sie (`privacy.html:113-122`).
+ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
+
+#### Abweichungen Policy ↔ Manifest ↔ Doc (nur Doc-Seite angepasst)
+
+| # | Abweichung | Status |
+| --- | --- | --- |
+| A | Policy `privacy.html:53` listet „Nutzungsdaten: App-Interaktionen wie Event-Teilnahmen und Achievements". Manifest deklariert keinen Usage-Data-Typ. Im Code gibt es keine Interaktions-Analytics; Event-Mitgliedschaften und Achievements sind App-Inhalte. | **Offen (Mensch):** entweder die Policy-Zeile umformulieren (z. B. „App-Inhalte: Event-Teilnahmen und Achievements", keine Analyse) **oder** `NSPrivacyCollectedDataTypeProductInteraction` ins Manifest und ins Label aufnehmen. ASC-Antwort hier = Manifest (Nein). |
+| B | Doc-Vorfassung führte Alkohol-Logs unter „Other User Content", Health nur mit Gewicht/Geschlecht. Policy (`privacy.html:49-50`) stuft Konsumdaten als Gesundheitsdaten ein. | **Doc korrigiert:** Health = Gewicht, Geschlecht, Alkohol-Logs. |
+| C | `app-store-todo.md` §7 sagt „not linked to identity"; Manifest sagt überall `Linked = true`. | **Offen (Mensch):** Todo-Text ist falsch; ASC-Antwort = **Ja, verknüpft** (Manifest). Nicht in diesem Schritt geändert. |
+| D | Push-Token geht an Expo Push Service (`exp.host`, `processNotifications/index.ts:13`); Policy nennt Expo nur als „Build- und Update-Infrastruktur" (`privacy.html:98`). | **Offen (Mensch):** Policy um „Expo Push Service: Zustellung von Push-Benachrichtigungen" ergänzen. Label unverändert (Device ID ist deklariert). |
+| E | Policy erwähnt Kamera auch für „Event beitreten, Bier-Stempel einlösen" (`privacy.html:58-59`), aber nicht für das Loggen per User-QR (`useScanHandler.ts:188-247`). | Kosmetisch, kein Label-Effekt. Optional Policy ergänzen. |
+
+### ⚠️ Vor dem Submit prüfen
+
+**Am Code geklärt ✅**
+
+1. **Diagnostics = Nein ist belastbar.** Kein Sentry/Crashlytics/Bugsnag/PostHog/Amplitude/
+   Firebase in `app/package.json:23-67`; `reportError` schreibt nur auf die Konsole
+   (`app/src/utils/logger.ts:85-100, 118-139`). Kommt ein solches SDK dazu: `Crash Data` /
+   `Performance Data` im Label **und** im Manifest ergänzen.
+2. **Health bleibt „collected".** Gewicht und Geschlecht gehen an Supabase:
+   `settings.tsx:75-97` → `handleUpdateUserField` → `updateUser` (`useUserManagement.ts:191-196`)
+   → Spalten `users.weight_kg` / `users.gender` (`010_profile_and_beer_stamps.sql:9-10`).
+   Ausserdem sind die Alkohol-Logs laut Policy Gesundheitsdaten. Manifest und Label korrekt.
+3. **Name bleibt deklariert.** Profilnamen sind frei wählbar, werden in Supabase gespeichert
+   und sind für alle sichtbar (`privacy.html:43-44`). Konservative Deklaration beibehalten.
+4. **Age-Gate existiert** (vorher „nicht am Code verifiziert") — siehe §9.
+
+**Für den Menschen offen ⛔**
+
+5. **Reviewer-Zugang anlegen** (Admin-Profil per SQL + Promo-Code), Platzhalter in §8 füllen.
+   Ohne das kann der Reviewer keine Runde starten → sichere Ablehnung nach 2.1.
+6. **Guideline 3.1.1 — Freischalten per Promo-Code.** Apple verbietet „eigene Mechanismen zum
+   Freischalten von Inhalten oder Funktionen (z. B. Lizenzschlüssel, QR-Codes …)". Weitere
+   Runden lassen sich in v1.0 nur per Promo-Code freischalten (`iap.ts:29-31`,
+   `PremiumTierCard.tsx:81-85`), und Home zeigt „Start a Round (CHF 10.00)"
+   (`HomeHeader.tsx:77-84`, `homeHelpers.ts:45-47`, `settingsConstants.ts:16-17`) ohne Kaufoption.
+   Das ist ein realistischer Ablehnungsgrund. Optionen: Runden in v1.0 unbegrenzt gratis
+   (Credit-Verbrauch aus, Preis-Label weg) oder Risiko bewusst eingehen. Code-Änderung =
+   eigener Schritt.
+7. **Guideline 1.2 — nutzergenerierte Inhalte.** Kommentare, Profil- und Event-Namen sind für
+   alle Installationen sichtbar (`privacy.html:72-75`), es gibt aber keine Melde-/Blockierfunktion
+   in den Kommentar-Komponenten. Apple verlangt bei UGC Filter, Melden, Blockieren und
+   Kontaktmöglichkeit. Gehört auch zur Frage „Messaging and Chat" in §9.
+8. **Ein gemeinsamer Datenbestand für alle Nutzenden.** `getUsers` lädt **alle** Profile
+   (`app/src/services/users.ts:14-21`) und die aktive Runde ist global die neueste mit
+   `is_active = true` (`app/src/hooks/useEventsQuery.ts:50-55`). Der Reviewer (und jede
+   App-Store-Installation) sieht also die echten Profile und die laufende Runde der eigenen
+   Gruppe und kann jedes Profil auswählen. Policy legt das offen, der Reviewer bekommt aber
+   mit dem Admin-Profil auch „Reset Event Data" (`AddUserSection.tsx:75-83`) über echte Daten.
+   Entscheiden: echte Daten vorher sichern / eigenes Review-Projekt / Produktentscheidung.
+9. **Policy-Abweichungen A, C, D** (Tabelle oben) — Policy/Todo anpassen; Manifest bleibt.
+10. **Tempo-Anzeigen auf Home:** „Hot Streak: <Name> x<n>" und eine Velocity-Karte
+    (`HomeHeader.tsx:171-196`). Kein Abzeichen, aber für 1.4.3 sichtbar. Prüfen, ob das im
+    Screenshot/Review stört; die Notes behaupten nur, dass **Badges** kein Tempo belohnen.
+11. **Kleiner Code-Befund (kein Doc-Thema):** die „Get Home Safely"-Karte auf Home liest
+    `user.physiology?.weight_kg` (`app/src/services/safety.ts:32`, `:42`), gespeichert wird aber
+    `users.weight_kg` / `users.gender` → Home rechnet immer mit Standardwerten. Die Notes
+    formulieren deshalb „if the user entered them" vorsichtig.
 
 ---
 
