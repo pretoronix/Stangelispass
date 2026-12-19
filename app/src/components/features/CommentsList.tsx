@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { View, FlatList, Alert } from "react-native";
 import {
   useComments,
@@ -6,7 +6,14 @@ import {
   useDeleteComment,
 } from "@/hooks/useCommentsQuery";
 import { useRealtimeComments } from "@/hooks/useRealtimeComments";
+import { useAdminDeleteComment, useHiddenContent } from "@/hooks/useModeration";
 import type { Comment } from "@/services/types";
+import { filterVisibleComments } from "@/services/moderation";
+import { checkCommentText } from "@/services/contentFilter";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
 import { reportError } from "@/utils/logger";
 import { CommentItem } from "@/components/features/comments/CommentItem";
 import { CommentComposer } from "@/components/features/comments/CommentComposer";
@@ -27,8 +34,16 @@ export function CommentsList({
   const { data: comments = [], isLoading, error } = useComments(beerId);
   const addCommentMutation = useAddComment();
   const deleteCommentMutation = useDeleteComment();
+  const adminDeleteMutation = useAdminDeleteComment();
+  const hiddenContent = useHiddenContent();
+  const visibleComments = useMemo(
+    () => filterVisibleComments(comments, hiddenContent),
+    [comments, hiddenContent],
+  );
 
   const [newCommentText, setNewCommentText] = useState("");
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
 
   // Real-time updates
   useRealtimeComments(beerId, true);
@@ -43,6 +58,12 @@ export function CommentsList({
         "Comment too long",
         "Comments must be 500 characters or less.",
       );
+      return;
+    }
+
+    const contentCheck = checkCommentText(trimmedText);
+    if (!contentCheck.ok) {
+      Alert.alert("Please rephrase", contentCheck.message);
       return;
     }
 
@@ -81,7 +102,14 @@ export function CommentsList({
             text: "Delete",
             style: "destructive",
             onPress: () => {
-              deleteCommentMutation.mutate(commentId, {
+              const comment = comments.find((c) => c.id === commentId);
+              // Other members' comments go through the admin RPC, which
+              // checks the admin identity server-side and closes reports.
+              const mutation =
+                comment && comment.user_id !== currentUserId
+                  ? adminDeleteMutation
+                  : deleteCommentMutation;
+              mutation.mutate(commentId, {
                 onError: (error) => {
                   Alert.alert(
                     "Error",
@@ -107,7 +135,7 @@ export function CommentsList({
         ],
       );
     },
-    [deleteCommentMutation],
+    [comments, currentUserId, adminDeleteMutation, deleteCommentMutation],
   );
 
   const canDeleteComment = useCallback(
@@ -118,18 +146,31 @@ export function CommentsList({
     [currentUserId, currentUserIsAdmin],
   );
 
+  const openActions = useCallback((comment: Comment) => {
+    setModerationTarget({
+      commentId: comment.id,
+      userId: comment.user_id,
+      userName: comment.user?.name || "this member",
+    });
+  }, []);
+
   const renderComment = useCallback(
     ({ item }: { item: Comment }) => {
       const canDelete = canDeleteComment(item);
+      const canModerate =
+        !!currentUserId &&
+        item.user_id !== currentUserId &&
+        !item.id.startsWith("temp-");
       return (
         <CommentItem
           comment={item}
           canDelete={canDelete}
           onDelete={handleDelete}
+          onOpenActions={canModerate ? openActions : undefined}
         />
       );
     },
-    [currentUserId, canDeleteComment, handleDelete],
+    [currentUserId, canDeleteComment, handleDelete, openActions],
   );
 
   const characterCount = newCommentText.length;
@@ -141,7 +182,7 @@ export function CommentsList({
   return (
     <View style={styles.container}>
       <FlatList
-        data={comments}
+        data={visibleComments}
         keyExtractor={(item) => item.id}
         renderItem={renderComment}
         ListEmptyComponent={
@@ -163,6 +204,12 @@ export function CommentsList({
           characterCount={characterCount}
         />
       )}
+
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUserId}
+        onClose={() => setModerationTarget(null)}
+      />
     </View>
   );
 }

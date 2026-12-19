@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Pressable, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
 import type { Comment } from "@/services/types";
@@ -10,15 +10,23 @@ type CommentItemProps = {
   comment: Comment;
   canDelete: boolean;
   onDelete: (commentId: string, userName: string) => void;
+  /** Report / block menu; only passed for other members' comments. */
+  onOpenActions?: (comment: Comment) => void;
 };
 
 export function CommentItem({
   comment,
   canDelete,
   onDelete,
+  onOpenActions,
 }: CommentItemProps) {
   return (
-    <View style={styles.commentItem}>
+    <Pressable
+      style={styles.commentItem}
+      onLongPress={onOpenActions ? () => onOpenActions(comment) : undefined}
+      delayLongPress={350}
+      testID={`comment-item-${comment.id}`}
+    >
       <View style={styles.commentHeader}>
         <View style={styles.commentUserInfo}>
           <Text style={styles.userName}>
@@ -50,6 +58,23 @@ export function CommentItem({
           <Ionicons name="trash-outline" size={16} color={colors.error} />
         </TouchableOpacity>
       )}
-    </View>
+
+      {onOpenActions && (
+        <TouchableOpacity
+          onPress={() => onOpenActions(comment)}
+          style={styles.moreButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Report or block"
+          testID={`comment-actions-${comment.id}`}
+        >
+          <Ionicons
+            name="ellipsis-horizontal"
+            size={16}
+            color={colors.textMuted}
+          />
+        </TouchableOpacity>
+      )}
+    </Pressable>
   );
 }

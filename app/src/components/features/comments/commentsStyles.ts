@@ -57,6 +57,12 @@ export const commentsStyles = StyleSheet.create({
     right: spacing.md,
     padding: spacing.xs,
   },
+  moreButton: {
+    position: "absolute",
+    bottom: spacing.sm,
+    right: spacing.md,
+    padding: spacing.xs,
+  },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
