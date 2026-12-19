@@ -1,22 +1,17 @@
 # Stängelispass — App Store Connect Listing (v1.0.0)
 
 > Copy-paste-fertige Metadaten für die Erstauslieferung.
-> Primärsprache: **Deutsch (Deutschland)**, Zielmärkte DACH (DE/AT/CH).
+> **Lokalisierungen (entschieden 2026-12-19):** Primärsprache **English (U.S.)**,
+> zusätzlich Lokalisierung **German (de-DE)**. Beide Sets werden in App Store Connect
+> hochgeladen: jeweils den englischen Block und die deutsche Variante darunter verwenden.
+> Die App-UI ist englisch; die Screenshots sind für beide Lokalisierungen dieselben.
 > Stand: v1.0.0, `app.json` → `version: 1.0.0`, `bundleIdentifier: com.stangelispass.app`.
 >
-> **Wichtig:** In-App-Käufe / Event-Pässe sind in v1.0 deaktiviert
-> (`IAP_ENABLED = false` in `app/src/services/iap.ts`). Sie kommen in **keinem**
-> Listing-Text, Screenshot oder Review-Hinweis vor.
+> ⚠️ **In-App-Käufe:** Die Event-Pässe als In-App-Kauf werden jetzt für v1.0 gebaut
+> (Entscheidung 2026-12-19). Sobald der IAP-Branch gemergt ist, müssen §3, §8 (Review-Notes)
+> und die Screenshot-Regeln in §7 nachgezogen werden (In-App-Käufe deklarieren,
+> Restore-Button erwähnen). Bis dahin beschreibt dieses Dokument den Stand ohne IAP.
 > iPad wird nicht unterstützt (`supportsTablet: false`) — **keine iPad-Screenshots hochladen.**
->
-> ⚠️ **Sprach-Diskrepanz (am Code verifiziert):** Die App-UI ist derzeit **englisch**
-> (`Legends Gallery`, `Who Pays?`, `Manage Users`, Badge-Namen `Hat Trick`, `Night Owl`, …),
-> das Listing hier ist deutsch. Das ist kein Ablehnungsgrund, wirkt im Store aber
-> inkonsistent. Zwei saubere Optionen vor dem Submit:
-> **(a)** UI-Strings auf Deutsch ziehen und die Captions unten 1:1 verwenden, oder
-> **(b)** Screenshot-Captions auf Deutsch lassen (verkaufen), aber akzeptieren, dass
-> die Screens englisch sind. Empfehlung: (a), zumindest für die Screens, die in den
-> Screenshots landen.
 
 ---
 
@@ -539,8 +534,10 @@ Admin-Profil **und** einen Promo-Code:
 
 | Feld | Wert |
 | --- | --- |
-| Reviewer-Profil (Name in „Switch Member") | `<TODO-REVIEWER-PROFILE, z. B. "App Review">` |
-| Reviewer-Promo-Code | `<TODO-REVIEWER-PROMO-CODE>` |
+| Reviewer-Profil (Name in „Switch Member") | `App Review` (id `e77fec7a-4342-4352-9609-4a800fef75b2`, Admin) |
+| Reviewer-Promo-Code | `F4F6C66B` (lifetime, einmalig, Stand 2026-12-19) |
+| Ersatz-Code | `13A5C124` (event_day, 5 Credits) — nur falls der erste schon eingelöst ist |
+| Reviewer-DB | Supabase-Projekt `stangelispass-review` (`https://cdammfuhxdffurhinmft.supabase.co`), NICHT Produktion — der Review-Build muss auf dieses Projekt zeigen |
 
 #### So wird der Reviewer-Zugang angelegt (vom Menschen, vor dem Submit)
 
@@ -606,9 +603,9 @@ number or password is collected.
 HOW TO REVIEW
 1. Confirm the age gate ("I am 18 or older").
 2. Open Settings -> "Switch Member" and select the prepared profile
-   "<TODO-REVIEWER-PROFILE>". It has organizer rights, which are needed to
+   "App Review". It has organizer rights, which are needed to
    start a round. New profiles cannot give themselves organizer rights.
-3. Settings -> "Promo Codes" -> enter <TODO-REVIEWER-PROMO-CODE> -> "Redeem Code".
+3. Settings -> "Promo Codes" -> enter F4F6C66B -> "Redeem Code".
    Every profile gets one free round; the code unlocks further rounds.
 4. Home -> "Start a Round". Then open the "Add" tab, select a member and tap
    "Add 1 Beer!". The leaderboard on Home updates immediately.
@@ -651,10 +648,10 @@ for entertainment. Never drive after drinking."
 
 HOW TO TEST QR SCANNING WITH A SINGLE DEVICE
 QR codes let an organizer log a beer for another person at the same table.
-1. As "<TODO-REVIEWER-PROFILE>", go to Settings -> "Admin Tools", type a name
+1. As "App Review", go to Settings -> "Admin Tools", type a name
    (e.g. "Reviewer B") and tap "Add Member". Note: the app switches to the new
    profile after creating it - switch back via Settings -> "Switch Member" ->
-   "<TODO-REVIEWER-PROFILE>".
+   "App Review".
 2. Start a round on Home if none is running.
 3. Open the "Add" tab, select "Reviewer B" and tap "User QR (Admin Log)". The
    app shows that member's QR code.
