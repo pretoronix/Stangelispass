@@ -185,6 +185,7 @@ Details: `app/supabase/functions/verify-iap-purchase/README.md`.
 - [ ] Screenshots: 6.9" iPhone set required (Apple scales it down for smaller
       sizes; iPad not needed, `supportsTablet: false`). Description, keywords,
       promotional text, marketing URL. Draft copy: `docs/deployment/store-listing-copy.md`.
+      Demo data for the screenshots: staging project, see [`staging.md`](staging.md).
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption = false` already set.
 - [ ] Review notes (main rejection risk is **Guideline 1.4.3** — apps that
       encourage excessive alcohol consumption). Point out:
@@ -200,6 +201,9 @@ Details: `app/supabase/functions/verify-iap-purchase/README.md`.
 
 ## 8. Build, TestFlight & submit
 
+- [ ] Screenshots: shoot them on a simulator build pointed at the staging
+      project with seeded demo data — [`staging.md`](staging.md) (setup, seed,
+      simulator env, reset). Never submit a staging build.
 - [ ] `eas build --platform ios --profile production`
       (check the build log uses Xcode 26 / iOS 26 SDK — required for new uploads).
 - [ ] `eas submit --platform ios --profile production`
