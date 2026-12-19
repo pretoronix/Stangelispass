@@ -15,7 +15,6 @@ import {
   PASS_TYPE_DURATIONS_DAYS,
   PassType,
 } from "@/utils/settings/settingsConstants";
-import { getEventPricingType, getEventPriceCHF } from "@/utils/eventPricing";
 
 interface StartEventModalProps {
   visible: boolean;
@@ -38,8 +37,6 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
 }) => {
   const safePassType = passType ?? "day";
   const durationDays = PASS_TYPE_DURATIONS_DAYS[safePassType];
-  const eventPricingType = getEventPricingType(new Date());
-  const price = getEventPriceCHF(new Date());
   const durationLabel = durationDays === 1 ? "1 day" : `${durationDays} days`;
   const benefitsLabel = "Unlimited features for this event";
   return (
@@ -81,7 +78,8 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
             ))}
           </View>
           <Text style={styles.passTypeHint}>
-            {`${benefitsLabel} · ${durationLabel} · CHF ${price.toFixed(2)} (${eventPricingType})`}
+            {/* No hardcoded price: passes are sold via the App Store (Settings). */}
+            {`${benefitsLabel} · ${durationLabel} · uses 1 event pass`}
           </Text>
           <View style={styles.modalActions}>
             <Button

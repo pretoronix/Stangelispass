@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { Platform, Alert, Share } from "react-native";
 import { getLeaderboardLinks } from "@/utils/links";
-import { NO_EVENT_CREDITS_MESSAGE } from "@/services/iap";
 
 interface UseHomeActionsProps {
   currentUser: any;
@@ -13,7 +12,8 @@ interface UseHomeActionsProps {
   selectRandomPayer: (counts: any[]) => any;
   showAdminRequired: (msg: string) => void;
   showNoActiveRound: (msg: string) => void;
-  showPassRequired: (msg: string) => void;
+  /** Paywall; `retry` re-runs the action after a successful purchase. */
+  showPassRequired: (retry: () => void) => void;
 }
 
 export function useHomeActions({
@@ -57,7 +57,7 @@ export function useHomeActions({
     });
   }, [activeEvent?.id, showNoActiveRound]);
 
-  const handleStartRound = useCallback(async () => {
+  const handleStartRound = useCallback(async (): Promise<void> => {
     if (!currentUser) {
       eventActions.openNamePrompt("start_round");
       return;
@@ -70,7 +70,9 @@ export function useHomeActions({
       await startEvent("Night Out", "day");
     } catch (_e) {
       if ((_e as Error)?.message === "NO_EVENT_CREDITS") {
-        showPassRequired(NO_EVENT_CREDITS_MESSAGE);
+        showPassRequired(() => {
+          handleStartRound().catch(() => undefined);
+        });
         return;
       }
       Alert.alert("Error", "Failed to start round. Please try again.");

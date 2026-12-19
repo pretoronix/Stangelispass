@@ -37,7 +37,9 @@ export const PromoCodeSection: React.FC<PromoCodeSectionProps> = ({
     <Card>
       <Text style={styles.title}>Promo Codes</Text>
       <Text style={styles.subtitle}>
-        Generate day or weekend event passes for promotions.
+        {isAdmin
+          ? "Create free event pass codes to give away, e.g. for promotions."
+          : "Got a free promo code from an organizer? Redeem it here."}
       </Text>
 
       {isAdmin && (

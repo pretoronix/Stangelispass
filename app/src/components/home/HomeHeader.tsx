@@ -20,7 +20,8 @@ type HomeHeaderProps = {
   onInvite: () => void;
   onShareLeaderboard: () => void;
   onBroadcast: () => void;
-  startRoundPriceLabel: string;
+  /** Localized StoreKit price of one pass, or null (no price shown). */
+  startRoundPriceLabel: string | null;
   activeEventDurationLabel: string;
   gameStatsAvailable: boolean;
   leaderInfo: UserBeerCount | null;
@@ -56,13 +57,19 @@ export function HomeHeader({
           <Ionicons name="sparkles" size={24} color={colors.primary} />
           <Text style={styles.startEventText}>No active round</Text>
           <Button
-            title={`Start a Round (${startRoundPriceLabel})`}
+            title={
+              startRoundPriceLabel
+                ? `Start a Round (${startRoundPriceLabel})`
+                : "Start a Round"
+            }
             testID={labels.home.startRound.testID}
             accessibilityLabel={labels.home.startRound.accessibilityLabel}
             onPress={onStartRound}
             style={styles.startButton}
           />
-          <Text style={styles.trialText}>First round is always free!</Text>
+          {(currentUser?.free_event_credits ?? 1) > 0 && (
+            <Text style={styles.trialText}>First round is always free!</Text>
+          )}
         </View>
       ) : (
         <View style={styles.activeEventBanner}>

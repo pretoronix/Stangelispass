@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { ActivityIndicator, View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing } from "@/lib/theme";
 import { User } from "@/services/supabase";
@@ -13,14 +13,19 @@ interface PremiumTierCardProps {
   dayCredits?: number;
   weekendCredits?: number;
   /**
-   * Whether the purchase call-to-actions are shown at all. Driven by the
-   * `IAP_ENABLED` feature flag — in-app purchases are deferred to v1.1, so v1.0
-   * must not render any "Buy" button.
+   * Whether in-app purchases are possible on this device (iOS build with
+   * StoreKit). Web/Android show the balance without purchase buttons.
    */
   purchasesEnabled?: boolean;
-  onBuyDayPass: () => void;
-  onBuyWeekendPass: () => void;
+  /** Localized StoreKit prices. `null` = product not available, no button. */
+  eventPassPrice?: string | null;
+  lifetimePrice?: string | null;
+  productsLoading?: boolean;
+  purchasing?: "eventPass1" | "lifetime" | null;
+  restoring?: boolean;
+  onBuyEventPass: () => void;
   onBuyLifetime: () => void;
+  onRestorePurchases: () => void;
 }
 
 export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
@@ -30,18 +35,27 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
   dayCredits = 0,
   weekendCredits = 0,
   purchasesEnabled = false,
-  onBuyDayPass,
-  onBuyWeekendPass,
+  eventPassPrice = null,
+  lifetimePrice = null,
+  productsLoading = false,
+  purchasing = null,
+  restoring = false,
+  onBuyEventPass,
   onBuyLifetime,
+  onRestorePurchases,
 }) => {
   const isLifetime = lifetimePass || subscriptionTier === "lifetime";
   const isCraft = subscriptionTier === "craft";
   const tierLabel = isLifetime
-    ? "Supporter (Lifetime)"
+    ? "Lifetime Pass"
     : isCraft
       ? "Craft (Premium)"
       : "Pilsner (Free)";
   const tierIcon = isLifetime ? "infinite" : isCraft ? "star" : "beer-outline";
+  // Paid passes can be spent on any day (day and weekend balances are pooled).
+  const eventPasses = dayCredits + weekendCredits;
+  const busy = purchasing !== null || restoring;
+  const noProducts = !productsLoading && !eventPassPrice && !lifetimePrice;
 
   return (
     <Card style={styles.premiumCard}>
@@ -53,68 +67,85 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
         <Ionicons name={tierIcon as any} size={32} color={colors.primary} />
       </View>
 
-      {/*
-        Ohne aktive Käufe (IAP kommt erst in v1.1) gäbe es keinen Weg, Day- oder
-        Weekend-Pässe zu erwerben. Zähler für nicht erwerbbare Pässe lesen sich
-        für einen Reviewer wie ein halbfertiges Feature (Guideline 2.1), deshalb
-        werden sie ausgeblendet und der einzige echte Weg wird benannt.
-      */}
       <View style={styles.creditRow}>
         <View style={styles.creditItem}>
           <Text style={styles.creditLabel}>Free Events</Text>
           <Text style={styles.creditValue}>{freeCredits}</Text>
         </View>
-        {purchasesEnabled && (
-          <>
-            <View style={styles.creditItem}>
-              <Text style={styles.creditLabel}>Day Passes</Text>
-              <Text style={styles.creditValue}>{dayCredits}</Text>
-            </View>
-            <View style={styles.creditItem}>
-              <Text style={styles.creditLabel}>Weekend Passes</Text>
-              <Text style={styles.creditValue}>{weekendCredits}</Text>
-            </View>
-          </>
-        )}
+        <View style={styles.creditItem}>
+          <Text style={styles.creditLabel}>Event Passes</Text>
+          <Text style={styles.creditValue}>{eventPasses}</Text>
+        </View>
       </View>
 
-      {!purchasesEnabled && !isLifetime && (
+      {!isLifetime && (
         <Text style={styles.passHint}>
-          Event passes are unlocked with a promo code — see Promo Codes below.
+          {purchasesEnabled
+            ? "One event pass starts one round. Passes never expire."
+            : "Event passes can be bought in the iOS app."}
         </Text>
       )}
 
-      {purchasesEnabled && !isLifetime && (
-        <>
-          <Button
-            title="Buy Single Event (CHF 10)"
-            onPress={onBuyDayPass}
-            style={styles.upgradeButton}
-          />
-          <Button
-            title="Buy Weekend Unlimited (CHF 15)"
-            onPress={onBuyWeekendPass}
-            variant="ghost"
-            style={styles.supporterButton}
-          />
-          <Button
-            title="Become a Supporter (CHF 100)"
-            variant="ghost"
-            onPress={onBuyLifetime}
-            style={styles.supporterButton}
-          />
-        </>
+      {purchasesEnabled && !isLifetime && productsLoading && (
+        <ActivityIndicator color={colors.primary} style={styles.loader} />
+      )}
+
+      {purchasesEnabled && !isLifetime && noProducts && (
+        <Text style={styles.passHint}>
+          Purchases are currently unavailable. Please try again later.
+        </Text>
+      )}
+
+      {purchasesEnabled && !isLifetime && !!eventPassPrice && (
+        <Button
+          title={
+            purchasing === "eventPass1"
+              ? "Purchasing..."
+              : `Buy Event Pass (${eventPassPrice})`
+          }
+          testID="settings.buy_event_pass"
+          onPress={onBuyEventPass}
+          disabled={busy}
+          style={styles.upgradeButton}
+        />
+      )}
+      {purchasesEnabled && !isLifetime && !!lifetimePrice && (
+        <Button
+          title={
+            purchasing === "lifetime"
+              ? "Purchasing..."
+              : `Buy Lifetime Pass (${lifetimePrice})`
+          }
+          testID="settings.buy_lifetime_pass"
+          variant="ghost"
+          onPress={onBuyLifetime}
+          disabled={busy}
+          style={styles.supporterButton}
+        />
+      )}
+      {purchasesEnabled && (
+        <Button
+          title={restoring ? "Restoring..." : "Restore Purchases"}
+          testID="settings.restore_purchases"
+          variant="ghost"
+          onPress={onRestorePurchases}
+          disabled={busy}
+          style={styles.supporterButton}
+        />
       )}
     </Card>
   );
 };
 
 const styles = StyleSheet.create({
+  loader: {
+    marginBottom: spacing.sm,
+  },
   passHint: {
     fontSize: 13,
     color: colors.textMuted,
     textAlign: "center",
-    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
   premiumCard: {
     marginBottom: spacing.lg,

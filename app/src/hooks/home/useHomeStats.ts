@@ -6,6 +6,7 @@ import {
   getStartRoundPriceLabel,
 } from "@/utils/home/homeHelpers";
 import { User, Event } from "@/services/supabase";
+import { useIapProducts } from "@/hooks/iap/useIapProducts";
 
 interface UseHomeStatsParams {
   activeEvent: Event | null;
@@ -26,7 +27,13 @@ export function useHomeStats({
     [totalBeers, beerPriceFromEvent],
   );
 
-  const startRoundPriceLabel = useMemo(() => getStartRoundPriceLabel(), []);
+  // Localized StoreKit price (never hardcoded); null when no purchase is needed.
+  const { products } = useIapProducts();
+  const eventPassPrice = products.eventPass1?.displayPrice ?? null;
+  const startRoundPriceLabel = useMemo(
+    () => getStartRoundPriceLabel(eventPassPrice, currentUser),
+    [eventPassPrice, currentUser],
+  );
   const activeEventDurationLabel = useMemo(
     () => getEventDurationLabel(activeEvent?.pass_type),
     [activeEvent?.pass_type],

@@ -32,7 +32,21 @@ const isCreditsSchemaError = (error: any) =>
 // Compare-and-Swap-Schleife: die Bedingung `> 0` bzw. der `+`-Ausdruck werden
 // serverseitig unter Zeilensperre ausgewertet und können nicht mehr racen.
 
+// One purchased event pass is one round on any day: the IAP product
+// (com.stangelispass.app.eventpass.1) is credited to `paid_event_credits_day`,
+// and older promo codes may have left weekend credits. So when the balance for
+// the requested pricing type is empty, the other paid balance is spent. Each
+// RPC call is atomic on the server; the fallback is a second, independent call.
 export const consumeEventCredit = async (
+  userId: string,
+  pricingType: EventCreditType,
+) => {
+  const first = await consumeEventCreditOfType(userId, pricingType);
+  if (first.ok || first.reason !== "no_credits") return first;
+  return consumeEventCreditOfType(userId, pricingType === "day" ? "weekend" : "day");
+};
+
+const consumeEventCreditOfType = async (
   userId: string,
   pricingType: EventCreditType,
 ) => {

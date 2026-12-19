@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Platform } from "react-native";
+import { Alert } from "react-native";
 import type { User } from "@/services/supabase";
-import {
-  consumeEventCredit,
-  grantEventCredits,
-  hasLifetimeAccess,
-} from "@/services/eventPasses";
-import {
-  purchaseProduct,
-  finishPurchase,
-  IAP_ENABLED,
-  IAP_PRODUCT_IDS,
-} from "@/services/iap";
+import { consumeEventCredit, hasLifetimeAccess } from "@/services/eventPasses";
+import { useIapPurchases } from "@/hooks/iap/useIapPurchases";
 import {
   createPromoCode,
   listPromoCodes,
@@ -19,10 +10,8 @@ import {
   type PromoCode,
   type PromoCodeType,
 } from "@/services/promoCodes";
-import { updateUser } from "@/services/users";
 import { reportError } from "@/utils/logger";
 import { getEventPricingType } from "@/utils/eventPricing";
-import { isPaymentsUiOnly } from "@/config/payments";
 
 interface UseEventPassesProps {
   currentUser: User | null;
@@ -90,40 +79,6 @@ export const useEventPasses = ({
     [currentUser],
   );
 
-  // Nur noch vom (in 1.0.0 abgeschalteten) IAP-Pfad benutzt. Achtung für v1.1:
-  // `lifetime_pass` und die Bezahl-Guthaben sind seit Migration 017 gegen
-  // direkte Client-Updates gesperrt. Der Kauf-Pfad braucht dann eine eigene
-  // RPC, die den Apple-Receipt serverseitig prüft, bevor sie freischaltet.
-  const applyPromoReward = useCallback(
-    async (type: PromoCodeType, credits = 1) => {
-      if (!currentUser) return;
-      if (type === "lifetime") {
-        const updated = await updateUser(currentUser.id, {
-          subscription_tier: "lifetime",
-          lifetime_pass: true,
-          lifetime_pass_granted_at: new Date().toISOString(),
-        } as any);
-        if (updated) setCurrentUser(updated as User);
-        return;
-      }
-
-      const pricingType = type === "event_weekend" ? "weekend" : "day";
-      const result = await grantEventCredits(
-        currentUser.id,
-        pricingType,
-        credits,
-      );
-      if (result && !result.ok) {
-        Alert.alert(
-          "Unavailable",
-          "Event credits are not available until the database is ready.",
-        );
-        return;
-      }
-    },
-    [currentUser, setCurrentUser],
-  );
-
   const handleRedeemPromoCode = useCallback(async () => {
     if (!currentUser) {
       Alert.alert(
@@ -169,93 +124,12 @@ export const useEventPasses = ({
     }
   }, [currentUser, redeemCode, refreshUsers, setCurrentUser]);
 
-  const handlePurchaseEventPass = useCallback(
-    async (type: "day" | "weekend") => {
-      // IAP is deferred to v1.1. The UI never exposes this handler while the
-      // flag is off; the guard makes the dead path unreachable for good.
-      if (!IAP_ENABLED) return;
-      if (!currentUser) {
-        Alert.alert("Select User", "Please select a user before purchasing.");
-        return;
-      }
-      if (isPaymentsUiOnly()) {
-        const price = type === "day" ? "CHF 10" : "CHF 15";
-        Alert.alert(
-          "Payment (Preview)",
-          `${type === "day" ? "Single Event Pass" : "Weekend Unlimited Pass"} — ${price}\n\nPayments are not enabled yet. This is the UI preview only.`,
-        );
-        return;
-      }
-      if (Platform.OS === "web") {
-        Alert.alert(
-          "Unavailable",
-          "In-app purchases are not supported on web.",
-        );
-        return;
-      }
-      try {
-        const product = type === "day" ? "event_day" : "event_weekend";
-        const purchase = await purchaseProduct(product);
-        await finishPurchase(purchase, true);
-        const result = await grantEventCredits(currentUser.id, type, 1);
-        if (result && !result.ok) {
-          Alert.alert(
-            "Unavailable",
-            "Event credits are not available until the database is ready.",
-          );
-          return;
-        }
-        await refreshUsers();
-        Alert.alert("Purchase Complete", "Event pass added to your account.");
-      } catch (e) {
-        Alert.alert("Purchase Failed", "Could not complete purchase.");
-        reportError(e as Error, {
-          scope: "event_passes",
-          action: "purchase_pass",
-        });
-      }
-    },
-    [currentUser, refreshUsers],
-  );
-
-  const handlePurchaseLifetime = useCallback(async () => {
-    // See handlePurchaseEventPass — unreachable while IAP_ENABLED is false.
-    if (!IAP_ENABLED) return;
-    if (!currentUser) {
-      Alert.alert("Select User", "Please select a user before purchasing.");
-      return;
-    }
-    if (isPaymentsUiOnly()) {
-      // UI-only: mark supporter locally so the UI reflects it.
-      setCurrentUser({
-        ...(currentUser as any),
-        subscription_tier: "lifetime",
-        lifetime_pass: true,
-      } as User);
-      Alert.alert(
-        "Supporter (Preview)",
-        "Lifetime Supporter — CHF 100\n\nPayments are not enabled yet. This marks you as a supporter in the UI only.",
-      );
-      return;
-    }
-    if (Platform.OS === "web") {
-      Alert.alert("Unavailable", "In-app purchases are not supported on web.");
-      return;
-    }
-    try {
-      const purchase = await purchaseProduct("lifetime");
-      await finishPurchase(purchase, true);
-      await applyPromoReward("lifetime", 1);
-      await refreshUsers();
-      Alert.alert("Supporter Activated", "Lifetime access unlocked.");
-    } catch (e) {
-      Alert.alert("Purchase Failed", "Could not complete purchase.");
-      reportError(e as Error, {
-        scope: "event_passes",
-        action: "purchase_lifetime",
-      });
-    }
-  }, [applyPromoReward, currentUser, refreshUsers, setCurrentUser]);
+  // In-app purchases (StoreKit 2). Credits are granted on the server by the
+  // verify-iap-purchase edge function, never by the client.
+  const iap = useIapPurchases({ currentUser, refreshUsers });
+  const { buy } = iap;
+  const handleBuyEventPass = useCallback(() => buy("eventPass1"), [buy]);
+  const handleBuyLifetime = useCallback(() => buy("lifetime"), [buy]);
 
   const handleConsumeForStart = useCallback(async () => {
     if (!currentUser) return { ok: false, reason: "no_user" as const };
@@ -276,10 +150,15 @@ export const useEventPasses = ({
     refreshPromoCodes,
     handleGeneratePromoCode,
     handleRedeemPromoCode,
-    handlePurchaseEventPass,
-    handlePurchaseLifetime,
     handleConsumeForStart,
-    iapEnabled: IAP_ENABLED,
-    iapProductIds: IAP_PRODUCT_IDS,
+    purchasesAvailable: iap.available,
+    eventPassPrice: iap.products.eventPass1?.displayPrice ?? null,
+    lifetimePrice: iap.products.lifetime?.displayPrice ?? null,
+    productsLoading: iap.productsLoading,
+    purchasing: iap.purchasing,
+    restoring: iap.restoring,
+    handleBuyEventPass,
+    handleBuyLifetime,
+    handleRestorePurchases: iap.restore,
   };
 };
