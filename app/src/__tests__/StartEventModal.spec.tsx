@@ -9,7 +9,7 @@ jest.mock("@/utils/eventPricing", () => ({
 
 describe("StartEventModal", () => {
   it("renders pass type buttons and pricing hint", async () => {
-    const { getByText } = await render(
+    const { getByText, queryByText } = await render(
       <StartEventModal
         visible={true}
         eventName="Friday Beers"
@@ -23,6 +23,7 @@ describe("StartEventModal", () => {
 
     expect(getByText(/Single Event/i)).toBeTruthy();
     expect(getByText(/Weekend/i)).toBeTruthy();
-    expect(getByText(/CHF 10.00 \(day\)/i)).toBeTruthy();
+    expect(getByText(/uses 1 event pass/i)).toBeTruthy();
+    expect(queryByText(/CHF/)).toBeNull();
   });
 });
