@@ -49,8 +49,8 @@ export default function LegendsScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Legends Gallery</Text>
-          <Text style={styles.subtitle}>Hall of Fame of Stängelispass</Text>
+          <Text style={styles.title}>Round History</Text>
+          <Text style={styles.subtitle}>Past rounds with your crew</Text>
         </View>
 
         {loading ? (
