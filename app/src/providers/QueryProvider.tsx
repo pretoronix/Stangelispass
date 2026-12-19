@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { logInfo, reportError } from "@/utils/logger";
+import { isInfiniteData } from "@/hooks/useBeersQuery";
 
 /**
  * React Query provider configuration with persistent cache
@@ -14,7 +15,10 @@ import { logInfo, reportError } from "@/utils/logger";
  */
 
 const APP_VERSION = Constants.expoConfig?.version || "1.0.0";
-const CACHE_VERSION = "v1"; // Increment when breaking changes to schema
+// Increment when breaking changes to schema. v2: v1 caches may hold a flat
+// array under the infinite beer list key, which crashes the History tab.
+export const CACHE_VERSION = "v2";
+export const QUERY_CACHE_KEY = `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,7 +37,7 @@ const queryClient = new QueryClient({
 
 const persister = createAsyncStoragePersister({
   storage: AsyncStorage,
-  key: `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`,
+  key: QUERY_CACHE_KEY,
   throttleTime: 1000, // Only persist once per second
 });
 
@@ -50,7 +54,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
         const oldCacheKeys = keys.filter(
           (key) =>
             key.startsWith("STANGELISPASS_QUERY_CACHE_") &&
-            key !== `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`,
+            key !== QUERY_CACHE_KEY,
         );
 
         if (oldCacheKeys.length > 0) {
@@ -81,6 +85,8 @@ export function QueryProvider({ children }: QueryProviderProps) {
       persistOptions={{
         persister,
         maxAge: 1000 * 60 * 60 * 24, // 24 hours
+        // Restored caches with a different buster are discarded.
+        buster: CACHE_VERSION,
         dehydrateOptions: {
           shouldDehydrateQuery: (query) => {
             const queryKey = query.queryKey[0] as string;
@@ -89,6 +95,15 @@ export function QueryProvider({ children }: QueryProviderProps) {
             const skipPersist = ["device-token", "auth-session"];
 
             if (skipPersist.some((skip) => queryKey?.includes?.(skip))) {
+              return false;
+            }
+
+            // Never persist a malformed infinite query (it would crash
+            // useInfiniteQuery on the next app start).
+            if (
+              query.queryKey.includes("infinite") &&
+              !isInfiniteData(query.state.data)
+            ) {
               return false;
             }
 

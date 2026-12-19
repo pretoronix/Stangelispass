@@ -37,7 +37,7 @@ jest.mock("expo-constants", () => ({
 }));
 
 describe("QueryProvider", () => {
-  const CURRENT_KEY = "STANGELISPASS_QUERY_CACHE_1.0.0_v1";
+  const CURRENT_KEY = "STANGELISPASS_QUERY_CACHE_1.0.0_v2";
 
   beforeEach(() => {
     capturedPersistOptions = null;
@@ -148,6 +148,67 @@ describe("QueryProvider", () => {
     ).toBe(false);
     expect(
       shouldDehydrateQuery({ queryKey: ["foo"], state: { status: "success" } }),
+    ).toBe(true);
+  });
+
+  it("busts persisted caches written before the infinite beer list fix", async () => {
+    await render(
+      <QueryProvider>
+        <Text>Buster</Text>
+      </QueryProvider>,
+    );
+
+    // v1 caches may hold a flat array under the infinite beer key, which
+    // crashes the History tab; they must be discarded on restore.
+    expect(capturedPersistOptions.buster).toBe("v2");
+  });
+
+  it("removes v1 caches of the current app version", async () => {
+    const AsyncStorage =
+      require("@react-native-async-storage/async-storage").default ||
+      require("@react-native-async-storage/async-storage");
+    AsyncStorage.getAllKeys.mockResolvedValueOnce([
+      CURRENT_KEY,
+      "STANGELISPASS_QUERY_CACHE_1.0.0_v1",
+    ]);
+
+    await render(
+      <QueryProvider>
+        <Text>Legacy</Text>
+      </QueryProvider>,
+    );
+
+    await waitFor(() => {
+      expect(AsyncStorage.multiRemove).toHaveBeenCalledWith([
+        "STANGELISPASS_QUERY_CACHE_1.0.0_v1",
+      ]);
+    });
+  });
+
+  it("does not persist an infinite query whose data is not { pages, pageParams }", async () => {
+    await render(
+      <QueryProvider>
+        <Text>Shape</Text>
+      </QueryProvider>,
+    );
+    const shouldDehydrateQuery =
+      capturedPersistOptions.dehydrateOptions.shouldDehydrateQuery;
+    const infiniteKey = ["beers", "e1", "infinite", 50];
+
+    expect(
+      shouldDehydrateQuery({
+        queryKey: infiniteKey,
+        state: { status: "success", data: [{ id: "b1" }] },
+      }),
+    ).toBe(false);
+    expect(
+      shouldDehydrateQuery({
+        queryKey: infiniteKey,
+        state: {
+          status: "success",
+          data: { pages: [[{ id: "b1" }]], pageParams: [null] },
+        },
+      }),
     ).toBe(true);
   });
 });
