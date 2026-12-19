@@ -66,7 +66,9 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
       `20261219000100_rls_hardening.sql` (was 017), `20261219000200_delete_user_account.sql`
       (was 018), `20261219000300_hat_trick_no_speed.sql` (was 019),
       `20261219000400_profile_ownership.sql`, `20261219000500_rpc_caller_verification.sql`,
-      `20261219000600_rls_owner_policies.sql`. No `--include-all` needed.
+      `20261219000600_rls_owner_policies.sql`, `20261219002000_ugc_reports_blocks.sql`,
+      `20261219002100_retire_quantity_pushes.sql` (plus any other 2026121900xxxx
+      migrations merged in the meantime, in filename order). No `--include-all` needed.
 - [ ] `./scripts/push-migrations.sh --yes` — applies them.
 - [ ] Release the app build with the anonymous-auth bootstrap together with (or
       right after) the push: older builds have no session and can no longer write.
@@ -86,6 +88,26 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
   - [ ] Delete an account (Settings → Account) → profile + attached data gone,
         events the user started still visible to others.
   - [ ] Hat Trick badge unlocks on the 3rd beer at an event regardless of timing.
+  - [ ] Fresh install: the age gate shows "By continuing you agree to the Terms of
+        Use. No tolerance for objectionable content or abusive users." and the
+        link opens the terms page.
+  - [ ] Comment "fuck you" / "du Hurensohn" → rejected with "Let's keep it
+        friendly…"; a normal comment ("Prost!") posts.
+  - [ ] Long-press another member's comment (or tap "…") → Report comment →
+        reason + note → "Thanks for reporting", the comment disappears for the
+        reporter only (still visible on a second device).
+  - [ ] Same menu → "Report <name>" → report shows up as "Member" in the queue.
+  - [ ] Same menu → "Block <name>" → all their comments disappear on this
+        device; Settings → "Blocked Members" lists them; "Unblock" brings the
+        comments back. Kill + relaunch the app → the block persists.
+  - [ ] Own comments show no "…" / report menu.
+  - [ ] Admin device: Settings → "Admin Tools" → "Reports" shows the open
+        reports with text, reason, note and reporter; "Delete comment" removes
+        the comment for everyone; "Dismiss" removes the report from the queue.
+  - [ ] Non-admin device: no "Reports" entry; calling the admin RPCs directly
+        fails with 42501 (covered by `supabase/tests/database/10_ugc_moderation.test.sql`).
+  - [ ] Settings → Notifications shows only "Admin Broadcasts" and "New Round
+        Alerts"; logging beers / taking the lead sends no push.
 
 ## 5. Environment for the production build
 

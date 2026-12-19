@@ -594,7 +594,27 @@ end of a round.
 AGE GATE (18+)
 On first launch the app shows a blocking screen asking the user to confirm they
 are 18 or older. "I am under 18" locks the app on a "Not available" screen with
-no way in. Only the answer is stored on the device - no date of birth.
+no way in. Only the answer is stored on the device - no date of birth. The same
+screen states: "By continuing you agree to the Terms of Use. No tolerance for
+objectionable content or abusive users." with a link to the Terms of Use.
+
+USER-GENERATED CONTENT (GUIDELINE 1.2)
+The only user-generated content is short text comments on logged beers and
+profile display names.
+- Filter: comments are checked against a word list (English and German slurs
+  and strong profanity) before they are posted; matches are rejected with a
+  friendly message.
+- Report: in the "History" tab, tap "Comment" on an entry, then long-press
+  another member's comment or tap its "..." button. Choose "Report comment" or
+  "Report <name>", pick a reason (spam, harassment, inappropriate, other) and
+  optionally add details. A reported comment is hidden for the reporter
+  immediately.
+- Block: the same menu has "Block <name>". The member's comments are hidden on
+  this device right away; the block is stored on our server for this
+  installation. Unblock in Settings -> "Blocked Members".
+- Moderation: admins see Settings -> "Admin Tools" -> "Reports" with all open
+  reports and can "Delete comment" or "Dismiss". The developer reviews and acts
+  on reports within 24 hours and removes users who post objectionable content.
 
 NO SIGN-UP, NO PASSWORD
 There is no sign-up or login. A profile is only a display name; no email, phone
@@ -611,6 +631,10 @@ HOW TO REVIEW
    "Add 1 Beer!". The leaderboard on Home updates immediately.
 5. Account deletion: Settings -> "Account" -> "Delete Account" (two
    confirmation dialogs, deletion is immediate and permanent).
+6. Report / block: add a second member (see "HOW TO TEST QR SCANNING" step 1),
+   post a comment as that member in "History", switch back to "App Review",
+   then long-press the comment. The "App Review" profile is an admin, so the
+   report also appears under Settings -> "Admin Tools" -> "Reports".
 
 NO ALCOHOL IS SOLD
 The app does NOT sell, deliver, or facilitate the purchase of alcohol. There is
@@ -720,6 +744,19 @@ delivered through Expo's push service.
 - Neu (aus `app-store-todo.md` §7): Age-Gate, Safe-Ride-Disclaimer, Hat-Trick-Änderung, Account-Löschung, Promo-Code.
 
 ### Häufige Rückfragen der Review-Abteilung — vorbereitete Antworten
+
+**Q: Wie werden nutzergenerierte Inhalte moderiert? (1.2)**
+A: Wortfilter beim Absenden (`app/src/services/contentFilter.ts`), „Report comment" /
+„Report <name>" / „Block <name>" per Long-Press oder „…" auf jedem fremden Kommentar
+(`app/src/components/features/moderation/ContentModerationSheet.tsx`), Blockliste unter
+Settings → „Blocked Members", Moderations-Queue für Admins unter Settings → „Admin Tools"
+→ „Reports" (`app/src/components/settings/ContentReportsModal.tsx`). Server:
+`app/supabase/migrations/20261219002000_ugc_reports_blocks.sql` (`report_content`,
+`admin_list_content_reports`, `resolve_content_report`, `admin_delete_comment`,
+`user_blocks` mit RLS auf `auth.uid()`). Zustimmung zu den Nutzungsbedingungen mit
+Null-Toleranz-Satz auf dem Age-Gate (`app/src/components/AgeGate.tsx`).
+**Zusage „within 24 hours" in den Notes ist ein Prozessversprechen — der Betreiber muss
+die Reports-Queue entsprechend prüfen.**
 
 **Q: Verkauft, vermittelt oder bewirbt die App Alkohol?**
 A: Nein. Es gibt keinen Shop, keine Bestellung, keine Lieferung, keinen Händler-Link
