@@ -7,10 +7,10 @@
 > Die App-UI ist englisch; die Screenshots sind für beide Lokalisierungen dieselben.
 > Stand: v1.0.0, `app.json` → `version: 1.0.0`, `bundleIdentifier: com.stangelispass.app`.
 >
-> ⚠️ **In-App-Käufe:** Die Event-Pässe als In-App-Kauf werden jetzt für v1.0 gebaut
-> (Entscheidung 2026-12-19). Sobald der IAP-Branch gemergt ist, müssen §3, §8 (Review-Notes)
-> und die Screenshot-Regeln in §7 nachgezogen werden (In-App-Käufe deklarieren,
-> Restore-Button erwähnen). Bis dahin beschreibt dieses Dokument den Stand ohne IAP.
+> **In-App-Käufe (v1.0, Branch `feat/iap-event-passes`):** Event-Pass
+> (`com.stangelispass.app.eventpass.1`, Consumable) und Lifetime-Pass
+> (`com.stangelispass.app.lifetime`, Non-Consumable) über StoreKit 2. §3, §7, §8, §10
+> und §12 beschreiben diesen Stand. Promo-Codes bleiben als Gratis-Giveaway erhalten.
 > iPad wird nicht unterstützt (`supportsTablet: false`) — **keine iPad-Screenshots hochladen.**
 
 ---
@@ -28,8 +28,9 @@
 >   bewirbt: keine „Rangliste/wer trinkt am meisten", kein „Challenge", kein Tempo,
 >   keine Streaks, keine Mengenziele. Framing: gemeinsam festhalten, Deckel/Rechnung
 >   führen, Erinnerungen, Verantwortung.
-> - **Guideline 3.1.1** — v1.0 hat keine In-App-Käufe. Keine Pässe, keine Preise,
->   kein „mit Code freischalten" in irgendeinem Listing-Text oder Screenshot.
+> - **Guideline 3.1.1** — Event-Pässe gibt es nur als In-App-Kauf. Listing-Texte dürfen
+>   das nennen, aber **keine Preise** (variieren je Storefront) und kein „mit Code
+>   freischalten" / „Code kaufen".
 > - **Ehrlichkeit** — jede Feature-Aussage ist am Code belegt (Tabelle in §3).
 
 ### App Name (max. 30 Zeichen)
@@ -108,14 +109,17 @@ Every member has a personal QR code. The organizer scans it and the entry lands 
 ROUNDS
 Start a round for the barbecue, the pub night or the regulars' table. Entries, totals and costs are kept separate for each round.
 
+EVENT PASSES
+Your first round is free. Each further round uses one event pass, available as an in-app purchase. A one-time Lifetime Pass covers all future rounds for your profile.
+
 SHARED, LIVE TALLY
 The round's tally updates in real time on every phone, so the whole group sees the same numbers and nobody has to keep count on a beer mat.
 
 THE TAB
-The organizer sets a price per beer when starting a round, and everyone sees their running total. You settle up among yourselves - the app processes no payments. Export a round as a CSV file if you want to keep the numbers.
+The organizer sets a price per beer when starting a round, and everyone sees their running total. You settle up among yourselves - the app does not handle payments between you. Export a round as a CSV file if you want to keep the numbers.
 
 WHO PAYS?
-Can't decide who gets the next one? One tap picks someone from the round at random. Just for fun - nothing is staked and no money changes hands in the app.
+Can't decide who gets the next one? One tap picks someone from the round at random. Just for fun - nothing is staked and nothing is won.
 
 COMMENTS
 Comment on any entry in the round history. The best lines of the night stay with the moment they belong to.
@@ -154,7 +158,8 @@ Drink responsibly. Know your limit, look after each other, and never drive after
 | Runden, getrennte Zählung | `app/src/services/events/lifecycle.ts`, Filter `beers.event_id` |
 | Live-Aktualisierung auf allen Geräten | `app/src/hooks/home/useHomeSubscriptions.ts:10-30` (Supabase Realtime), `app/src/config/featureFlags.ts:47` |
 | Preis pro Bier beim Rundenstart, eigene Summe | `app/src/hooks/home/useEventActions.ts:60-66`; `app/src/components/features/CostSummaryCard.tsx:28-63` („Your Total"); Profil „Current Round Spending" `app/src/app/profile.tsx:83` |
-| Keine Zahlungsabwicklung | `app/src/utils/home/homeHelpers.ts:41-43` (`calculateBill`, nur Anzeige) |
+| Keine Zahlungsabwicklung zwischen Nutzenden | `app/src/utils/home/homeHelpers.ts` (`calculateBill`, nur Anzeige) |
+| Erste Runde gratis, danach 1 Event-Pass pro Runde (IAP), Lifetime-Pass | `free_event_credits` = 1 bei Insert (`20261219000400_profile_ownership.sql`), `consume_event_credit` (`20261219000500`), Day/Weekend gepoolt in `app/src/services/eventPasses.ts` (`consumeEventCredit`); Produkte `app/supabase/functions/_shared/iapProducts.ts`; Lifetime überspringt den Verbrauch (`hasLifetimeAccess`) |
 | CSV-Export | `app/src/hooks/home/useExportData.ts:40-64`, Button `app/src/components/home/HomeHeader.tsx:110-115` |
 | „Who Pays?" Zufallsauswahl | `app/src/utils/home/homeHelpers.ts:18-30`, `HomeHeader.tsx:99-107` |
 | Kommentare an Einträgen in der History | `app/src/app/history.tsx:87`, `app/src/components/features/BeerLogItemWithComments.tsx` |
@@ -188,14 +193,17 @@ Jede Person hat einen eigenen QR-Code. Die Organisatorin scannt ihn und der Eint
 RUNDEN
 Startet eine Runde für den Grillabend, die Kneipe oder den Stammtisch. Einträge, Summen und Kosten bleiben pro Runde getrennt.
 
+EVENT-PÄSSE
+Die erste Runde ist gratis. Jede weitere Runde braucht einen Event-Pass, erhältlich als In-App-Kauf. Ein einmaliger Lifetime-Pass deckt alle künftigen Runden deines Profils ab.
+
 GEMEINSAM UND LIVE
 Die Strichliste der Runde aktualisiert sich in Echtzeit auf allen Handys. Alle sehen dieselben Zahlen, niemand muss auf dem Bierdeckel mitzählen.
 
 DER DECKEL
-Beim Start der Runde wird ein Preis pro Bier festgelegt, und alle sehen ihre laufende Summe. Abgerechnet wird unter euch - die App wickelt keine Zahlungen ab. Wer will, exportiert die Runde als CSV-Datei.
+Beim Start der Runde wird ein Preis pro Bier festgelegt, und alle sehen ihre laufende Summe. Abgerechnet wird unter euch - die App wickelt keine Zahlungen zwischen euch ab. Wer will, exportiert die Runde als CSV-Datei.
 
 WER ZAHLT?
-Ihr könnt euch nicht einigen, wer die nächste übernimmt? Ein Tipp wählt zufällig jemanden aus der Runde. Rein zum Spass - es wird nichts eingesetzt und in der App fliesst kein Geld.
+Ihr könnt euch nicht einigen, wer die nächste übernimmt? Ein Tipp wählt zufällig jemanden aus der Runde. Rein zum Spass - es wird nichts eingesetzt und nichts gewonnen.
 
 KOMMENTARE
 Jeder Eintrag in der Verlaufsansicht lässt sich kommentieren. Die besten Sprüche des Abends bleiben da, wo sie hingehören.
@@ -383,8 +391,9 @@ https://<TODO-DOMAIN>
   Banner verschwunden sind (Auto-Clear nach 3 s).
 - **Keine hohen Mengen:** moderate Testzahlen (siehe unten), keine Lifetime-Zähler im
   dreistelligen Bereich, kein „Century Club" im Fokus.
-- **Keine Kaufflächen** (3.1.1): weder „Promo Codes", „Lifetime Pass" noch die
-  Premium-/Pass-Karte in Settings zeigen.
+- **Keine Preise / Kaufflächen** in Screenshots: weder „Promo Codes", „Lifetime Pass"
+  noch die Current-Tier-Karte mit den Kauf-Buttons zeigen (Preise variieren je
+  Storefront; In-App-Käufe zeigt der Store separat an).
 - Der Hinweis „Drink responsibly …" (`ResponsibleDrinkingNotice`) darf und soll im
   Bild bleiben, wo er ohnehin erscheint.
 
@@ -530,7 +539,14 @@ Ein frisch angelegtes Profil ist auf der Produktions-DB **kein Admin** (nur das 
 Profil eines leeren Projekts wird Admin, und der Client kann sich keine Admin-Rechte geben).
 Ohne Admin-Recht kann der Reviewer **keine Runde starten** — und ohne Runde lassen sich
 weder Biere loggen noch QR-Codes testen. Darum braucht der Reviewer ein vorbereitetes
-Admin-Profil **und** einen Promo-Code:
+Admin-Profil. Weitere Runden kauft der Reviewer im **Sandbox** (In-App-Kauf, kein echtes
+Geld); ein Promo-Code ist nur noch Fallback.
+
+> ⚠️ Der Review-Build zeigt auf das Projekt `stangelispass-review`: dort müssen ebenfalls die
+> Migration `20261219001000_iap_transactions.sql` laufen und die Edge Function
+> `verify-iap-purchase` deployt sein (`app-store-todo.md` §4b), sonst schlägt der
+> Testkauf mit „Purchase Received … could not confirm" fehl.
+
 
 | Feld | Wert |
 | --- | --- |
@@ -605,8 +621,15 @@ HOW TO REVIEW
 2. Open Settings -> "Switch Member" and select the prepared profile
    "App Review". It has organizer rights, which are needed to
    start a round. New profiles cannot give themselves organizer rights.
-3. Settings -> "Promo Codes" -> enter F4F6C66B -> "Redeem Code".
-   Every profile gets one free round; the code unlocks further rounds.
+3. Every profile gets one free round. Further rounds use an event pass,
+   sold as an in-app purchase (sandbox, no charge):
+   - Settings -> "Current Tier" card -> "Buy Event Pass (<price>)", or
+   - Home -> "Start a Round" when no pass is left -> "Event Pass Required"
+     prompt -> "Buy Event Pass (<price>)" (first option). After the purchase
+     the round starts automatically.
+   - Lifetime Pass (non-consumable): Settings -> "Current Tier" ->
+     "Buy Lifetime Pass (<price>)".
+   - Restore Purchases: Settings -> "Current Tier" -> "Restore Purchases".
 4. Home -> "Start a Round". Then open the "Add" tab, select a member and tap
    "Add 1 Beer!". The leaderboard on Home updates immediately.
 5. Account deletion: Settings -> "Account" -> "Delete Account" (two
@@ -622,12 +645,15 @@ processed.
 NO GAMBLING
 The "Who Pays?" button randomly picks one participant of the round to buy the
 next round. Nothing is staked, won or paid out, and the app processes no
-payments of any kind.
+payments between users.
 
-NO IN-APP PURCHASES IN THIS VERSION
-In-app purchases are disabled in version 1.0.0 by a build flag and no purchase
-library is included. There are no purchase buttons. Rounds beyond the free one
-are unlocked only with a promo code (see step 3).
+IN-APP PURCHASES
+- "Event Pass" (consumable): starts one round, never expires.
+- "Lifetime Pass" (non-consumable): unlimited rounds for the profile.
+Both are sold only through Apple in-app purchase (StoreKit 2). Each purchase is
+verified on our server before the pass is added. "Restore Purchases" is in
+Settings -> "Current Tier". Promo codes in Settings are free giveaways that
+organizers create for friends; they are not sold anywhere.
 
 RESPONSIBLE DRINKING
 - A "Drink responsibly ... never drive after drinking" notice is shown on the
@@ -693,7 +719,8 @@ delivered through Expo's push service.
 | Kein Verkauf, kein Shop, keine Affiliate-Links | `app/package.json:23-67` (keine Commerce-/Affiliate-Libs); einzige externen Links sind Uber/Karten-Suche `app/src/components/features/SafeRideCard.tsx:19-58` und Legal-Seiten |
 | Bierpreis = manuelle Zahl, nur Summenanzeige | `app/src/hooks/home/useEventActions.ts:60-66` (Preis-Eingabe), `app/src/utils/home/homeHelpers.ts:41-43` (`calculateBill`) |
 | „Who Pays?" = Zufallsauswahl, kein Einsatz | `app/src/utils/home/homeHelpers.ts:18-30`, Button `app/src/components/home/HomeHeader.tsx:99-107` |
-| IAP per Build-Flag aus, keine Kauf-Library, keine Kauf-Buttons | `app/src/services/iap.ts:23` (`IAP_ENABLED = false`), `:44-59` (Stubs werfen), `app/package.json:23-67` (kein `expo-iap`/`react-native-iap`/RevenueCat), Kauf-Buttons nur bei `purchasesEnabled` `app/src/components/settings/PremiumTierCard.tsx:87-104`; Hinweis auf Promo-Code `:81-85`, `app/src/services/iap.ts:29-31` |
+| IAP über StoreKit 2 (`expo-iap`), serverseitig verifiziert, Restore in Settings | `app/src/services/iap.ts` (`IAP_ENABLED = true`), `app/src/services/iapService.ts` (finish erst nach Server-OK), `app/supabase/functions/verify-iap-purchase/`; Buttons + „Restore Purchases" `app/src/components/settings/PremiumTierCard.tsx`; Paywall auf Home `app/src/hooks/home/usePassPaywall.ts` |
+| Promo-Codes = Gratis-Giveaway, kein Kaufweg | `app/src/components/settings/PromoCodeSection.tsx` (Untertitel), `redeem_promo_code` (`20261219000500`) |
 | Responsible-Drinking-Hinweis auf Age-Gate, Home, Add, Settings | `app/src/components/AgeGate.tsx:95-98`, `app/src/components/features/ResponsibleDrinkingNotice.tsx:31-35`; eingebunden `app/src/app/index.tsx:288`, `app/src/app/add.tsx:163`, `app/src/screens/settings/SettingsSections.tsx:281` |
 | Hat Trick ohne Zeitfenster („Logged 3 beers at the same event"), Client + Server | `app/src/services/achievements.ts:13-23`, `:91-103`; `app/supabase/migrations/20261219000300_hat_trick_no_speed.sql:40-49`; Commit `c73845c` |
 | Übrige Badges: Tageszeit, Wochentag, Lifetime-Summe, erstes Bier — kein Tempo | `app/src/services/achievements.ts:24-58`, `:69-89`, `:105-108`; `20261219000300_hat_trick_no_speed.sql:19-38`, `:51-57` |
@@ -718,6 +745,7 @@ delivered through Expo's push service.
 - „The only backend is Supabase" → Push läuft zusätzlich über Expo Push Service.
 - „The profile screen can show…" → die Schätzung erscheint auch auf Home („Get Home Safely"); Disclaimer-Texte wörtlich übernommen.
 - Neu (aus `app-store-todo.md` §7): Age-Gate, Safe-Ride-Disclaimer, Hat-Trick-Änderung, Account-Löschung, Promo-Code.
+- IAP: „NO IN-APP PURCHASES" ersetzt durch „IN-APP PURCHASES" (Sandbox-Kauf, Restore-Ort); Schritt 3 kauft statt Promo-Code.
 
 ### Häufige Rückfragen der Review-Abteilung — vorbereitete Antworten
 
@@ -735,7 +763,7 @@ nicht beim App-Start. Es werden keine Fotos oder Videos aufgenommen oder gespeic
 **Q: Ist die „Who Pays?"-/MVP-Funktion Glücksspiel?**
 A: Nein. Es wird kein echtes Geld eingesetzt, gewonnen oder ausgezahlt. Der optionale
 Preis pro Bier ist eine manuell eingegebene Zahl, die nur als Summe angezeigt wird.
-Es findet keine Zahlungsabwicklung statt.
+Zwischen Nutzenden findet keine Zahlungsabwicklung statt.
 
 **Q: Fördert die App übermässigen Alkoholkonsum?**
 A: Nein. Blockierendes 18+-Gate, Hinweis „Drink responsibly … never drive after drinking"
@@ -750,8 +778,9 @@ vollständig; es wird dann ein Standardwert benutzt (Profil: 80 kg / „neutral"
 (`users.weight_kg`, `users.gender`). Keine HealthKit-Anbindung, keine Weitergabe an Dritte.
 
 **Q: Gibt es In-App-Käufe?**
-A: In Version 1.0.0 nicht. Die Funktion ist per Build-Flag deaktiviert
-(`IAP_ENABLED = false`), keine Kauf-Library ist eingebunden, es gibt keine Kauf-Buttons.
+A: Ja: Event-Pass (Consumable, eine Runde) und Lifetime-Pass (Non-Consumable), nur über
+StoreKit. Kauf in Settings → „Current Tier" oder im „Event Pass Required"-Dialog auf Home;
+„Restore Purchases" in Settings → „Current Tier". Promo-Codes sind kostenlose Giveaways.
 
 **Q: Wie löscht man sein Konto? (5.1.1(v))**
 A: Settings → „Account" → „Delete Account", zwei Bestätigungen, sofortige und endgültige
@@ -840,13 +869,16 @@ Manifest deklariert (`PrivacyInfo.xcprivacy:9-71`): `UserID`, `DeviceID`, `Name`
 | User Content | Audio, Gameplay Content, Customer Support, E-Mails/Messages | Nein | — | — | — | — | — | — |
 | Usage Data | Product Interaction, Advertising Data, Other Usage Data | **Nein** | — | — | — | nicht deklariert | ⚠️ `privacy.html:53` nennt „Nutzungsdaten" — siehe Abweichung A | keine Analytics (`package.json:23-67`) |
 | Diagnostics | Crash Data, Performance Data, Other Diagnostic Data | **Nein** | — | — | — | nicht deklariert | `privacy.html:66-67` (kein Crash-Reporting) | Logger nur Konsole (`logger.ts:85-100`) |
-| Financial Info | — | **Nein** | — | — | — | — | — | Bierpreis ist Event-Einstellung, keine Zahlungsdaten |
-| Purchases | — | **Nein** | — | — | — | — | — | IAP aus (`iap.ts:23`) |
+| Financial Info | — | **Nein** | — | — | — | — | — | Bierpreis ist Event-Einstellung; Zahlungen wickelt Apple ab, die App sieht keine Zahlungsdaten |
+| Purchases | **Purchase History** (gekaufte Event-/Lifetime-Pässe: Produkt, App-Store-Transaktions-ID, Datum, Umgebung) | **Ja** | App Functionality | **Ja** (Tabelle `iap_transactions`, Spalte `profile_id`) | Nein | `…TypePurchaseHistory` | ⛔ Policy ergänzen (In-App-Käufe, Apple als Zahlungsabwickler, keine Zahlungsdaten bei uns) | `20261219001000_iap_transactions.sql`, `verify-iap-purchase` |
 | Location | Precise / Coarse | **Nein** | — | — | — | — | — | Taxi-Suche übergibt keinen Standort aus der App (`SafeRideCard.tsx:40-58`) |
 | Contacts, Search History, Browsing History, Sensitive Info, Other Data | — | **Nein** | — | — | — | — | — | — |
 
 **Tracking:** „Do you or your third-party partners use data for tracking?" → **NEIN**
 (`NSPrivacyTracking = false`). Kein ATT-Prompt, kein `NSUserTrackingUsageDescription`, kein IDFA.
+
+**Purchases:** Beim Löschen des Profils wird `iap_transactions.profile_id` auf NULL gesetzt
+(FK `ON DELETE SET NULL`); die Zeile bleibt ohne Personenbezug als Kaufbeleg (Rückerstattungen).
 
 **Mit Identität verknüpft = Ja** für alle Typen — so im Manifest. Grund: alle Daten hängen
 an der Profil-UUID und am Profilnamen, die für alle sichtbar sind (`privacy.html:72-75`).
@@ -884,16 +916,14 @@ ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
 
 **Für den Menschen offen ⛔**
 
-5. **Reviewer-Zugang anlegen** (Admin-Profil per SQL + Promo-Code), Platzhalter in §8 füllen.
+5. **Reviewer-Zugang anlegen** (Admin-Profil per SQL; Promo-Code nur Fallback), Platzhalter in §8 füllen.
    Ohne das kann der Reviewer keine Runde starten → sichere Ablehnung nach 2.1.
-6. **Guideline 3.1.1 — Freischalten per Promo-Code.** Apple verbietet „eigene Mechanismen zum
-   Freischalten von Inhalten oder Funktionen (z. B. Lizenzschlüssel, QR-Codes …)". Weitere
-   Runden lassen sich in v1.0 nur per Promo-Code freischalten (`iap.ts:29-31`,
-   `PremiumTierCard.tsx:81-85`), und Home zeigt „Start a Round (CHF 10.00)"
-   (`HomeHeader.tsx:77-84`, `homeHelpers.ts:45-47`, `settingsConstants.ts:16-17`) ohne Kaufoption.
-   Das ist ein realistischer Ablehnungsgrund. Optionen: Runden in v1.0 unbegrenzt gratis
-   (Credit-Verbrauch aus, Preis-Label weg) oder Risiko bewusst eingehen. Code-Änderung =
-   eigener Schritt.
+6. **Guideline 3.1.1 — gelöst durch IAP (Branch `feat/iap-event-passes`).** Weitere Runden
+   kauft man als Event-Pass per StoreKit; Home zeigt den lokalisierten StoreKit-Preis nur, wenn
+   ein Kauf nötig ist (`homeHelpers.ts` `getStartRoundPriceLabel`), nie einen festen CHF-Betrag.
+   Promo-Codes bleiben als Gratis-Giveaway von Organisatoren; kein Text stellt sie als
+   Kaufweg dar. Restrisiko: Apple könnte auch Gratis-Codes als „eigenen Freischaltmechanismus"
+   werten — dann auf App-Store-Offer-Codes umstellen.
 7. **Guideline 1.2 — nutzergenerierte Inhalte.** Kommentare, Profil- und Event-Namen sind für
    alle Installationen sichtbar (`privacy.html:72-75`), es gibt aber keine Melde-/Blockierfunktion
    in den Kommentar-Komponenten. Apple verlangt bei UGC Filter, Melden, Blockieren und
@@ -950,7 +980,7 @@ ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
 | Export Compliance | Nur Standard-HTTPS/TLS → `ITSAppUsesNonExemptEncryption = false` | ✅ bereits in `app.json` gesetzt |
 | Advertising Identifier (IDFA) | **No** | ✅ konsistent zu `NSPrivacyTracking = false` |
 | Verfügbarkeit | DE, AT, CH | ⛔ manuell setzen |
-| Preis | Kostenlos, keine IAP | ✅ (IAP deaktiviert) |
+| Preis | Kostenlos, mit In-App-Käufen (Event-Pass, Lifetime-Pass) | ⛔ Produkte in ASC anlegen (`app-store-todo.md` §7) |
 | Release-Option | Manuell freigeben nach Genehmigung | Empfehlung |
 
 ---
