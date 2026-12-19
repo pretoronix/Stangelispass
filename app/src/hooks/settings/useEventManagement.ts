@@ -91,7 +91,7 @@ export const useEventManagement = ({
     }
     Alert.alert(
       "Reset Event Data",
-      "This will delete events, beers, achievements, wall of fame, notifications, and device tokens. Users are kept. Continue?",
+      "This will delete events, beers, achievements, wall of fame, comments and notifications. Profiles are kept. Continue?",
       [
         { text: "Cancel", style: "cancel" },
         {
