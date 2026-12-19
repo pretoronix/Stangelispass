@@ -25,7 +25,7 @@ const isCreditsSchemaError = (error: any) =>
   error?.code === "42883";
 
 // Guthaben liegen auf `users.paid_event_credits_*`. Diese Spalten sind seit
-// Migration 017_rls_hardening.sql gegen direkte Client-Updates gesperrt, sonst
+// Migration 20261219000100_rls_hardening.sql gegen direkte Client-Updates gesperrt, sonst
 // könnte sich jeder mit dem im Bundle liegenden Anon-Key beliebig Pässe gutschreiben.
 // Verbrauch und Gutschrift laufen deshalb über SECURITY-DEFINER-RPCs, die die
 // Buchung in einer einzigen Anweisung erledigen. Damit entfällt auch die frühere

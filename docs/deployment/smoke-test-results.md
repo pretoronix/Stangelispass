@@ -4,15 +4,15 @@ Status: **analysis only — nothing has been pushed.** Prepared 2026-12-19 again
 `main` @ `a65b9e0`. The production DB has not been touched. Apply the migrations
 only after the owner approves (see "Approval needed" at the end).
 
-Scope: `app/supabase/migrations/017_rls_hardening.sql`,
-`018_delete_user_account.sql`, `019_hat_trick_no_speed.sql`, the earlier
+Scope: `app/supabase/migrations/20261219000100_rls_hardening.sql`,
+`20261219000200_delete_user_account.sql`, `20261219000300_hat_trick_no_speed.sql`, the earlier
 migrations they depend on, and `app/scripts/push-migrations.sh`.
 
 ---
 
 ## (a) Migration review
 
-### 017_rls_hardening.sql
+### 20261219000100_rls_hardening.sql
 
 What it changes:
 
@@ -78,7 +78,7 @@ Failure risks on existing production data:
    is repeatable. (Constraint guard checks `pg_constraint.conname` without schema —
    fine for this project.)
 
-### 018_delete_user_account.sql
+### 20261219000200_delete_user_account.sql
 
 What it changes: one new `SECURITY DEFINER` fn `delete_user_account(uuid)`,
 `EXECUTE` to `anon`, `authenticated`. Deletes device tokens and notifications for
@@ -96,7 +96,7 @@ column is referenced unguarded, so the fn fails at call time if it is missing
 (check Q5). **Idempotent** (`CREATE OR REPLACE`; fn itself also idempotent).
 Depends on 017 only logically (nothing in 018 requires 017 objects).
 
-### 019_hat_trick_no_speed.sql
+### 20261219000300_hat_trick_no_speed.sql
 
 What it changes: `CREATE OR REPLACE FUNCTION public.award_achievements()`
 (same signature, `RETURNS trigger`, so it rebinds transparently to trigger
@@ -162,8 +162,8 @@ Run from `app/`. Do not use `./scripts/push-migrations.sh`.
       ```bash
       supabase db push --linked --include-all --dry-run
       ```
-      Must list exactly `017_rls_hardening.sql`, `018_delete_user_account.sql`,
-      `019_hat_trick_no_speed.sql`.
+      Must list exactly `20261219000100_rls_hardening.sql`, `20261219000200_delete_user_account.sql`,
+      `20261219000300_hat_trick_no_speed.sql`.
 - [ ] Apply (non-interactive, **requires approval**):
       ```bash
       supabase db push --linked --include-all --yes

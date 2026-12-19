@@ -81,7 +81,7 @@ Datenschutzerklärung und beide Felder optional.
 
 ## Fundstellen
 
-- `app/supabase/migrations/017_rls_hardening.sql`
+- `app/supabase/migrations/20261219000100_rls_hardening.sql`
 - `app/src/services/notifications.ts` — `register_device_token`, `unregister_device_token`
 - `app/src/services/promoCodes.ts`, `app/src/services/lifetimePass.ts`
 - `app/src/services/eventPasses.ts` — `consume_event_credit`, `grant_event_credits`

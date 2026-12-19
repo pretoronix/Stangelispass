@@ -45,7 +45,7 @@ export const useEventPasses = ({
     if (!currentUser?.is_admin) return;
     setLoadingCodes(true);
     try {
-      // Nur die selbst ausgegebenen Codes — siehe Migration 017_rls_hardening.sql.
+      // Nur die selbst ausgegebenen Codes — siehe Migration 20261219000100_rls_hardening.sql.
       const list = await listPromoCodes(currentUser?.id);
       setPromoCodes(list);
     } catch (e) {

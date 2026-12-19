@@ -12,7 +12,7 @@ jest.mock("@/config/payments", () => ({
 
 /**
  * Guthaben werden nicht mehr per Compare-and-Swap aus dem Client geschrieben:
- * `users.paid_event_credits_*` ist seit Migration 017_rls_hardening.sql gegen
+ * `users.paid_event_credits_*` ist seit Migration 20261219000100_rls_hardening.sql gegen
  * direkte Client-Updates gesperrt, sonst könnte sich mit dem im Bundle
  * liegenden Anon-Key jeder beliebig Pässe gutschreiben.
  *

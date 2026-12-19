@@ -105,7 +105,7 @@ const loadModule = async (opts: {
 
       return {};
     }),
-    // `device_tokens` ist seit Migration 017_rls_hardening.sql für den Anon-Key
+    // `device_tokens` ist seit Migration 20261219000100_rls_hardening.sql für den Anon-Key
     // gesperrt — Push-Token aller Nutzer waren vorher öffentlich lesbar.
     // Registrierung und Abmeldung laufen deshalb über SECURITY-DEFINER-RPCs.
     rpc: jest.fn(async (name: string, params: any) => {

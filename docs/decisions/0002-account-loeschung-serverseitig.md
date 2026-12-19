@@ -76,7 +76,7 @@ dann ist eine Edge Function der richtige Ort.
 
 ## Fundstellen
 
-- `app/supabase/migrations/018_delete_user_account.sql`
+- `app/supabase/migrations/20261219000200_delete_user_account.sql`
 - `app/src/services/account.ts`, `app/src/services/__tests__/account.spec.ts`
 - `app/src/components/settings/AccountSection.tsx`
 - `app/src/hooks/settings/useUserManagement.ts` — `handleDeleteAccount`

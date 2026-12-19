@@ -1,4 +1,4 @@
--- Migration: 018_delete_user_account.sql
+-- Migration: 20261219000200_delete_user_account.sql (formerly 018_delete_user_account.sql)
 --
 -- Schliesst Befund 1.1 des Pre-Submission-Audits: App Store Guideline 5.1.1(v)
 -- verlangt für jede App, die Account-Erstellung unterstützt, eine In-App-Löschung

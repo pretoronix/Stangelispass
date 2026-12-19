@@ -1,4 +1,11 @@
--- Migration: 017_rls_hardening.sql
+-- Migration: 20261219000100_rls_hardening.sql (formerly 017_rls_hardening.sql)
+--
+-- Renamed from 017_* so it sorts after the live timestamped migrations
+-- (newest live: 20260215194500). It depends on tables created there
+-- (lifetime_pass_codes, promo_codes, credit columns); as 017 it failed on a
+-- fresh DB and made `supabase db push` refuse the out-of-order version.
+-- Caller authorization of the RPCs below is tightened in
+-- 20261219000500_rpc_caller_verification.sql (anonymous sign-ins).
 --
 -- Schliesst die Befunde 2.1, 2.2 und 2.3 des Pre-Submission-Audits
 -- (docs/deployment/pre-submission-audit.md).

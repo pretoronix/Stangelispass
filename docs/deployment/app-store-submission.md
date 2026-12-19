@@ -14,15 +14,15 @@ noch von Hand passieren muss, und in welcher Reihenfolge.
 
 | # | Befund | Status | Wo |
 | --- | --- | --- | --- |
-| 1.1 | Keine In-App-Account-Löschung ([ADR 0002](../decisions/0002-account-loeschung-serverseitig.md)) | **erledigt** | `018_delete_user_account.sql`, `app/src/services/account.ts`, `AccountSection.tsx`, `useUserManagement.handleDeleteAccount` |
+| 1.1 | Keine In-App-Account-Löschung ([ADR 0002](../decisions/0002-account-loeschung-serverseitig.md)) | **erledigt** | `20261219000200_delete_user_account.sql`, `app/src/services/account.ts`, `AccountSection.tsx`, `useUserManagement.handleDeleteAccount` |
 | 1.2 | Keine Auth — jedes Profil übernehmbar ([ADR 0001](../decisions/0001-keine-supabase-auth-rls-ueber-rpcs.md)) | **bewusst akzeptiert für 1.0.0** | Offengelegt in der Datenschutzerklärung, Abschnitt „Sichtbarkeit für andere Nutzende“; Privilegien-Eskalation ist unterbunden (Trigger in `017`) |
-| 2.1 | RLS via `USING (true)` wirkungslos ([ADR 0001](../decisions/0001-keine-supabase-auth-rls-ueber-rpcs.md)) | **erledigt** | `017_rls_hardening.sql` |
-| 2.2 | `device_tokens` ohne RLS | **erledigt** | `017_rls_hardening.sql`, Zugriff nur noch über RPCs |
+| 2.1 | RLS via `USING (true)` wirkungslos ([ADR 0001](../decisions/0001-keine-supabase-auth-rls-ueber-rpcs.md)) | **erledigt** | `20261219000100_rls_hardening.sql` |
+| 2.2 | `device_tokens` ohne RLS | **erledigt** | `20261219000100_rls_hardening.sql`, Zugriff nur noch über RPCs |
 | 2.3 | `api.*`-Views umgehen RLS | **erledigt** | `ALTER VIEW … security_invoker = on` in `017` |
 | 3.2 | Prod-Build ohne Supabase-Env → Start-Crash ([ADR 0006](../decisions/0006-kein-crash-ohne-supabase-konfiguration.md)) | **erledigt (Code)** | `client.ts` wirft nicht mehr; Env-Setzung siehe Abschnitt 3 |
 | 4.1 | Kein Altersgate ([ADR 0003](../decisions/0003-blockierendes-age-gate.md)) | **erledigt** | `app/src/components/AgeGate.tsx`, `app/src/services/ageGate.ts`, eingehängt in `_layout.tsx` |
 | 4.2 | „Safe Ride Monitor“ ohne Disclaimer ([ADR 0004](../decisions/0004-safe-ride-ohne-fahrtauglichkeit.md)) | **erledigt** | `SafeRideCard.tsx` — kein Fahrtauglichkeits-Signal mehr, Disclaimer immer sichtbar |
-| 4.3 | Gamification belohnt Tempo ([ADR 0005](../decisions/0005-achievements-ohne-tempo.md)) | **erledigt** | „Hat Trick“ ohne Zeitfenster (`achievements.ts`, `019_hat_trick_no_speed.sql`) |
+| 4.3 | Gamification belohnt Tempo ([ADR 0005](../decisions/0005-achievements-ohne-tempo.md)) | **erledigt** | „Hat Trick“ ohne Zeitfenster (`achievements.ts`, `20261219000300_hat_trick_no_speed.sql`) |
 | 4.4 | Kein Hinweis auf verantwortungsvollen Konsum | **erledigt** | `ResponsibleDrinkingNotice` in Home, Add-Flow, Settings und im Age-Gate |
 | 4.5 | Platzhalter-Taxinummer | **erledigt** | `SafeRideCard.findTaxi` öffnet die Taxi-Suche in der Karten-App |
 | 5.1 | Platzhalter in den Rechtstexten | **offen — einziger verbleibender Blocker** | Formular: `docs/legal/betreiberangaben.md` |
