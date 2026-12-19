@@ -29,7 +29,7 @@ export const estimateBAC = (
   if (!user || beerCount === 0)
     return { bac: 0, canDrive: true, clearInHours: 0 };
 
-  const weight = user.physiology?.weight_kg || 75;
+  const weight = user.weight_kg || 75;
   const alcoholGrams = beerCount * ALCOHOL_GRAMS_PER_STANDARD_BEER;
 
   const now = new Date();
@@ -39,7 +39,7 @@ export const estimateBAC = (
   const bac = bacPerMille(
     alcoholGrams,
     weight,
-    user.physiology?.gender,
+    user.gender,
     hoursSinceStart,
   );
 
