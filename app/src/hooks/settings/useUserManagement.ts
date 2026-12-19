@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import { User, addUser, updateUser } from "@/services/supabase";
 import { registerForPushNotificationsAsync } from "@/services/notifications";
 import { deleteAccount } from "@/services/account";
+import { claimProfile } from "@/services/profileOwnership";
 import {
   playHapticSelection,
   playHapticSuccess,
@@ -30,6 +31,25 @@ export const useUserManagement = ({
   const handleSelectUser = useCallback(
     async (user: User) => {
       playHapticSelection();
+      // Selecting a profile claims it for this installation. Profiles owned by
+      // another device are refused by the server (ADR 0001, anonymous auth).
+      // If ownership cannot be checked (offline, older backend) we still
+      // select it: the server enforces ownership on every write anyway.
+      const claim = await claimProfile(user.id);
+      if (!claim.ok && claim.reason === "not_owner") {
+        playHapticError();
+        Alert.alert(
+          "Profile In Use",
+          `"${user.name}" belongs to another device. Ask its owner to hand it over, or create your own profile.`,
+        );
+        return;
+      }
+      if (!claim.ok && claim.reason === "invalid_user") {
+        playHapticError();
+        Alert.alert("Profile Not Found", "This profile no longer exists.");
+        await refreshUsers();
+        return;
+      }
       setCurrentUser(user);
       Alert.alert("User Selected", `You are now signed in as ${user.name}`);
       try {
@@ -48,7 +68,7 @@ export const useUserManagement = ({
         });
       }
     },
-    [setCurrentUser],
+    [setCurrentUser, refreshUsers],
   );
 
   const handleAddUser = useCallback(async () => {
