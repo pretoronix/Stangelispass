@@ -23,13 +23,7 @@ import { useNotificationHandler } from "@/hooks/useNotificationHandler";
 import { useIapTransactionObserver } from "@/hooks/iap/useIapTransactionObserver";
 import { useApp } from "@/providers/AppProvider";
 import { queryClient } from "@/providers/QueryProvider";
-import { getBeers, getBeerCountByEventMembers } from "@/services/beers";
-import {
-  getEventMembers,
-  getEventGameStats,
-  getEventLeaderState,
-} from "@/services/events";
-import { BEER_QUERY_KEYS, EVENT_QUERY_KEYS } from "@/hooks/query";
+import { prefetchEventQueries } from "@/hooks/prefetchEventQueries";
 import { logInfo, reportError } from "@/utils/logger";
 
 export default function RootLayout() {
@@ -83,32 +77,7 @@ function RootLayoutContent() {
 
     const prefetch = async () => {
       try {
-        await Promise.all([
-          queryClient.prefetchQuery({
-            queryKey: BEER_QUERY_KEYS.beers(eventId),
-            queryFn: () => getBeers(eventId),
-          }),
-          queryClient.prefetchQuery({
-            queryKey: BEER_QUERY_KEYS.beersInfinite(eventId, pageSize),
-            queryFn: () => getBeers(eventId, { limit: pageSize }),
-          }),
-          queryClient.prefetchQuery({
-            queryKey: BEER_QUERY_KEYS.beerCounts(eventId),
-            queryFn: () => getBeerCountByEventMembers(eventId),
-          }),
-          queryClient.prefetchQuery({
-            queryKey: EVENT_QUERY_KEYS.eventMembers(eventId),
-            queryFn: () => getEventMembers(eventId),
-          }),
-          queryClient.prefetchQuery({
-            queryKey: EVENT_QUERY_KEYS.eventGameStats(eventId),
-            queryFn: () => getEventGameStats(eventId),
-          }),
-          queryClient.prefetchQuery({
-            queryKey: EVENT_QUERY_KEYS.eventLeaderState(eventId),
-            queryFn: () => getEventLeaderState(eventId),
-          }),
-        ]);
+        await prefetchEventQueries(queryClient, eventId, pageSize);
 
         if (__DEV__) {
           logInfo("[Prefetch] Warmed event queries", {
