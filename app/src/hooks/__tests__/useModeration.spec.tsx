@@ -1,0 +1,147 @@
+import React from "react";
+import { renderHook, act, waitFor } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  MODERATION_QUERY_KEYS,
+  useBlockUser,
+  useHiddenContent,
+  useReportContent,
+  useUnblockUser,
+} from "@/hooks/useModeration";
+
+const mockReportContent = jest.fn();
+const mockBlockUser = jest.fn();
+const mockUnblockUser = jest.fn();
+const mockGetBlockedUsers = jest.fn();
+const mockGetMyReportedContent = jest.fn();
+
+jest.mock("@/services/moderation", () => ({
+  reportContent: (...a: any[]) => mockReportContent(...a),
+  blockUser: (...a: any[]) => mockBlockUser(...a),
+  unblockUser: (...a: any[]) => mockUnblockUser(...a),
+  getBlockedUsers: (...a: any[]) => mockGetBlockedUsers(...a),
+  getMyReportedContent: (...a: any[]) => mockGetMyReportedContent(...a),
+  adminListReports: jest.fn(),
+  resolveReport: jest.fn(),
+  adminDeleteComment: jest.fn(),
+}));
+
+jest.mock("@/services/comments", () => ({}));
+
+const makeWrapper = () => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  const Wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return { client, Wrapper };
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGetBlockedUsers.mockResolvedValue([]);
+  mockGetMyReportedContent.mockResolvedValue({ commentIds: [], profileIds: [] });
+});
+
+describe("useModeration", () => {
+  test("useHiddenContent combines blocked members and own reported comments", async () => {
+    mockGetBlockedUsers.mockResolvedValue([{ userId: "u2", name: "Bob" }]);
+    mockGetMyReportedContent.mockResolvedValue({
+      commentIds: ["c9"],
+      profileIds: [],
+    });
+    const { Wrapper } = makeWrapper();
+    const { result } = await renderHook(() => useHiddenContent(), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        blockedUserIds: ["u2"],
+        reportedCommentIds: ["c9"],
+      }),
+    );
+  });
+
+  test("a successful report hides the comment for the reporter immediately", async () => {
+    mockReportContent.mockResolvedValue({ ok: true });
+    // Keep the refetch from overwriting the optimistic entry.
+    mockGetMyReportedContent.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    const { client, Wrapper } = makeWrapper();
+    const { result } = await renderHook(() => useReportContent(), {
+      wrapper: Wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        reporterId: "p1",
+        targetType: "comment",
+        targetId: "c1",
+        reason: "spam",
+      });
+    });
+
+    expect(
+      client.getQueryData(MODERATION_QUERY_KEYS.myReports),
+    ).toEqual({ commentIds: ["c1"], profileIds: [] });
+  });
+
+  test("a refused report hides nothing", async () => {
+    mockReportContent.mockResolvedValue({ ok: false, reason: "failed" });
+    const { client, Wrapper } = makeWrapper();
+    const { result } = await renderHook(() => useReportContent(), {
+      wrapper: Wrapper,
+    });
+    await act(async () => {
+      await result.current.mutateAsync({
+        reporterId: "p1",
+        targetType: "comment",
+        targetId: "c1",
+        reason: "spam",
+      });
+    });
+    expect(client.getQueryData(MODERATION_QUERY_KEYS.myReports)).toBeUndefined();
+  });
+
+  test("blocking adds the member optimistically", async () => {
+    let resolveBlock: () => void = () => undefined;
+    mockBlockUser.mockImplementation(
+      () => new Promise<void>((r) => (resolveBlock = r)),
+    );
+    const { client, Wrapper } = makeWrapper();
+    client.setQueryData(MODERATION_QUERY_KEYS.blocks, []);
+
+    const block = await renderHook(() => useBlockUser(), { wrapper: Wrapper });
+    await act(async () => {
+      block.result.current.mutate({ userId: "u2", name: "Bob" });
+    });
+    await waitFor(() =>
+      expect(client.getQueryData(MODERATION_QUERY_KEYS.blocks)).toEqual([
+        { userId: "u2", name: "Bob" },
+      ]),
+    );
+    await act(async () => resolveBlock());
+  });
+
+  test("unblocking removes the member", async () => {
+    mockUnblockUser.mockResolvedValue(undefined);
+    mockGetBlockedUsers.mockResolvedValue([]);
+    const { client, Wrapper } = makeWrapper();
+    client.setQueryData(MODERATION_QUERY_KEYS.blocks, [
+      { userId: "u2", name: "Bob" },
+    ]);
+    const unblock = await renderHook(() => useUnblockUser(), {
+      wrapper: Wrapper,
+    });
+    await act(async () => {
+      await unblock.result.current.mutateAsync("u2");
+    });
+    expect(client.getQueryData(MODERATION_QUERY_KEYS.blocks)).toEqual([]);
+    expect(mockUnblockUser).toHaveBeenCalledWith("u2");
+  });
+});
