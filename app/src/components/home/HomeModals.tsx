@@ -1,11 +1,10 @@
 import React from "react";
-import { Modal, Dimensions } from "react-native";
+import { Modal } from "react-native";
 import { MVPModal } from "@/components/features/MVPModal";
 import { QRScanner } from "@/components/features/QRScanner";
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { InviteModal } from "@/components/features/InviteModal";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
-import { Confetti } from "@/components/animations/Confetti";
 
 interface HomeModalsProps {
   showRecap: boolean;
@@ -21,8 +20,6 @@ interface HomeModalsProps {
   setShowInvite: (val: boolean) => void;
   showBroadcast: boolean;
   setShowBroadcast: (val: boolean) => void;
-  showConfetti: boolean;
-  setShowConfetti: (val: boolean) => void;
 }
 
 export function HomeModals({
@@ -39,8 +36,6 @@ export function HomeModals({
   setShowInvite,
   showBroadcast,
   setShowBroadcast,
-  showConfetti,
-  setShowConfetti,
 }: HomeModalsProps) {
   return (
     <>
@@ -95,16 +90,6 @@ export function HomeModals({
           eventName={activeEvent.name}
         />
       )}
-
-      {/* 🎉 Confetti Animation for leader changes & achievements */}
-      <Confetti
-        trigger={showConfetti}
-        count={150}
-        origin={{ x: Dimensions.get("window").width / 2, y: 0 }}
-        explosionSpeed={350}
-        fallSpeed={2500}
-        onAnimationEnd={() => setShowConfetti(false)}
-      />
     </>
   );
 }

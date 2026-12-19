@@ -3,7 +3,6 @@ import { ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
-import { VelocityMetricCard } from "@/components/features/VelocityMetricCard";
 import { labels } from "@/ui/labels";
 import type { Event, EventPermissions, User } from "@/services/supabase";
 import type { UserBeerCount } from "@/hooks/useBeers";
@@ -23,18 +22,9 @@ type HomeHeaderProps = {
   onBroadcast: () => void;
   startRoundPriceLabel: string;
   activeEventDurationLabel: string;
-  showVelocityCard: boolean;
-  groupVelocity: number;
-  trendData: { value: number; label: string }[];
-  savedPace?: number | null;
-  onSavePace?: () => void;
-  onClearSavedPace?: () => void;
   gameStatsAvailable: boolean;
   leaderInfo: UserBeerCount | null;
   leaderLead: number;
-  hotStreak: UserBeerCount | null;
-  leaderAnnouncement?: string;
-  streakAnnouncement?: string;
   totalBeers: number;
   totalBill: number;
 };
@@ -53,18 +43,9 @@ export function HomeHeader({
   onBroadcast,
   startRoundPriceLabel,
   activeEventDurationLabel,
-  showVelocityCard,
-  groupVelocity,
-  trendData,
-  savedPace,
-  onSavePace,
-  onClearSavedPace,
   gameStatsAvailable,
   leaderInfo,
   leaderLead,
-  hotStreak,
-  leaderAnnouncement,
-  streakAnnouncement,
   totalBeers,
   totalBill,
 }: HomeHeaderProps) {
@@ -168,43 +149,14 @@ export function HomeHeader({
         </View>
       )}
 
-      {showVelocityCard && (
-        <VelocityMetricCard
-          velocity={groupVelocity}
-          trendData={trendData}
-          savedPace={savedPace}
-          onSavePace={onSavePace}
-          onClearSavedPace={onClearSavedPace}
-        />
-      )}
-
-      {gameStatsAvailable && (leaderInfo || hotStreak) && (
+      {gameStatsAvailable && leaderInfo && (
         <View style={styles.gameSummaryRow}>
-          {leaderInfo && (
-            <View style={styles.gameChip}>
-              <Ionicons name="trophy" size={14} color={colors.primary} />
-              <Text style={styles.gameChipText}>
-                Leader: {leaderInfo.name} (+{leaderLead} pts)
-              </Text>
-            </View>
-          )}
-          {hotStreak && (
-            <View style={styles.gameChip}>
-              <Ionicons name="flame" size={14} color={colors.primary} />
-              <Text style={styles.gameChipText}>
-                Hot Streak: {hotStreak.name} x{hotStreak.streakCount}
-              </Text>
-            </View>
-          )}
-        </View>
-      )}
-
-      {(leaderAnnouncement || streakAnnouncement) && (
-        <View style={styles.gameBanner}>
-          <Ionicons name="sparkles" size={16} color={colors.primary} />
-          <Text style={styles.gameBannerText}>
-            {leaderAnnouncement || streakAnnouncement}
-          </Text>
+          <View style={styles.gameChip}>
+            <Ionicons name="trophy" size={14} color={colors.primary} />
+            <Text style={styles.gameChipText}>
+              Leader: {leaderInfo.name} (+{leaderLead} pts)
+            </Text>
+          </View>
         </View>
       )}
 

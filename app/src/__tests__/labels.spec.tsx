@@ -124,10 +124,6 @@ jest.mock("@/components/features/QRScanner", () => ({
   QRScanner: () => null,
 }));
 
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
-}));
-
 jest.mock("expo-blur", () => ({
   BlurView: () => null,
 }));

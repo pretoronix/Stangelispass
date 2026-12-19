@@ -9,8 +9,6 @@ interface UseHomeActionsProps {
   eventPermissions: any;
   startEvent: (name: string, type: string) => Promise<void>;
   eventActions: any;
-  groupVelocity: number;
-  savePace: (pace: number) => void;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
   showAdminRequired: (msg: string) => void;
@@ -24,19 +22,12 @@ export function useHomeActions({
   eventPermissions,
   startEvent,
   eventActions,
-  groupVelocity,
-  savePace,
   beerCounts,
   selectRandomPayer,
   showAdminRequired,
   showNoActiveRound,
   showPassRequired,
 }: UseHomeActionsProps) {
-  const handleSavePace = useCallback(() => {
-    if (groupVelocity <= 0) return;
-    savePace(groupVelocity);
-  }, [groupVelocity, savePace]);
-
   const handleWhoPays = useCallback(
     () => selectRandomPayer(beerCounts),
     [beerCounts, selectRandomPayer],
@@ -94,7 +85,6 @@ export function useHomeActions({
   ]);
 
   return {
-    handleSavePace,
     handleWhoPays,
     handleShareLeaderboard,
     handleStartRound,

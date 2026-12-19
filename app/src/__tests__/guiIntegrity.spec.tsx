@@ -31,10 +31,6 @@ jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: any) => <>{children}</>,
 }));
 
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
-}));
-
 const defaultAppContext = {
   currentUser: { id: "u1", name: "Test User", is_admin: true },
   setCurrentUser: jest.fn(),
@@ -126,15 +122,6 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: jest.fn(() => ({ isOnline: true })),
 }));
 
-jest.mock("@/hooks/home/useLeaderboardAnnouncements", () => ({
-  useLeaderboardAnnouncements: jest.fn(() => ({
-    leaderAnnouncement: null,
-    streakAnnouncement: null,
-    showConfetti: false,
-    setShowConfetti: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/home/useScanHandler", () => ({
   useScanHandler: jest.fn(() => ({
     handleScan: jest.fn(),
@@ -163,14 +150,6 @@ jest.mock("@/hooks/home/useExportData", () => ({
   })),
 }));
 
-jest.mock("@/hooks/usePacePreset", () => ({
-  usePacePreset: jest.fn(() => ({
-    savedPace: null,
-    savePace: jest.fn(),
-    clearSavedPace: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/useWallOfFame", () => ({
   useUserToasts: jest.fn(() => ({ data: [] })),
   useBeerClink: jest.fn(() => ({ toggleToast: jest.fn(), isLoading: false })),
@@ -194,10 +173,6 @@ jest.mock("@/components/features/InviteModal", () => ({
 
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: () => null,
-}));
-
-jest.mock("@/components/animations/Confetti", () => ({
-  Confetti: () => null,
 }));
 
 jest.mock("@/components/features/SafeRideCard", () => ({
