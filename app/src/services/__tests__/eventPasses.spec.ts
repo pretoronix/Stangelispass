@@ -215,4 +215,12 @@ describe("grantEventCredits", () => {
     const res = await grantEventCredits("u1", "day", 1);
     expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
   });
+
+  // grant_event_credits is service_role only (20261219000500): the app cannot
+  // mint credits; IAP verification will grant them from an edge function.
+  test("surfaces credits_unavailable instead of throwing when the server refuses", async () => {
+    rpcError = { code: "42501", message: "permission denied for function grant_event_credits" };
+    const res = await grantEventCredits("u1", "day", 1);
+    expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
+  });
 });

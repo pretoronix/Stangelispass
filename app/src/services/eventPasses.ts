@@ -74,6 +74,10 @@ export const grantEventCredits = async (
     return { ok: true };
   }
 
+  // `grant_event_credits` is service_role only (20261219000500_rpc_caller_verification.sql):
+  // clients must not be able to mint credits. Once IAP is live, purchases are
+  // verified and credited by an edge function; until then the server refuses
+  // this call (42501) and we report the credits as unavailable.
   const { data, error } = await (supabase as any).rpc("grant_event_credits", {
     p_user_id: userId,
     p_pricing_type: pricingType,
@@ -81,7 +85,7 @@ export const grantEventCredits = async (
   });
 
   if (error) {
-    if (isCreditsSchemaError(error)) {
+    if (isCreditsSchemaError(error) || error?.code === "42501") {
       return { ok: false, reason: "credits_unavailable" as const };
     }
     throw error;
