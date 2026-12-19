@@ -155,9 +155,13 @@ export function useDeleteComment() {
       });
 
       // Optimistically remove from all lists
-      queryClient.setQueriesData<any[]>(
+      // ["comments"] also matches the numeric count keys: only touch lists.
+      queryClient.setQueriesData(
         { queryKey: COMMENT_QUERY_KEYS.all },
-        (old = []) => old.filter((comment: any) => comment.id !== commentId),
+        (old: unknown) =>
+          Array.isArray(old)
+            ? old.filter((comment: any) => comment?.id !== commentId)
+            : old,
       );
 
       return { previousComments };
