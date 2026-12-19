@@ -9,7 +9,8 @@
     },
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",
