@@ -1,10 +1,19 @@
 import React from "react";
-import { ActivityIndicator, View, Text, StyleSheet } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing } from "@/lib/theme";
+import { LEGAL_URLS, type LegalDocument } from "@/config/legal";
 import { User } from "@/services/supabase";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { reportError } from "@/utils/logger";
 
 interface PremiumTierCardProps {
   subscriptionTier?: User["subscription_tier"];
@@ -56,6 +65,19 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
   const eventPasses = dayCredits + weekendCredits;
   const busy = purchasing !== null || restoring;
   const noProducts = !productsLoading && !eventPassPrice && !lifetimePrice;
+
+  const openLegal = async (doc: LegalDocument) => {
+    const url = LEGAL_URLS[doc];
+    try {
+      await Linking.openURL(url);
+    } catch (e) {
+      reportError(e as Error, {
+        scope: "premium_tier_card",
+        action: "open_legal_url",
+        metadata: { url },
+      });
+    }
+  };
 
   return (
     <Card style={styles.premiumCard}>
@@ -133,6 +155,28 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
           style={styles.supporterButton}
         />
       )}
+
+      {purchasesEnabled && (
+        <View style={styles.legalRow}>
+          <Pressable
+            onPress={() => openLegal("terms")}
+            accessibilityRole="link"
+            accessibilityLabel="Open Terms of Use"
+            testID="settings.paywall_terms_link"
+          >
+            <Text style={styles.legalLink}>Terms of Use</Text>
+          </Pressable>
+          <Text style={styles.legalSeparator}>·</Text>
+          <Pressable
+            onPress={() => openLegal("privacy")}
+            accessibilityRole="link"
+            accessibilityLabel="Open Privacy Policy"
+            testID="settings.paywall_privacy_link"
+          >
+            <Text style={styles.legalLink}>Privacy Policy</Text>
+          </Pressable>
+        </View>
+      )}
     </Card>
   );
 };
@@ -201,5 +245,21 @@ const styles = StyleSheet.create({
   supporterButton: {
     height: 44,
     marginTop: spacing.sm,
+  },
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  legalLink: {
+    fontSize: 12,
+    color: colors.textMuted,
+    textDecorationLine: "underline",
+  },
+  legalSeparator: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
 });

@@ -56,6 +56,8 @@ export type Event = {
   expires_at: string;
   created_at: string;
   beer_price?: number; // Price per beer in CHF (default: 5.00)
+  vip_user_id?: string | null;
+  vip_title?: string | null;
 };
 
 export type EventMembership = {

@@ -14,21 +14,11 @@ const DEFAULT_BASE_URL = "https://stangelispass.app";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
-// Der Zugriff läuft bewusst über einen berechneten Schlüssel: `babel-preset-expo`
-// ersetzt `process.env.EXPO_PUBLIC_*` beim Bundeln durch einen direkten
-// Member-Zugriff und umgeht dabei jede `typeof process`-Absicherung — in der
-// Jest-Umgebung führt das zu einem Fehler schon beim Import des Moduls.
-const readEnv = (key: string): string | undefined => {
-  try {
-    const env = (globalThis as any)?.process?.env;
-    return env ? env[key] : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
+// Direkter Member-Zugriff auf `process.env.EXPO_PUBLIC_LEGAL_BASE_URL`, damit
+// `babel-preset-expo` den Wert in Production-Bundles korrekt inlinen kann
+// (analog zu `src/config/payments.ts`).
 export const LEGAL_BASE_URL = normalizeBaseUrl(
-  readEnv("EXPO_PUBLIC_LEGAL_BASE_URL") || DEFAULT_BASE_URL,
+  process?.env?.EXPO_PUBLIC_LEGAL_BASE_URL || DEFAULT_BASE_URL,
 );
 
 export const LEGAL_URLS = {

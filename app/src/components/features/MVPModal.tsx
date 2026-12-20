@@ -19,20 +19,43 @@ const { width } = Dimensions.get("window");
 interface MVPModalProps {
   visible: boolean;
   onClose: () => void;
+  /** Optional Bachelor Party / VIP Spotlight recap details (Guideline 1.4.3 safe). */
+  eventName?: string;
+  vipName?: string | null;
+  vipTitle?: string | null;
+  featuredQuote?: string | null;
 }
 
 /**
  * End-of-round recap. Intentionally does not crown the person who drank the
  * most or show beer counts (App Store Guideline 1.4.3).
+ * When a VIP Spotlight is set, switches to the Bachelor Party / VIP Recap template.
  */
-export function MVPModal({ visible, onClose }: MVPModalProps) {
+export function MVPModal({
+  visible,
+  onClose,
+  eventName,
+  vipName,
+  vipTitle,
+  featuredQuote,
+}: MVPModalProps) {
+  const isVipRecap = !!vipName;
+  const resolvedTitle = vipTitle || "Groom";
+
   const handleShare = async () => {
     Haptics.selectionAsync();
     try {
-      await Share.share({
-        message:
-          "🍻 We just wrapped up a round on Stängelispass. Cheers, and get home safe! #Stängelispass",
-      });
+      const message = isVipRecap
+        ? [
+            `👑 ${eventName || "Bachelor Party"} — celebrating ${resolvedTitle} ${vipName}!`,
+            featuredQuote ? `“${featuredQuote}”` : null,
+            "Thanks for an unforgettable night. Get home safe! #Stängelispass",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : "🍻 We just wrapped up a round on Stängelispass. Cheers, and get home safe! #Stängelispass";
+
+      await Share.share({ message });
       onClose();
     } catch (error) {
       reportError(error as Error, {
@@ -48,12 +71,28 @@ export function MVPModal({ visible, onClose }: MVPModalProps) {
         <View style={styles.container}>
           <View style={styles.card}>
             <View style={styles.iconContainer}>
-              <Ionicons name="beer-outline" size={72} color={colors.primary} />
+              {isVipRecap ? (
+                <Text style={styles.crownIcon}>👑</Text>
+              ) : (
+                <Ionicons name="beer-outline" size={72} color={colors.primary} />
+              )}
             </View>
 
-            <Text style={styles.label}>ROUND CLOSED</Text>
+            <Text style={styles.label}>
+              {isVipRecap
+                ? `${resolvedTitle.toUpperCase()} RECAP`
+                : "ROUND CLOSED"}
+            </Text>
 
-            <Text style={styles.headline}>Thanks for keeping the tab!</Text>
+            <Text style={styles.headline}>
+              {isVipRecap
+                ? `Cheers to ${vipName}!`
+                : "Thanks for keeping the tab!"}
+            </Text>
+
+            {isVipRecap && !!featuredQuote && (
+              <Text style={styles.quoteText}>“{featuredQuote}”</Text>
+            )}
 
             <Text style={styles.congratsText}>
               Get home safe. Never drive after drinking.
@@ -99,6 +138,16 @@ const styles = StyleSheet.create({
   },
   iconContainer: {
     marginBottom: spacing.md,
+  },
+  crownIcon: {
+    fontSize: 64,
+  },
+  quoteText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: "center",
+    fontStyle: "italic",
+    marginTop: spacing.md,
   },
   label: {
     ...typography.caption,

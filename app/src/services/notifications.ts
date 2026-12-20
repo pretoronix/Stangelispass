@@ -141,10 +141,7 @@ export async function registerForPushNotificationsAsync(userId: string) {
     }
 
     if (finalStatus !== "granted") {
-      reportError(
-        new Error("Failed to get push token for push notifications."),
-        { scope: "notifications", action: "replace_console" },
-      );
+      logExpected("Push notification permission not granted.", "notifications");
       return null;
     }
 

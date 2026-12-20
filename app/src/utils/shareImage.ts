@@ -28,7 +28,7 @@ export async function captureAndShareCard(
     // Save to camera roll if requested
     if (options.saveToLibrary && Platform.OS !== "web") {
       try {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
+        const { status } = await MediaLibrary.requestPermissionsAsync(true);
 
         if (status === "granted") {
           await MediaLibrary.saveToLibraryAsync(uri);

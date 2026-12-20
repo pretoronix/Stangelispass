@@ -1,6 +1,17 @@
 describe("services/audio", () => {
   beforeEach(() => {
     jest.resetModules();
+    jest.clearAllMocks();
+  });
+
+  test("preloads bundled local psst.m4a on startup", () => {
+    const expoAudio = require("expo-audio");
+    require("@/services/audio");
+
+    expect(expoAudio.createAudioPlayer).toHaveBeenCalledTimes(1);
+    const arg = expoAudio.createAudioPlayer.mock.calls[0][0];
+    // Never a remote http(s) URL.
+    expect(typeof arg?.uri === "string" && /^https?:/.test(arg.uri)).toBe(false);
   });
 
   test("loadSound reports errors when player creation fails", async () => {
@@ -17,27 +28,28 @@ describe("services/audio", () => {
     expect(reportError).toHaveBeenCalled();
   });
 
-  test("playPsst is a no-op when muted", async () => {
+  test("playPsst skips sound when muted but still triggers haptic punch", async () => {
     const expoAudio = require("expo-audio");
+    const Haptics = require("expo-haptics");
     const { audioService } = require("@/services/audio");
 
     audioService.setMuted(true);
     await audioService.playPsst();
 
-    // Constructor preloads sound on native platforms.
-    expect(expoAudio.createAudioPlayer).toHaveBeenCalled();
-
+    expect(Haptics.impactAsync).toHaveBeenCalled();
     const player = expoAudio.createAudioPlayer.mock.results[0].value;
     expect(player.play).not.toHaveBeenCalled();
   });
 
-  test("playPsst seeks to 0 and plays when unmuted", async () => {
+  test("playPsst seeks to 0, plays sound, and triggers haptic punch when unmuted", async () => {
     const expoAudio = require("expo-audio");
+    const Haptics = require("expo-haptics");
     const { audioService } = require("@/services/audio");
 
     audioService.setMuted(false);
     await audioService.playPsst();
 
+    expect(Haptics.impactAsync).toHaveBeenCalled();
     const player = expoAudio.createAudioPlayer.mock.results[0].value;
     expect(player.seekTo).toHaveBeenCalledWith(0);
     expect(player.play).toHaveBeenCalled();

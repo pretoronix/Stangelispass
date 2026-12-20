@@ -198,6 +198,7 @@ export const useAppProviderState = (): AppContextType => {
       refreshUsers,
       supabaseConfigured,
       startEventMutation,
+      queryClient,
       setLocalActiveEventOverride,
     ],
   );
@@ -271,7 +272,6 @@ export const useAppProviderState = (): AppContextType => {
       usersQuery.data,
       usersQuery.isLoading,
       activeEventQuery.isLoading,
-      eventMembershipQuery.data,
       eventMembersQuery.data,
       currentEventRole,
       eventPermissions,

@@ -132,7 +132,7 @@ export const useEventManagement = ({
         },
       ],
     );
-  }, [isAdmin]);
+  }, [isAdmin, currentUser?.id]);
 
   const handleEventRoleChange = useCallback(
     async (member: EventMembership, role: EventRole) => {
@@ -226,7 +226,7 @@ export const useEventManagement = ({
         ],
       );
     },
-    [activeEvent],
+    [activeEvent, refreshEventMembers],
   );
 
   return {

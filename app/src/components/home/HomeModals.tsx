@@ -5,6 +5,8 @@ import { QRScanner } from "@/components/features/QRScanner";
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { InviteModal } from "@/components/features/InviteModal";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
+import { PollsModal } from "@/components/features/polls/PollsModal";
+import { MomentsModal } from "@/components/features/moments/MomentsModal";
 
 interface HomeModalsProps {
   showRecap: boolean;
@@ -19,6 +21,14 @@ interface HomeModalsProps {
   setShowInvite: (val: boolean) => void;
   showBroadcast: boolean;
   setShowBroadcast: (val: boolean) => void;
+  showPolls?: boolean;
+  setShowPolls?: (val: boolean) => void;
+  showMoments?: boolean;
+  setShowMoments?: (val: boolean) => void;
+  canManageEvent?: boolean;
+  vipName?: string | null;
+  vipTitle?: string | null;
+  vipFeaturedQuote?: string | null;
 }
 
 export function HomeModals({
@@ -34,11 +44,26 @@ export function HomeModals({
   setShowInvite,
   showBroadcast,
   setShowBroadcast,
+  showPolls = false,
+  setShowPolls,
+  showMoments = false,
+  setShowMoments,
+  canManageEvent = false,
+  vipName,
+  vipTitle,
+  vipFeaturedQuote,
 }: HomeModalsProps) {
   return (
     <>
-      {/* Round recap (no top-drinker crowning) */}
-      <MVPModal visible={showRecap} onClose={() => setShowRecap(false)} />
+      {/* Round recap (uses Bachelor Party / VIP template when VIP is set) */}
+      <MVPModal
+        visible={showRecap}
+        onClose={() => setShowRecap(false)}
+        eventName={activeEvent?.name}
+        vipName={vipName}
+        vipTitle={vipTitle}
+        featuredQuote={vipFeaturedQuote}
+      />
 
       {/* QR Scanner Modal */}
       <Modal
@@ -81,6 +106,27 @@ export function HomeModals({
           eventId={activeEvent.id}
           senderId={currentUser.id}
           eventName={activeEvent.name}
+        />
+      )}
+
+      {activeEvent && currentUser && setShowPolls && (
+        <PollsModal
+          visible={showPolls}
+          onClose={() => setShowPolls(false)}
+          eventId={activeEvent.id}
+          currentUserId={currentUser.id}
+          canManageEvent={canManageEvent}
+        />
+      )}
+
+      {activeEvent && currentUser && setShowMoments && (
+        <MomentsModal
+          visible={showMoments}
+          onClose={() => setShowMoments(false)}
+          eventId={activeEvent.id}
+          eventName={activeEvent.name}
+          currentUserId={currentUser.id}
+          canManageEvent={canManageEvent}
         />
       )}
     </>

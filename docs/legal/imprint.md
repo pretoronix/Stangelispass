@@ -1,13 +1,8 @@
 # Impressum
 
-[Name/Firma des Betreibers einfügen]
-[Strasse und Hausnummer]
-[PLZ Ort]
-[Land]
+Patrick Pfändler
+Gutstrasse 110
+8055 Zürich
+Schweiz
 
-E-Mail: [E-Mail einfügen]
-Telefon: [Optional einfügen]
-
-Handelsregister: [Optional einfügen]
-USt-IdNr.: [Optional einfügen]
-Vertretungsberechtigte Personen: [Optional einfügen]
+E-Mail: pretoronix@gmail.com

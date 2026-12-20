@@ -3,9 +3,9 @@
 Zuletzt aktualisiert: 21. August 2026
 
 ## Verantwortlicher
-[Name/Firma des Betreibers einfügen]
-[Adresse einfügen]
-[E-Mail einfügen]
+Patrick Pfändler
+Gutstrasse 110, 8055 Zürich, Schweiz
+pretoronix@gmail.com
 
 ## Übersicht
 Stängelispass erfasst und speichert Daten, die für die Funktion der App erforderlich sind: Benutzerprofile innerhalb der App, Bier-Logs, Event-Mitgliedschaften und Kommentare. Diese Daten werden in Supabase (PostgreSQL) gespeichert. Ein Teil dieser Daten betrifft Ihren Alkoholkonsum und ist damit besonders schützenswert — die Abschnitte unten benennen das im Einzelnen.

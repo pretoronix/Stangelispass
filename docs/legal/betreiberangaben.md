@@ -18,20 +18,20 @@ bleiben — dann wird die Zeile in den Rechtstexten entfernt statt leer angezeig
 
 ```yaml
 # Name oder Firma, die die App betreibt. Bei Einzelperson: Vor- und Nachname.
-name_firma:
+name_firma: Patrick Pfändler
 
 # Strasse und Hausnummer
-strasse:
+strasse: Gutstrasse 110
 
 # PLZ und Ort, z. B. "8001 Zürich"
-plz_ort:
+plz_ort: 8055 Zürich
 
 # Land, z. B. "Schweiz"
-land:
+land: Schweiz
 
 # Kontakt-E-Mail für Datenschutzanfragen (Auskunft, Berichtigung, Beschwerde).
 # Darf dieselbe wie die Support-Adresse sein.
-email:
+email: pretoronix@gmail.com
 ```
 
 ## 2. Betreiber — optionale Angaben
@@ -57,10 +57,10 @@ vertretungsberechtigte:
 
 ```yaml
 # E-Mail-Adresse, die Nutzende für Support-Anfragen sehen.
-support_email:
+support_email: pretoronix@gmail.com
 
 # Übliche Antwortzeit, z. B. "innerhalb von 3 Werktagen"
-antwortzeit:
+antwortzeit: innerhalb von 3 Werktagen
 
 # Sprachen, in denen Support angeboten wird.
 # Aktuell steht dort "Deutsch". Die App-Oberfläche ist Englisch (siehe ADR 0008) —

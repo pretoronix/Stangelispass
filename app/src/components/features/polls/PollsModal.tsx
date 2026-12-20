@@ -1,0 +1,455 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { colors, spacing, typography } from "@/lib/theme";
+import { Button } from "@/components/ui/Button";
+import {
+  POLL_PRESETS,
+  closeEventPoll,
+  createEventPoll,
+  getEventPolls,
+  tallyPollVotes,
+  voteEventPoll,
+  type EventPoll,
+} from "@/services/polls";
+
+interface PollsModalProps {
+  visible: boolean;
+  onClose: () => void;
+  eventId: string;
+  currentUserId: string;
+  canManageEvent: boolean;
+}
+
+export function PollsModal({
+  visible,
+  onClose,
+  eventId,
+  currentUserId,
+  canManageEvent,
+}: PollsModalProps) {
+  const [polls, setPolls] = useState<EventPoll[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [options, setOptions] = useState<string[]>(["", ""]);
+  const [votingPollId, setVotingPollId] = useState<string | null>(null);
+
+  const loadPolls = useCallback(async () => {
+    if (!eventId) return;
+    setLoading(true);
+    const data = await getEventPolls(eventId);
+    setPolls(data);
+    setLoading(false);
+  }, [eventId]);
+
+  useEffect(() => {
+    if (visible) {
+      loadPolls();
+    }
+  }, [visible, loadPolls]);
+
+  const applyPreset = (preset: { question: string; options: string[] }) => {
+    Haptics.selectionAsync().catch(() => {});
+    setQuestion(preset.question);
+    setOptions([...preset.options]);
+    setShowForm(true);
+  };
+
+  const handleOptionChange = (index: number, value: string) => {
+    setOptions((prev) => prev.map((o, i) => (i === index ? value : o)));
+  };
+
+  const handleAddOption = () => {
+    if (options.length < 6) {
+      setOptions((prev) => [...prev, ""]);
+    }
+  };
+
+  const handleCreate = async () => {
+    setCreating(true);
+    const res = await createEventPoll({
+      eventId,
+      createdBy: currentUserId,
+      question,
+      options,
+    });
+    setCreating(false);
+    if (res.error) {
+      Alert.alert("Could not create poll", res.error);
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
+    setQuestion("");
+    setOptions(["", ""]);
+    setShowForm(false);
+    await loadPolls();
+  };
+
+  const handleVote = async (pollId: string, optionIndex: number) => {
+    setVotingPollId(pollId);
+    Haptics.selectionAsync().catch(() => {});
+    const res = await voteEventPoll(pollId, currentUserId, optionIndex);
+    setVotingPollId(null);
+    if (!res.success) {
+      Alert.alert("Vote failed", res.error || "Please try again.");
+      return;
+    }
+    await loadPolls();
+  };
+
+  const handleClosePoll = async (poll: EventPoll) => {
+    const res = await closeEventPoll(poll.id, currentUserId);
+    if (!res.success) {
+      Alert.alert("Error", res.error || "Could not close poll.");
+      return;
+    }
+    await loadPolls();
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <View style={styles.sheet}>
+          <View style={styles.header}>
+            <View style={styles.titleRow}>
+              <Ionicons name="stats-chart" size={20} color={colors.primary} />
+              <Text style={styles.title}>Group Polls</Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              accessibilityLabel="Close polls"
+              testID="polls.close"
+            >
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+          >
+            <View style={styles.presetRow}>
+              {POLL_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset.question}
+                  style={styles.presetChip}
+                  onPress={() => applyPreset(preset)}
+                  testID={`polls.preset.${preset.question}`}
+                >
+                  <Text style={styles.presetText}>+ {preset.question}</Text>
+                </Pressable>
+              ))}
+              <Pressable
+                style={styles.presetChip}
+                onPress={() => setShowForm((v) => !v)}
+                testID="polls.toggle_form"
+              >
+                <Text style={styles.presetText}>
+                  {showForm ? "Cancel" : "+ Custom"}
+                </Text>
+              </Pressable>
+            </View>
+
+            {showForm && (
+              <View style={styles.form}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Ask the group (e.g. Next bar?)"
+                  placeholderTextColor={colors.textMuted}
+                  value={question}
+                  onChangeText={setQuestion}
+                  maxLength={120}
+                  testID="polls.question_input"
+                />
+                {options.map((opt, idx) => (
+                  <TextInput
+                    key={idx}
+                    style={styles.input}
+                    placeholder={`Option ${idx + 1}`}
+                    placeholderTextColor={colors.textMuted}
+                    value={opt}
+                    onChangeText={(val) => handleOptionChange(idx, val)}
+                    maxLength={60}
+                    testID={`polls.option_input.${idx}`}
+                  />
+                ))}
+                {options.length < 6 && (
+                  <Pressable onPress={handleAddOption} style={styles.addOption}>
+                    <Ionicons
+                      name="add-circle-outline"
+                      size={16}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.addOptionText}>Add option</Text>
+                  </Pressable>
+                )}
+                <Button
+                  title={creating ? "Sending Poll..." : "Launch Poll & Notify"}
+                  onPress={handleCreate}
+                  disabled={creating}
+                  testID="polls.submit"
+                />
+              </View>
+            )}
+
+            {loading ? (
+              <ActivityIndicator
+                color={colors.primary}
+                style={styles.loader}
+              />
+            ) : polls.length === 0 ? (
+              <Text style={styles.emptyText}>
+                No polls yet. Tap a preset above to ask the group!
+              </Text>
+            ) : (
+              polls.map((poll) => {
+                const { counts, total, myVoteIndex } = tallyPollVotes(
+                  poll,
+                  currentUserId,
+                );
+                const canClose =
+                  !poll.is_closed &&
+                  (canManageEvent || poll.created_by === currentUserId);
+                return (
+                  <View key={poll.id} style={styles.pollCard}>
+                    <View style={styles.pollHeader}>
+                      <Text style={styles.pollQuestion}>{poll.question}</Text>
+                      {poll.is_closed ? (
+                        <Text style={styles.closedBadge}>Closed</Text>
+                      ) : canClose ? (
+                        <Pressable
+                          onPress={() => handleClosePoll(poll)}
+                          testID={`polls.close_poll.${poll.id}`}
+                        >
+                          <Text style={styles.closePollText}>Close</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+
+                    {poll.options.map((opt, idx) => {
+                      const count = counts[idx] ?? 0;
+                      const pct =
+                        total > 0 ? Math.round((count / total) * 100) : 0;
+                      const selected = myVoteIndex === idx;
+                      return (
+                        <Pressable
+                          key={`${poll.id}-${idx}`}
+                          style={[
+                            styles.optionRow,
+                            selected && styles.optionRowSelected,
+                          ]}
+                          disabled={
+                            poll.is_closed || votingPollId === poll.id
+                          }
+                          onPress={() => handleVote(poll.id, idx)}
+                          testID={`polls.vote.${poll.id}.${idx}`}
+                        >
+                          <View
+                            style={[styles.optionBar, { width: `${pct}%` }]}
+                          />
+                          <Text style={styles.optionLabel} numberOfLines={1}>
+                            {selected ? "✓ " : ""}
+                            {opt}
+                          </Text>
+                          <Text style={styles.optionStat}>
+                            {count} ({pct}%)
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+
+                    <Text style={styles.totalVotes}>
+                      {total} {total === 1 ? "vote" : "votes"}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: "85%",
+    paddingBottom: spacing.xl,
+  },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceLight,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  title: {
+    ...typography.title,
+    color: colors.textPrimary,
+    fontWeight: "700",
+  },
+  scroll: {
+    flexGrow: 0,
+  },
+  scrollContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  presetRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
+  },
+  presetChip: {
+    backgroundColor: colors.surfaceLight,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  presetText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.primary,
+  },
+  form: {
+    backgroundColor: colors.background,
+    borderRadius: 14,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  input: {
+    backgroundColor: colors.surface,
+    color: colors.textPrimary,
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+  },
+  addOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 4,
+  },
+  addOptionText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  loader: {
+    marginVertical: spacing.xl,
+  },
+  emptyText: {
+    ...typography.body,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginVertical: spacing.lg,
+  },
+  pollCard: {
+    backgroundColor: colors.background,
+    borderRadius: 14,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  pollHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  pollQuestion: {
+    ...typography.callout,
+    color: colors.textPrimary,
+    fontWeight: "700",
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  closedBadge: {
+    fontSize: 11,
+    color: colors.textMuted,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  closePollText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: "600",
+  },
+  optionRow: {
+    position: "relative",
+    overflow: "hidden",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+    backgroundColor: colors.surface,
+  },
+  optionRowSelected: {
+    borderColor: colors.primary,
+  },
+  optionBar: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: colors.primary + "30",
+  },
+  optionLabel: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: "600",
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  optionStat: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  totalVotes: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 2,
+    textAlign: "right",
+  },
+});

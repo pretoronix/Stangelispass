@@ -27,10 +27,11 @@
   "submit": {
     "production": {
       "ios": {
-        "ascAppId": "$APP_STORE_CONNECT_APP_ID",
-        "ascIssuerId": "$APP_STORE_CONNECT_ISSUER_ID",
-        "ascApiKeyPath": "$APP_STORE_CONNECT_API_KEY_PATH",
-        "ascTeamId": "$ASC_TEAM_ID"
+        "ascAppId": "6849783967",
+        "ascApiKeyIssuerId": "YOUR_ASC_API_KEY_ISSUER_ID",
+        "ascApiKeyId": "YOUR_ASC_API_KEY_ID",
+        "ascApiKeyPath": "./AuthKey_XXXXXXXXXX.p8",
+        "appleTeamId": "745PF8MRAF"
       }
     }
   }

@@ -63,4 +63,21 @@ export const NotificationTemplates = {
       sender: senderName,
     },
   }),
+
+  eventPoll: (
+    question: string,
+    creatorName: string,
+    eventId?: string,
+    pollId?: string,
+  ): NotificationTemplate => ({
+    title: `📊 New Poll from ${creatorName}`,
+    body: question,
+    sound: "default",
+    priority: "normal",
+    data: {
+      type: "event_poll",
+      eventId,
+      pollId,
+    },
+  }),
 };

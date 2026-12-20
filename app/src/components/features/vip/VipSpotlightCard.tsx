@@ -1,0 +1,528 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { colors, spacing, typography } from "@/lib/theme";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import {
+  VIP_TITLE_PRESETS,
+  addVipQuote,
+  deleteVipQuote,
+  getVipQuotes,
+  setEventVip,
+  type VipQuote,
+} from "@/services/vipSpotlight";
+
+interface VipMemberOption {
+  userId: string;
+  name: string;
+}
+
+interface VipSpotlightCardProps {
+  eventId: string;
+  currentUserId?: string | null;
+  canManageEvent: boolean;
+  vipUserId?: string | null;
+  vipTitle?: string | null;
+  members: VipMemberOption[];
+  onVipUpdated?: () => void;
+}
+
+export function VipSpotlightCard({
+  eventId,
+  currentUserId,
+  canManageEvent,
+  vipUserId,
+  vipTitle,
+  members,
+  onVipUpdated,
+}: VipSpotlightCardProps) {
+  const [quotes, setQuotes] = useState<VipQuote[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [quoteInput, setQuoteInput] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(vipTitle || "Groom");
+  const [savingVip, setSavingVip] = useState(false);
+
+  const vipMember = vipUserId
+    ? members.find((m) => m.userId === vipUserId)
+    : undefined;
+
+  const loadQuotes = useCallback(async () => {
+    if (!eventId || !vipUserId) return;
+    const data = await getVipQuotes(eventId);
+    setQuotes(data);
+  }, [eventId, vipUserId]);
+
+  useEffect(() => {
+    loadQuotes();
+  }, [loadQuotes]);
+
+  const handleSelectVip = async (memberId: string | null) => {
+    if (!currentUserId) return;
+    setSavingVip(true);
+    const res = await setEventVip({
+      eventId,
+      callerId: currentUserId,
+      vipUserId: memberId,
+      vipTitle: draftTitle,
+    });
+    setSavingVip(false);
+    if (!res.success) {
+      Alert.alert("Could not update VIP", res.error || "Please try again.");
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
+    setShowPicker(false);
+    onVipUpdated?.();
+  };
+
+  const handleAddQuote = async () => {
+    if (!currentUserId || !quoteInput.trim()) return;
+    setSubmitting(true);
+    const res = await addVipQuote({
+      eventId,
+      authorId: currentUserId,
+      quote: quoteInput,
+    });
+    setSubmitting(false);
+    if (res.error) {
+      Alert.alert("Could not post quote", res.error);
+      return;
+    }
+    Haptics.selectionAsync().catch(() => {});
+    setQuoteInput("");
+    await loadQuotes();
+  };
+
+  const handleDeleteQuote = async (quoteId: string) => {
+    if (!currentUserId) return;
+    const res = await deleteVipQuote(quoteId, currentUserId);
+    if (!res.success) {
+      Alert.alert("Error", res.error || "Could not delete quote.");
+      return;
+    }
+    await loadQuotes();
+  };
+
+  if (!vipUserId && !canManageEvent) {
+    return null;
+  }
+
+  return (
+    <Card style={styles.card}>
+      {!vipUserId ? (
+        <Pressable
+          style={styles.emptyRow}
+          onPress={() => setShowPicker(true)}
+          testID="vip.pin_button"
+        >
+          <Ionicons name="sparkles" size={18} color={colors.primary} />
+          <Text style={styles.emptyText}>
+            Pin a Groom / VIP Spotlight for the night
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </Pressable>
+      ) : (
+        <View>
+          <View style={styles.headerRow}>
+            <View style={styles.badge}>
+              <Text style={styles.crown}>👑</Text>
+              <Text style={styles.badgeText}>
+                {(vipTitle || "Groom").toUpperCase()}
+              </Text>
+            </View>
+            {canManageEvent && (
+              <Pressable
+                onPress={() => {
+                  setDraftTitle(vipTitle || "Groom");
+                  setShowPicker(true);
+                }}
+                testID="vip.edit_button"
+              >
+                <Text style={styles.editText}>Change</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <Text style={styles.vipName}>{vipMember?.name || "VIP"}</Text>
+
+          {quotes[0] && (
+            <Text style={styles.featuredQuote} numberOfLines={expanded ? 0 : 2}>
+              “{quotes[0].quote}”
+            </Text>
+          )}
+
+          <Pressable
+            onPress={() => setExpanded((v) => !v)}
+            style={styles.toggleQuotes}
+            testID="vip.toggle_quotes"
+          >
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={14}
+              color={colors.primary}
+            />
+            <Text style={styles.toggleText}>
+              Quote Wall ({quotes.length})
+            </Text>
+            <Ionicons
+              name={expanded ? "chevron-up" : "chevron-down"}
+              size={14}
+              color={colors.primary}
+            />
+          </Pressable>
+
+          {expanded && (
+            <View style={styles.quoteWall}>
+              {currentUserId && (
+                <View style={styles.quoteInputRow}>
+                  <TextInput
+                    style={styles.quoteInput}
+                    placeholder="Drop a memorable quote..."
+                    placeholderTextColor={colors.textMuted}
+                    value={quoteInput}
+                    onChangeText={setQuoteInput}
+                    maxLength={240}
+                    testID="vip.quote_input"
+                  />
+                  <Pressable
+                    style={styles.sendBtn}
+                    onPress={handleAddQuote}
+                    disabled={submitting || !quoteInput.trim()}
+                    testID="vip.quote_submit"
+                  >
+                    <Ionicons
+                      name="send"
+                      size={16}
+                      color={colors.background}
+                    />
+                  </Pressable>
+                </View>
+              )}
+
+              {quotes.length === 0 ? (
+                <Text style={styles.noQuotesText}>
+                  No quotes yet. Capture the best line of the night!
+                </Text>
+              ) : (
+                quotes.map((q) => {
+                  const canDelete =
+                    canManageEvent ||
+                    (!!currentUserId && q.author_id === currentUserId);
+                  return (
+                    <View key={q.id} style={styles.quoteItem}>
+                      <Text style={styles.quoteText}>“{q.quote}”</Text>
+                      {canDelete && (
+                        <Pressable
+                          onPress={() => handleDeleteQuote(q.id)}
+                          testID={`vip.delete_quote.${q.id}`}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={14}
+                            color={colors.textMuted}
+                          />
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
+      <Modal
+        visible={showPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPicker(false)}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>👑 VIP Spotlight</Text>
+              <Pressable onPress={() => setShowPicker(false)}>
+                <Ionicons
+                  name="close"
+                  size={24}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+
+            <View style={styles.presetRow}>
+              {VIP_TITLE_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset}
+                  style={[
+                    styles.presetChip,
+                    draftTitle === preset && styles.presetChipActive,
+                  ]}
+                  onPress={() => setDraftTitle(preset)}
+                >
+                  <Text
+                    style={[
+                      styles.presetText,
+                      draftTitle === preset && styles.presetTextActive,
+                    ]}
+                  >
+                    {preset}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.titleInput}
+              placeholder="Custom title (e.g. Groom)"
+              placeholderTextColor={colors.textMuted}
+              value={draftTitle}
+              onChangeText={setDraftTitle}
+              maxLength={40}
+            />
+
+            <ScrollView style={styles.memberList}>
+              {members.map((m) => (
+                <Pressable
+                  key={m.userId}
+                  style={[
+                    styles.memberRow,
+                    m.userId === vipUserId && styles.memberRowActive,
+                  ]}
+                  disabled={savingVip}
+                  onPress={() => handleSelectVip(m.userId)}
+                  testID={`vip.select.${m.userId}`}
+                >
+                  <Text style={styles.memberName}>{m.name}</Text>
+                  {m.userId === vipUserId && (
+                    <Text style={styles.crown}>👑</Text>
+                  )}
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {vipUserId && (
+              <Button
+                title="Remove VIP Spotlight"
+                variant="ghost"
+                onPress={() => handleSelectVip(null)}
+                disabled={savingVip}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.primary + "60",
+  },
+  emptyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: 2,
+  },
+  emptyText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.primary + "22",
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  crown: {
+    fontSize: 14,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.primary,
+    letterSpacing: 1,
+  },
+  editText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: "600",
+  },
+  vipName: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.textPrimary,
+    marginTop: 4,
+  },
+  featuredQuote: {
+    fontSize: 13,
+    fontStyle: "italic",
+    color: colors.textSecondary,
+    marginTop: 6,
+  },
+  toggleQuotes: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: spacing.sm,
+  },
+  toggleText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.primary,
+  },
+  quoteWall: {
+    marginTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  quoteInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginBottom: 4,
+  },
+  quoteInput: {
+    flex: 1,
+    backgroundColor: colors.background,
+    color: colors.textPrimary,
+    borderRadius: 10,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+  },
+  sendBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    padding: 10,
+  },
+  noQuotesText: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontStyle: "italic",
+  },
+  quoteItem: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: spacing.sm,
+  },
+  quoteText: {
+    flex: 1,
+    fontSize: 13,
+    fontStyle: "italic",
+    color: colors.textPrimary,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: spacing.lg,
+    maxHeight: "80%",
+    gap: spacing.md,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  sheetTitle: {
+    ...typography.title,
+    color: colors.textPrimary,
+    fontWeight: "700",
+  },
+  presetRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
+  },
+  presetChip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceLight,
+  },
+  presetChipActive: {
+    backgroundColor: colors.primary,
+  },
+  presetText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  presetTextActive: {
+    color: colors.background,
+  },
+  titleInput: {
+    backgroundColor: colors.background,
+    color: colors.textPrimary,
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+  },
+  memberList: {
+    maxHeight: 240,
+  },
+  memberRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: 10,
+    marginBottom: 4,
+    backgroundColor: colors.background,
+  },
+  memberRowActive: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  memberName: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+});

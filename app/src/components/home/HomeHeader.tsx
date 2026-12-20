@@ -20,6 +20,8 @@ type HomeHeaderProps = {
   onInvite: () => void;
   onShareLeaderboard: () => void;
   onBroadcast: () => void;
+  onPolls?: () => void;
+  onMoments?: () => void;
   /** Localized StoreKit price of one pass, or null (no price shown). */
   startRoundPriceLabel: string | null;
   activeEventDurationLabel: string;
@@ -42,6 +44,8 @@ export function HomeHeader({
   onInvite,
   onShareLeaderboard,
   onBroadcast,
+  onPolls,
+  onMoments,
   startRoundPriceLabel,
   activeEventDurationLabel,
   gameStatsAvailable,
@@ -141,6 +145,28 @@ export function HomeHeader({
               variant="ghost"
               style={styles.shareLeaderboardButton}
             />
+            {onPolls && currentUser && (
+              <Button
+                title="Polls"
+                testID="home.polls"
+                accessibilityLabel="Open group polls"
+                onPress={onPolls}
+                icon="stats-chart-outline"
+                variant="ghost"
+                style={styles.broadcastButton}
+              />
+            )}
+            {onMoments && currentUser && (
+              <Button
+                title="Moments"
+                testID="home.moments"
+                accessibilityLabel="Open event photo moments"
+                onPress={onMoments}
+                icon="camera-outline"
+                variant="ghost"
+                style={styles.broadcastButton}
+              />
+            )}
             {eventPermissions.canManageEvent && currentUser && (
               <Button
                 title="Notify All"

@@ -49,10 +49,11 @@ import { getLeaderboardLinks } from "@/utils/links";
 // Extracted styles
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 
-// Safety features
+// Safety & spotlight features
 import { estimateBAC } from "@/services/safety";
 import { SafeRideCard } from "@/components/features/SafeRideCard";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
+import { VipSpotlightCard } from "@/components/features/vip/VipSpotlightCard";
 
 const showNoActiveRound = (message: string) => {
   Alert.alert("No Active Round", message);
@@ -93,6 +94,12 @@ export default function HomeScreen() {
   const [scanning, setScanning] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  const [showPolls, setShowPolls] = useState(false);
+  const [showMoments, setShowMoments] = useState(false);
+
+  const vipMemberName = activeEvent?.vip_user_id
+    ? beerCounts.find((b) => b.userId === activeEvent.vip_user_id)?.name ?? null
+    : null;
 
   const eventActions = useEventActions(
     setCurrentUser,
@@ -159,6 +166,13 @@ export default function HomeScreen() {
         setShowInvite={setShowInvite}
         showBroadcast={showBroadcast}
         setShowBroadcast={setShowBroadcast}
+        showPolls={showPolls}
+        setShowPolls={setShowPolls}
+        showMoments={showMoments}
+        setShowMoments={setShowMoments}
+        canManageEvent={eventPermissions.canManageEvent}
+        vipName={vipMemberName}
+        vipTitle={activeEvent?.vip_title}
       />
 
       {/* iOS Style Translucent Header Background */}
@@ -221,6 +235,8 @@ export default function HomeScreen() {
                 onInvite={() => setShowInvite(true)}
                 onShareLeaderboard={handleShareLeaderboard}
                 onBroadcast={() => setShowBroadcast(true)}
+                onPolls={() => setShowPolls(true)}
+                onMoments={() => setShowMoments(true)}
                 startRoundPriceLabel={startRoundPriceLabel}
                 activeEventDurationLabel={activeEventDurationLabel}
                 gameStatsAvailable={gameStatsAvailable}
@@ -230,6 +246,22 @@ export default function HomeScreen() {
                 totalBill={totalBill}
               />
             </ErrorBoundary>
+            {!!activeEvent && (
+              <ErrorBoundary name="vip_spotlight">
+                <VipSpotlightCard
+                  eventId={activeEvent.id}
+                  currentUserId={currentUser?.id}
+                  canManageEvent={eventPermissions.canManageEvent}
+                  vipUserId={activeEvent.vip_user_id}
+                  vipTitle={activeEvent.vip_title}
+                  members={beerCounts.map((b) => ({
+                    userId: b.userId,
+                    name: b.name,
+                  }))}
+                  onVipUpdated={refresh}
+                />
+              </ErrorBoundary>
+            )}
             {!!activeEvent && (
               <ErrorBoundary name="safe_ride">
                 <SafeRideCard stats={bacStats} />

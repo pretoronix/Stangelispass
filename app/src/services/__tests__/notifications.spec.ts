@@ -167,7 +167,7 @@ describe("services/notifications", () => {
     expect((supabase.from as unknown as jest.Mock).mock.calls.length).toBe(0);
   });
 
-  it("registerForPushNotificationsAsync reports error when permissions are denied", async () => {
+  it("registerForPushNotificationsAsync logs expected denial when permissions are denied", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
@@ -176,7 +176,8 @@ describe("services/notifications", () => {
 
     const token = await mod.registerForPushNotificationsAsync("u1");
     expect(token).toBeNull();
-    expect(logger.reportError).toHaveBeenCalled();
+    expect(logger.reportError).not.toHaveBeenCalled();
+    expect(logger.logExpected).toHaveBeenCalled();
   });
 
   it("registerForPushNotificationsAsync returns token and registers it through the RPC", async () => {

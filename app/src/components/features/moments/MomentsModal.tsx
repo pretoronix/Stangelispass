@@ -1,0 +1,608 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Haptics from "expo-haptics";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, spacing, typography } from "@/lib/theme";
+import { Button } from "@/components/ui/Button";
+import {
+  deleteEventMoment,
+  getEventMoments,
+  saveMomentToPhotos,
+  shareMomentPhoto,
+  uploadEventMoment,
+  type EventMoment,
+} from "@/services/moments";
+
+interface MomentsModalProps {
+  visible: boolean;
+  onClose: () => void;
+  eventId: string;
+  eventName: string;
+  currentUserId: string;
+  canManageEvent: boolean;
+}
+
+type ModalMode = "strip" | "camera" | "preview" | "detail";
+
+export function MomentsModal({
+  visible,
+  onClose,
+  eventId,
+  eventName,
+  currentUserId,
+  canManageEvent,
+}: MomentsModalProps) {
+  const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraView | null>(null);
+
+  const [mode, setMode] = useState<ModalMode>("strip");
+  const [facing, setFacing] = useState<"back" | "front">("back");
+  const [moments, setMoments] = useState<EventMoment[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
+
+  const [draftUri, setDraftUri] = useState<string | null>(null);
+  const [caption, setCaption] = useState("");
+  const [saveToCameraRoll, setSaveToCameraRoll] = useState(true);
+  const [selectedMoment, setSelectedMoment] = useState<EventMoment | null>(
+    null,
+  );
+
+  const loadMoments = useCallback(async () => {
+    if (!eventId) return;
+    setLoading(true);
+    const data = await getEventMoments(eventId);
+    setMoments(data);
+    setLoading(false);
+  }, [eventId]);
+
+  useEffect(() => {
+    if (visible) {
+      setMode("strip");
+      setDraftUri(null);
+      setCaption("");
+      setSelectedMoment(null);
+      loadMoments();
+    }
+  }, [visible, loadMoments]);
+
+  const openCamera = async () => {
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        if (!res.canAskAgain) {
+          Alert.alert(
+            "Camera Permission Needed",
+            "Please enable camera access in Settings to snap event moments.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open Settings", onPress: () => Linking.openSettings() },
+            ],
+          );
+        }
+        return;
+      }
+    }
+    setMode("camera");
+  };
+
+  const handleCapture = async () => {
+    if (!cameraRef.current || capturing) return;
+    setCapturing(true);
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.6,
+        skipProcessing: false,
+      });
+      if (photo?.uri) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        setDraftUri(photo.uri);
+        setCaption("");
+        setMode("preview");
+      }
+    } catch {
+      Alert.alert("Camera Error", "Could not take photo. Please try again.");
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const handlePost = async () => {
+    if (!draftUri || uploading) return;
+    setUploading(true);
+    const res = await uploadEventMoment({
+      eventId,
+      userId: currentUserId,
+      localUri: draftUri,
+      caption,
+    });
+    if (res.error) {
+      setUploading(false);
+      Alert.alert("Upload failed", res.error);
+      return;
+    }
+
+    if (saveToCameraRoll) {
+      await saveMomentToPhotos(draftUri);
+    }
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
+    setUploading(false);
+    setDraftUri(null);
+    setCaption("");
+    setMode("strip");
+    await loadMoments();
+  };
+
+  const resolveLocalFile = async (uri: string): Promise<string> => {
+    if (!/^https?:/.test(uri)) return uri;
+    const target = `${FileSystem.cacheDirectory ?? ""}moment-${Date.now()}.jpg`;
+    const downloaded = await FileSystem.downloadAsync(uri, target);
+    return downloaded.uri;
+  };
+
+  const handleSaveSelected = async () => {
+    if (!selectedMoment?.signed_url || busyAction) return;
+    setBusyAction(true);
+    try {
+      const localUri = await resolveLocalFile(selectedMoment.signed_url);
+      const res = await saveMomentToPhotos(localUri);
+      if (res.success) {
+        Alert.alert("Saved!", "Photo saved to your iPhone Photos app.");
+      } else {
+        Alert.alert("Could not save", res.error || "Please try again.");
+      }
+    } catch {
+      Alert.alert("Error", "Could not download photo to save.");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleShareSelected = async () => {
+    if (!selectedMoment?.signed_url || busyAction) return;
+    setBusyAction(true);
+    try {
+      const localUri = await resolveLocalFile(selectedMoment.signed_url);
+      const res = await shareMomentPhoto(localUri, eventName);
+      if (!res.success) {
+        Alert.alert("Could not share", res.error || "Please try again.");
+      }
+    } catch {
+      Alert.alert("Error", "Could not share photo.");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!selectedMoment || busyAction) return;
+    Alert.alert("Delete Moment", "Remove this photo from the event strip?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setBusyAction(true);
+          const res = await deleteEventMoment(selectedMoment.id, currentUserId);
+          setBusyAction(false);
+          if (!res.success) {
+            Alert.alert("Error", res.error || "Could not delete moment.");
+            return;
+          }
+          setSelectedMoment(null);
+          setMode("strip");
+          await loadMoments();
+        },
+      },
+    ]);
+  };
+
+  const canDeleteSelected =
+    !!selectedMoment &&
+    (canManageEvent || selectedMoment.user_id === currentUserId);
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={mode !== "camera"}
+      onRequestClose={onClose}
+    >
+      {mode === "camera" ? (
+        <View style={styles.cameraContainer}>
+          <CameraView
+            ref={cameraRef}
+            style={styles.camera}
+            facing={facing}
+          />
+          <View style={styles.cameraTopBar}>
+            <Pressable
+              onPress={() => setMode("strip")}
+              style={styles.cameraIconBtn}
+              accessibilityLabel="Back to moments"
+            >
+              <Ionicons name="close" size={26} color="#fff" />
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                setFacing((f) => (f === "back" ? "front" : "back"))
+              }
+              style={styles.cameraIconBtn}
+              accessibilityLabel="Flip camera"
+            >
+              <Ionicons name="camera-reverse" size={24} color="#fff" />
+            </Pressable>
+          </View>
+          <View style={styles.cameraBottomBar}>
+            <Pressable
+              onPress={handleCapture}
+              style={styles.shutterOuter}
+              disabled={capturing}
+              testID="moments.capture"
+              accessibilityLabel="Take photo"
+            >
+              <View style={styles.shutterInner} />
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <View style={styles.header}>
+              <View style={styles.titleRow}>
+                <Ionicons name="images" size={20} color={colors.primary} />
+                <Text style={styles.title}>
+                  {mode === "preview"
+                    ? "Post Moment"
+                    : mode === "detail"
+                      ? "Moment"
+                      : "Event Moments"}
+                </Text>
+              </View>
+              <Pressable
+                onPress={
+                  mode === "strip"
+                    ? onClose
+                    : () => {
+                        setSelectedMoment(null);
+                        setDraftUri(null);
+                        setMode("strip");
+                      }
+                }
+                testID="moments.close"
+                accessibilityLabel="Close moments"
+              >
+                <Ionicons
+                  name={mode === "strip" ? "close" : "arrow-back"}
+                  size={24}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+
+            {mode === "preview" && draftUri ? (
+              <ScrollView contentContainerStyle={styles.previewContent}>
+                <Image source={{ uri: draftUri }} style={styles.previewImage} />
+                <TextInput
+                  style={styles.captionInput}
+                  placeholder="Add a caption (optional)"
+                  placeholderTextColor={colors.textMuted}
+                  value={caption}
+                  onChangeText={setCaption}
+                  maxLength={120}
+                  testID="moments.caption_input"
+                />
+                <Pressable
+                  onPress={() => setSaveToCameraRoll((v) => !v)}
+                  style={styles.toggleRow}
+                  testID="moments.save_toggle"
+                >
+                  <Ionicons
+                    name={
+                      saveToCameraRoll ? "checkbox" : "square-outline"
+                    }
+                    size={20}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.toggleLabel}>
+                    Also save to my iPhone Photos app
+                  </Text>
+                </Pressable>
+                <Button
+                  title={uploading ? "Posting..." : "Post to Event Strip"}
+                  onPress={handlePost}
+                  disabled={uploading}
+                  testID="moments.post"
+                />
+              </ScrollView>
+            ) : mode === "detail" && selectedMoment ? (
+              <ScrollView contentContainerStyle={styles.previewContent}>
+                {selectedMoment.signed_url ? (
+                  <Image
+                    source={{ uri: selectedMoment.signed_url }}
+                    style={styles.previewImage}
+                  />
+                ) : (
+                  <View style={styles.missingImage}>
+                    <Ionicons
+                      name="image-outline"
+                      size={40}
+                      color={colors.textMuted}
+                    />
+                  </View>
+                )}
+                {!!selectedMoment.caption && (
+                  <Text style={styles.detailCaption}>
+                    {selectedMoment.caption}
+                  </Text>
+                )}
+                <View style={styles.detailActions}>
+                  <Button
+                    title={busyAction ? "Working..." : "Save to Photos"}
+                    icon="download-outline"
+                    onPress={handleSaveSelected}
+                    disabled={busyAction}
+                    testID="moments.save_to_photos"
+                  />
+                  <Button
+                    title="Share"
+                    icon="share-social-outline"
+                    variant="ghost"
+                    onPress={handleShareSelected}
+                    disabled={busyAction}
+                    testID="moments.share"
+                  />
+                  {canDeleteSelected && (
+                    <Button
+                      title="Delete"
+                      icon="trash-outline"
+                      variant="ghost"
+                      onPress={handleDeleteSelected}
+                      disabled={busyAction}
+                      testID="moments.delete"
+                    />
+                  )}
+                </View>
+              </ScrollView>
+            ) : (
+              <ScrollView contentContainerStyle={styles.stripContent}>
+                <Button
+                  title="Snap a Moment"
+                  icon="camera"
+                  onPress={openCamera}
+                  testID="moments.snap_button"
+                />
+
+                {loading ? (
+                  <ActivityIndicator
+                    color={colors.primary}
+                    style={styles.loader}
+                  />
+                ) : moments.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    No moments yet. Snap the first group memory of the night!
+                  </Text>
+                ) : (
+                  <View style={styles.grid}>
+                    {moments.map((m) => (
+                      <Pressable
+                        key={m.id}
+                        style={styles.thumbCard}
+                        onPress={() => {
+                          setSelectedMoment(m);
+                          setMode("detail");
+                        }}
+                        testID={`moments.item.${m.id}`}
+                      >
+                        {m.signed_url ? (
+                          <Image
+                            source={{ uri: m.signed_url }}
+                            style={styles.thumbImage}
+                          />
+                        ) : (
+                          <View style={styles.thumbPlaceholder}>
+                            <Ionicons
+                              name="image-outline"
+                              size={24}
+                              color={colors.textMuted}
+                            />
+                          </View>
+                        )}
+                        {!!m.caption && (
+                          <Text style={styles.thumbCaption} numberOfLines={1}>
+                            {m.caption}
+                          </Text>
+                        )}
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      )}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  cameraContainer: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  camera: {
+    flex: 1,
+  },
+  cameraTopBar: {
+    position: "absolute",
+    top: 56,
+    left: 20,
+    right: 20,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  cameraIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cameraBottomBar: {
+    position: "absolute",
+    bottom: 48,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  shutterOuter: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 4,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutterInner: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: "#fff",
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: "88%",
+    paddingBottom: spacing.xl,
+  },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceLight,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  title: {
+    ...typography.title,
+    color: colors.textPrimary,
+    fontWeight: "700",
+  },
+  stripContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  loader: {
+    marginVertical: spacing.xl,
+  },
+  emptyText: {
+    ...typography.body,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginVertical: spacing.lg,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  thumbCard: {
+    width: "48%",
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: colors.background,
+  },
+  thumbImage: {
+    width: "100%",
+    aspectRatio: 1,
+  },
+  thumbPlaceholder: {
+    width: "100%",
+    aspectRatio: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  thumbCaption: {
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 6,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  previewContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  previewImage: {
+    width: "100%",
+    aspectRatio: 3 / 4,
+    borderRadius: 16,
+    backgroundColor: colors.background,
+  },
+  missingImage: {
+    width: "100%",
+    aspectRatio: 1,
+    borderRadius: 16,
+    backgroundColor: colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  captionInput: {
+    backgroundColor: colors.background,
+    color: colors.textPrimary,
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+  },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  toggleLabel: {
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  detailCaption: {
+    ...typography.body,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  detailActions: {
+    gap: spacing.sm,
+  },
+});
