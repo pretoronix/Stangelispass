@@ -98,14 +98,4 @@ export const computeLeaderLead = (
   return Math.max(lead, 0);
 };
 
-export const computeHotStreak = (counts: UserBeerCount[]) => {
-  const hot = counts.reduce((best: UserBeerCount | null, current) => {
-    if (!best) return current;
-    const bestStreak = best.streakCount || 0;
-    const currentStreak = current.streakCount || 0;
-    return currentStreak > bestStreak ? current : best;
-  }, null);
-  return hot && (hot.streakCount || 0) > 0 ? hot : null;
-};
-
 export type { UserBeerCount };

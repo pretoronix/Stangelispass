@@ -14,7 +14,7 @@ export type LifetimePassCode = {
 };
 
 /**
- * Lifetime-Pass-Codes sind für den Anon-Key gesperrt (Migration 017_rls_hardening.sql).
+ * Lifetime-Pass-Codes sind für den Anon-Key gesperrt (Migration 20261219000100_rls_hardening.sql).
  * Vorher lagen alle Codes offen les- und schreibbar hinter dem im App-Bundle
  * enthaltenen Anon-Key. Ausgabe, Auflistung und Einlösung laufen jetzt über
  * SECURITY-DEFINER-RPCs; der Client bekommt den Bestand nie zu sehen und kann

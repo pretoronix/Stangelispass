@@ -4,13 +4,10 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
-import { queryClient } from "@/providers/QueryProvider";
+import { queryClient, QUERY_CACHE_KEY } from "@/providers/QueryProvider";
 import { logInfo, reportError } from "@/utils/logger";
 
-const APP_VERSION = Constants.expoConfig?.version || "1.0.0";
-const CACHE_VERSION = "v1";
-const CACHE_KEY = `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`;
+const CACHE_KEY = QUERY_CACHE_KEY;
 
 export interface CacheStats {
   sizeKB: number;

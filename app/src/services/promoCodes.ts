@@ -18,7 +18,7 @@ export type PromoCode = {
 };
 
 /**
- * Promo-Codes sind für den Anon-Key gesperrt (Migration 017_rls_hardening.sql).
+ * Promo-Codes sind für den Anon-Key gesperrt (Migration 20261219000100_rls_hardening.sql).
  * Vorher war die Tabelle mit `USING (true)` öffentlich les- und schreibbar, der
  * Anon-Key liegt im App-Bundle — der gesamte Code-Bestand war damit abziehbar
  * und das Freischalt-Modell trivial umgehbar.

@@ -105,7 +105,7 @@ const loadModule = async (opts: {
 
       return {};
     }),
-    // `device_tokens` ist seit Migration 017_rls_hardening.sql für den Anon-Key
+    // `device_tokens` ist seit Migration 20261219000100_rls_hardening.sql für den Anon-Key
     // gesperrt — Push-Token aller Nutzer waren vorher öffentlich lesbar.
     // Registrierung und Abmeldung laufen deshalb über SECURITY-DEFINER-RPCs.
     rpc: jest.fn(async (name: string, params: any) => {
@@ -115,6 +115,12 @@ const loadModule = async (opts: {
       }
       if (name === "unregister_device_token") {
         return { data: null, error: opts.deleteError ?? null };
+      }
+      // `notifications` is locked for clients (20261219000600_rls_owner_policies.sql);
+      // broadcasts/new-round notices go through an RPC that checks the sender.
+      if (name === "enqueue_event_notifications") {
+        if (opts.insertError) return { data: null, error: opts.insertError };
+        return { data: (params?.p_target_user_ids ?? []).length, error: null };
       }
       return { data: null, error: null };
     }),
@@ -268,7 +274,7 @@ describe("services/notifications", () => {
   });
 
   it("sendAdminBroadcast enqueues notifications for opted-in members only", async () => {
-    const { mod, fromCalls } = await loadModule({
+    const { mod, fromCalls, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       membershipRole: "admin",
@@ -284,18 +290,18 @@ describe("services/notifications", () => {
     expect(res.success).toBe(true);
     expect(res.count).toBe(1);
 
-    const insertCall = fromCalls.find(
-      (c) => c.table === "notifications.insert",
-    );
-    expect(insertCall).toBeTruthy();
-    expect(insertCall?.args).toHaveLength(1);
-    expect(insertCall?.args[0]).toMatchObject({
-      event_id: "evt1",
-      target_user: "u2",
+    expect(fromCalls.find((c) => c.table === "notifications")).toBeUndefined();
+    const call = rpcCalls.find((c) => c.name === "enqueue_event_notifications");
+    expect(call?.params).toMatchObject({
+      p_sender_id: "u1",
+      p_event_id: "evt1",
+      p_type: "admin_broadcast",
+      p_target_user_ids: ["u2"],
     });
+    expect(call?.params.p_payload).toMatchObject({ type: "admin_broadcast" });
   });
 
-  it("sendAdminBroadcast returns a friendly error when notifications table is missing", async () => {
+  it("sendAdminBroadcast returns a friendly error when the notifications RPC is missing", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
@@ -303,17 +309,17 @@ describe("services/notifications", () => {
       senderName: "Alice",
       members: [{ user_id: "u1" }, { user_id: "u2" }],
       users: [{ id: "u2", notification_prefs: { admin_broadcasts: true } }],
-      insertError: { code: "PGRST205", message: "missing table" },
+      insertError: { code: "PGRST202", message: "missing function" },
     });
 
     const res = await mod.sendAdminBroadcast("evt1", "Hello", "u1");
     expect(res.success).toBe(false);
-    expect(res.error).toMatch(/table/i);
+    expect(res.error).toMatch(/not available/i);
     expect(logger.reportError).toHaveBeenCalled();
   });
 
   it("enqueueNewRoundNotifications enqueues for opted-in users excluding sender", async () => {
-    const { mod, fromCalls } = await loadModule({
+    const { mod, fromCalls, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       users: [
@@ -331,19 +337,22 @@ describe("services/notifications", () => {
     expect(res.success).toBe(true);
     expect(res.count).toBe(1);
 
-    const insertCall = fromCalls.find(
-      (c) => c.table === "notifications.insert",
-    );
-    expect(insertCall?.args).toHaveLength(1);
-    expect(insertCall?.args[0]).toMatchObject({ target_user: "u2" });
+    expect(fromCalls.find((c) => c.table === "notifications")).toBeUndefined();
+    const call = rpcCalls.find((c) => c.name === "enqueue_event_notifications");
+    expect(call?.params).toMatchObject({
+      p_sender_id: "u1",
+      p_event_id: "evt1",
+      p_type: "new_round",
+      p_target_user_ids: ["u2"],
+    });
   });
 
-  it("enqueueNewRoundNotifications returns a friendly error when notifications table is missing", async () => {
+  it("enqueueNewRoundNotifications returns a friendly error when the notifications RPC is missing", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       users: [{ id: "u2", notification_prefs: { admin_broadcasts: true } }],
-      insertError: { code: "PGRST205", message: "missing table" },
+      insertError: { code: "PGRST202", message: "missing function" },
     });
 
     const res = await mod.enqueueNewRoundNotifications(
@@ -352,7 +361,7 @@ describe("services/notifications", () => {
       "u1",
     );
     expect(res.success).toBe(false);
-    expect(res.error).toMatch(/table/i);
+    expect(res.error).toMatch(/not available/i);
     expect(logger.reportError).toHaveBeenCalled();
   });
 });

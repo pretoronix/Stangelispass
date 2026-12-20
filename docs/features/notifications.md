@@ -1,5 +1,13 @@
 # Push Notifications Implementation
 
+> **Update Dec 2026 (v1.0, App Store Guideline 1.4.3):** leader-change and
+> beer-milestone pushes are retired. Migration
+> `20261219002100_retire_quantity_pushes.sql` drops their triggers, the
+> `notifyLeadChange` edge function and `scripts/process_notifications.js` were
+> removed, and `processNotifications` only delivers `admin_broadcast` and
+> `new_round`. The settings toggles "Leaderboard Updates" / "Check-in at N
+> Beers" are gone. Sections below that describe those pushes are historical.
+
 **Status:** ✅ Production-Ready (Implemented Feb 2026)  
 **Test Coverage:** 5/5 tests passing  
 **Integration:** Automatic device registration on user sign-in

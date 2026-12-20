@@ -41,7 +41,7 @@ export function SelectedUserCard({
       </View>
       <View style={styles.buttonContainer}>
         <Button
-          title="Add 1 Beer!"
+          title="Add 1 Beer"
           icon="beer"
           variant="primary"
           onPress={onAddBeer}

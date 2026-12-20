@@ -3,6 +3,8 @@ import { render, waitFor, act, fireEvent } from "@testing-library/react-native";
 import { AppProvider } from "@/providers/AppProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native";
+import { colors } from "@/lib/theme";
 
 jest.mock("@tanstack/react-query", () => {
   const actual = jest.requireActual("@tanstack/react-query");
@@ -11,6 +13,17 @@ jest.mock("@tanstack/react-query", () => {
     useQueryClient: () => ({ invalidateQueries: jest.fn() }),
   };
 });
+
+jest.mock("@/hooks/useModeration", () => ({
+  useBlockedUsers: () => ({ data: [], isLoading: false }),
+  useUnblockUser: () => ({ mutate: jest.fn() }),
+  useContentReports: () => ({ data: [], isLoading: false }),
+  useResolveReport: () => ({ mutate: jest.fn(), isPending: false }),
+  useHiddenContent: () => ({ blockedUserIds: [], reportedCommentIds: [] }),
+  useReportContent: () => ({ mutate: jest.fn(), isPending: false }),
+  useBlockUser: () => ({ mutate: jest.fn() }),
+  useAdminDeleteComment: () => ({ mutate: jest.fn() }),
+}));
 
 // Mock Expo Router
 jest.mock("expo-router", () => ({
@@ -26,14 +39,19 @@ jest.mock("@expo/vector-icons", () => ({
   MaterialCommunityIcons: "MaterialCommunityIcons",
 }));
 
-jest.mock("react-native-safe-area-context", () => ({
-  SafeAreaProvider: ({ children }: any) => <>{children}</>,
-  SafeAreaView: ({ children }: any) => <>{children}</>,
-}));
-
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
-}));
+jest.mock("react-native-safe-area-context", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    SafeAreaProvider: ({ children }: any) => <>{children}</>,
+    // Render a View that keeps the style so tests can check the background
+    // painted behind the status bar.
+    SafeAreaView: ({ children, style }: any) => (
+      <View testID="safe-area-view" style={style}>
+        {children}
+      </View>
+    ),
+  };
+});
 
 const defaultAppContext = {
   currentUser: { id: "u1", name: "Test User", is_admin: true },
@@ -126,15 +144,6 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: jest.fn(() => ({ isOnline: true })),
 }));
 
-jest.mock("@/hooks/home/useLeaderboardAnnouncements", () => ({
-  useLeaderboardAnnouncements: jest.fn(() => ({
-    leaderAnnouncement: null,
-    streakAnnouncement: null,
-    showConfetti: false,
-    setShowConfetti: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/home/useScanHandler", () => ({
   useScanHandler: jest.fn(() => ({
     handleScan: jest.fn(),
@@ -163,14 +172,6 @@ jest.mock("@/hooks/home/useExportData", () => ({
   })),
 }));
 
-jest.mock("@/hooks/usePacePreset", () => ({
-  usePacePreset: jest.fn(() => ({
-    savedPace: null,
-    savePace: jest.fn(),
-    clearSavedPace: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/useWallOfFame", () => ({
   useUserToasts: jest.fn(() => ({ data: [] })),
   useBeerClink: jest.fn(() => ({ toggleToast: jest.fn(), isLoading: false })),
@@ -194,10 +195,6 @@ jest.mock("@/components/features/InviteModal", () => ({
 
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: () => null,
-}));
-
-jest.mock("@/components/animations/Confetti", () => ({
-  Confetti: () => null,
 }));
 
 jest.mock("@/components/features/SafeRideCard", () => ({
@@ -234,9 +231,6 @@ jest.mock("@/hooks/settings", () => ({
     handleUpdateUserField: jest.fn(),
   }),
   useNotificationPreferences: () => ({
-    milestones: [],
-    toggleLeaderChange: jest.fn(),
-    toggleMilestone: jest.fn(),
     toggleAdminBroadcasts: jest.fn(),
     toggleNewRound: jest.fn(),
   }),
@@ -274,9 +268,15 @@ jest.mock("@/hooks/settings", () => ({
     refreshPromoCodes: jest.fn(),
     handleGeneratePromoCode: jest.fn(),
     handleRedeemPromoCode: jest.fn(),
-    handlePurchaseEventPass: jest.fn(),
-    handlePurchaseLifetime: jest.fn(),
-    iapEnabled: jest.requireActual("@/services/iap").IAP_ENABLED,
+    purchasesAvailable: true,
+    eventPassPrice: "CHF 4.00",
+    lifetimePrice: "CHF 49.00",
+    productsLoading: false,
+    purchasing: null,
+    restoring: false,
+    handleBuyEventPass: jest.fn(),
+    handleBuyLifetime: jest.fn(),
+    handleRestorePurchases: jest.fn(),
   }),
   useLifetimePasses: () => ({
     codes: [],
@@ -338,7 +338,9 @@ describe("GUI Integrity Tests", () => {
   describe("Home Screen", () => {
     it("renders initial state with no active round", async () => {
       mockAppContext.activeEvent = null;
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/No active round/i)).toBeTruthy();
       expect(getByText(/Start a Round/i)).toBeTruthy();
     });
@@ -349,7 +351,9 @@ describe("GUI Integrity Tests", () => {
         name: "Friday Beers",
         created_at: new Date().toISOString(),
       };
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText("Friday Beers")).toBeTruthy();
     });
 
@@ -359,7 +363,9 @@ describe("GUI Integrity Tests", () => {
         { userId: "u1", name: "Alice", count: 5 },
         { userId: "u2", name: "Bob", count: 3 },
       ];
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText("Alice")).toBeTruthy();
       expect(getByText("Bob")).toBeTruthy();
       expect(getByText("5")).toBeTruthy();
@@ -369,7 +375,9 @@ describe("GUI Integrity Tests", () => {
     it('disables "End" button for non-admins', async () => {
       mockAppContext.activeEvent = { id: "e1", name: "Friday Beers" };
       mockAppContext.eventPermissions.canCloseEvent = false;
-      const { getByText } = await render(<HomeScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<HomeScreen />, {
+        wrapper: AllProviders,
+      });
 
       const endButton = getByText(/End/i);
       expect(endButton).toBeTruthy();
@@ -382,7 +390,9 @@ describe("GUI Integrity Tests", () => {
         { id: "u1", name: "Alice", is_admin: false },
         { id: "u2", name: "Bob", is_admin: false },
       ];
-      const { getByText } = await render(<AddBeerScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<AddBeerScreen />, {
+        wrapper: AllProviders,
+      });
       await act(async () => {
         await Promise.resolve();
       });
@@ -393,7 +403,9 @@ describe("GUI Integrity Tests", () => {
 
     it("shows action buttons when a user is selected", async () => {
       mockAppContext.users = [{ id: "u1", name: "Alice", is_admin: false }];
-      const { getByText } = await render(<AddBeerScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<AddBeerScreen />, {
+        wrapper: AllProviders,
+      });
 
       await act(async () => {
         fireEvent.press(getByText("Alice"));
@@ -406,68 +418,74 @@ describe("GUI Integrity Tests", () => {
 
   describe("History Screen", () => {
     it("renders correctly", async () => {
-      const { getAllByText } = await render(<HistoryScreen />, { wrapper: AllProviders });
+      const { getAllByText } = await render(<HistoryScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() =>
         expect(getAllByText(/History/i).length).toBeGreaterThan(0),
       );
     });
 
     it("shows empty state", async () => {
-      const { getByText } = await render(<HistoryScreen />, { wrapper: AllProviders });
-      await waitFor(() =>
-        expect(getByText(/History is empty/i)).toBeTruthy(),
-      );
+      const { getByText } = await render(<HistoryScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() => expect(getByText(/History is empty/i)).toBeTruthy());
     });
   });
 
   describe("Settings Screen", () => {
     it("renders correctly", async () => {
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Settings/i)).toBeTruthy());
       expect(getByText(/Notifications/i)).toBeTruthy();
     });
 
     it("shows Admin Tools section", async () => {
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
-      await waitFor(() =>
-        expect(getByText(/Admin Tools/i)).toBeTruthy(),
-      );
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() => expect(getByText(/Admin Tools/i)).toBeTruthy());
     });
 
-    it("shows the tier card with the free credit count", async () => {
-      const { getByText, queryByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+    it("shows the tier card with the pass balance", async () => {
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
       expect(getByText(/Free Events/i)).toBeTruthy();
-      // Solange IAP aus ist (v1.0), gibt es keinen Kaufweg für Day-/Weekend-Pässe.
-      // Zähler für nicht erwerbbare Pässe lesen sich wie ein halbfertiges
-      // Feature (Guideline 2.1) und sind deshalb ausgeblendet.
-      expect(queryByText(/Day Passes/i)).toBeNull();
-      expect(queryByText(/Weekend Passes/i)).toBeNull();
+      expect(getByText(/Event Passes/i)).toBeTruthy();
     });
 
-    // IAP is deferred to v1.1 (IAP_ENABLED === false). No purchase entry point
-    // may be reachable in v1.0 — a broken purchase flow is an App Store
-    // rejection under Guideline 2.1.
-    it("does not render any purchase call-to-action while IAP is disabled", async () => {
+    // v1.0 sells event passes via StoreKit (Guideline 3.1.1): buy buttons use
+    // the localized StoreKit price and Restore Purchases is reachable.
+    it("renders the in-app purchase actions with StoreKit prices and Restore Purchases", async () => {
       const { IAP_ENABLED } = jest.requireActual("@/services/iap");
-      expect(IAP_ENABLED).toBe(false);
+      expect(IAP_ENABLED).toBe(true);
 
-      const { queryByText, getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Current Tier/i)).toBeTruthy());
-      expect(queryByText(/Buy Single Event/i)).toBeNull();
-      expect(queryByText(/Buy Weekend Unlimited/i)).toBeNull();
-      expect(queryByText(/Become a Supporter/i)).toBeNull();
-      expect(queryByText(/CHF/i)).toBeNull();
+      expect(getByText("Buy Event Pass (CHF 4.00)")).toBeTruthy();
+      expect(getByText("Buy Lifetime Pass (CHF 49.00)")).toBeTruthy();
+      expect(getByText("Restore Purchases")).toBeTruthy();
     });
 
     it("shows Event Administration only when active event and permissions exist", async () => {
       mockAppContext.activeEvent = { id: "e1", name: "Test Event" };
       mockAppContext.eventPermissions.canManageMembers = true;
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/Event Administration/i)).toBeTruthy();
 
       mockAppContext.activeEvent = null;
-      const { unmount, queryByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { unmount, queryByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(queryByText(/Event Administration/i)).toBeNull();
       unmount();
     });
@@ -477,7 +495,9 @@ describe("GUI Integrity Tests", () => {
         { id: "u1", name: "Alice", is_admin: false },
         { id: "u2", name: "Bob", is_admin: false },
       ];
-      const { getByText } = await render(<SettingsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<SettingsScreen />, {
+        wrapper: AllProviders,
+      });
       expect(getByText(/Switch Member/i)).toBeTruthy();
       expect(getByText("Alice")).toBeTruthy();
       expect(getByText("Bob")).toBeTruthy();
@@ -487,13 +507,25 @@ describe("GUI Integrity Tests", () => {
   describe("Profile Screen", () => {
     it("renders no user view when no current user", async () => {
       mockAppContext.currentUser = null as any;
-      const { getByText } = await render(<ProfileScreen />, { wrapper: AllProviders });
-      await waitFor(() => expect(getByText(/Please select a user/i)).toBeTruthy());
+      const { getByText } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      await waitFor(() =>
+        expect(getByText(/Please select a user/i)).toBeTruthy(),
+      );
     });
 
     it("renders profile content when user is logged in", async () => {
-      mockAppContext.currentUser = { id: "u1", name: "Alice", is_admin: false, weight_kg: 70, gender: "female" } as any;
-      const { getByText } = await render(<ProfileScreen />, { wrapper: AllProviders });
+      mockAppContext.currentUser = {
+        id: "u1",
+        name: "Alice",
+        is_admin: false,
+        weight_kg: 70,
+        gender: "female",
+      } as any;
+      const { getByText } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
       await waitFor(() => expect(getByText(/Trophy Case/i)).toBeTruthy());
       expect(getByText(/Soberness Estimator/i)).toBeTruthy();
       expect(getByText(/Consumption Stats/i)).toBeTruthy();
@@ -502,12 +534,64 @@ describe("GUI Integrity Tests", () => {
 
   describe("Legends Screen", () => {
     it("renders correctly", async () => {
-      const { getByText } = await render(<LegendsScreen />, { wrapper: AllProviders });
+      const { getByText } = await render(<LegendsScreen />, {
+        wrapper: AllProviders,
+      });
       await act(async () => {
         await Promise.resolve();
       });
-      await waitFor(() => expect(getByText(/Legends Gallery/i)).toBeTruthy());
-      expect(getByText(/Hall of Fame/i)).toBeTruthy();
+      await waitFor(() => expect(getByText(/Round History/i)).toBeTruthy());
+      expect(getByText("Past rounds with your crew")).toBeTruthy();
+    });
+  });
+
+  // The SafeAreaView paints the strip behind the status bar; without the
+  // theme background it shows light grey in dark mode.
+  describe("Safe area background", () => {
+    const expectThemedSafeAreas = (getAllByTestId: (id: string) => any[]) => {
+      const safeAreas = getAllByTestId("safe-area-view");
+      expect(safeAreas.length).toBeGreaterThan(0);
+      safeAreas.forEach((node) => {
+        expect(StyleSheet.flatten(node.props.style)?.backgroundColor).toBe(
+          colors.background,
+        );
+      });
+    };
+
+    it("profile screen (logged in) uses the theme background", async () => {
+      mockAppContext.currentUser = {
+        id: "u1",
+        name: "Alice",
+        is_admin: false,
+      } as any;
+      const { getAllByTestId } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      expectThemedSafeAreas(getAllByTestId);
+    });
+
+    it("profile screen (no user) uses the theme background", async () => {
+      mockAppContext.currentUser = null as any;
+      const { getAllByTestId } = await render(<ProfileScreen />, {
+        wrapper: AllProviders,
+      });
+      expectThemedSafeAreas(getAllByTestId);
+    });
+
+    it.each([
+      ["home", HomeScreen],
+      ["add", AddBeerScreen],
+      ["history", HistoryScreen],
+      ["legends", LegendsScreen],
+      ["settings", SettingsScreen],
+    ])("%s screen uses the theme background", async (_name, Screen) => {
+      const { getAllByTestId } = await render(<Screen />, {
+        wrapper: AllProviders,
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expectThemedSafeAreas(getAllByTestId);
     });
   });
 });

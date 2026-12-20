@@ -16,7 +16,6 @@ export const LeaderboardItem = memo(
     const isTopThree = index < 3;
     const medalColor =
       index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : "#CD7F32";
-    const showStreak = (item.streakCount || 0) >= 3;
     const showPoints = typeof item.points === "number";
     const displayValue = showPoints ? item.points : item.count;
     const displayLabel = showPoints ? "PTS" : "BEERS";
@@ -48,11 +47,6 @@ export const LeaderboardItem = memo(
           {item.isAdmin && (
             <View style={styles.adminBadge}>
               <Text style={styles.adminText}>ADMIN</Text>
-            </View>
-          )}
-          {showStreak && (
-            <View style={styles.streakBadge}>
-              <Text style={styles.streakText}>🔥 x{item.streakCount}</Text>
             </View>
           )}
         </View>
@@ -120,19 +114,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: colors.primary,
     letterSpacing: 0.5,
-  },
-  streakBadge: {
-    backgroundColor: colors.surfaceLight,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-    alignSelf: "flex-start",
-    marginTop: 4,
-  },
-  streakText: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: "700",
   },
   countContainer: {
     alignItems: "flex-end",

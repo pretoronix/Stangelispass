@@ -65,6 +65,8 @@ export function CommentComposer({
           (!canSubmit || isPending) && styles.sendButtonDisabled,
         ]}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        testID="comments.submit_button"
+        accessibilityLabel="Submit comment"
       >
         {isPending ? (
           <ActivityIndicator size="small" color={colors.primary} />

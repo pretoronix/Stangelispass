@@ -124,10 +124,6 @@ jest.mock("@/components/features/QRScanner", () => ({
   QRScanner: () => null,
 }));
 
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
-}));
-
 jest.mock("expo-blur", () => ({
   BlurView: () => null,
 }));
@@ -156,7 +152,7 @@ jest.mock("@/services/supabase", () => ({
   updateUser: jest.fn(() => Promise.resolve(true)),
   resetEventData: jest.fn(() => Promise.resolve([])),
   normalizeNotificationPrefs: jest.fn(
-    (prefs) => prefs || { leader_change: true, milestones: [5, 10, 20] },
+    (prefs) => prefs || { admin_broadcasts: true, new_round: true },
   ),
   upsertEventMemberRole: jest.fn(() => Promise.resolve(true)),
   removeEventMember: jest.fn(() => Promise.resolve(true)),

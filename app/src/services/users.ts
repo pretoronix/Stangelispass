@@ -94,17 +94,6 @@ export const updateUser = async (
 
 export const normalizeNotificationPrefs = (input: any): NotificationPrefs => {
   const prefs = input && typeof input === "object" ? input : {};
-  const leader_change =
-    typeof prefs.leader_change === "boolean"
-      ? prefs.leader_change
-      : DEFAULT_NOTIFICATION_PREFS.leader_change;
-
-  const milestones: number[] = Array.isArray(prefs.milestones)
-    ? prefs.milestones
-        .map((n: any) => Number(n))
-        .filter((n: number) => Number.isFinite(n) && n > 0)
-    : [...DEFAULT_NOTIFICATION_PREFS.milestones];
-
   const adminBroadcasts =
     typeof prefs.admin_broadcasts === "boolean"
       ? prefs.admin_broadcasts
@@ -116,8 +105,6 @@ export const normalizeNotificationPrefs = (input: any): NotificationPrefs => {
       : DEFAULT_NOTIFICATION_PREFS.new_round;
 
   return {
-    leader_change,
-    milestones: [...new Set<number>(milestones)].sort((a, b) => a - b),
     admin_broadcasts: adminBroadcasts,
     new_round: newRound,
   };

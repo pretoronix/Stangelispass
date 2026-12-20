@@ -184,15 +184,6 @@ jest.mock("@/hooks/query", () => ({
   }),
 }));
 
-jest.mock("@/hooks/home/useLeaderboardAnnouncements", () => ({
-  useLeaderboardAnnouncements: jest.fn(() => ({
-    leaderAnnouncement: null,
-    streakAnnouncement: null,
-    showConfetti: false,
-    setShowConfetti: jest.fn(),
-  })),
-}));
-
 jest.mock("@/hooks/home/useScanHandler", () => ({
   useScanHandler: jest.fn(() => ({
     handleScan: jest.fn(),
@@ -221,14 +212,6 @@ jest.mock("@/hooks/home/useExportData", () => ({
   })),
 }));
 
-jest.mock("@/hooks/usePacePreset", () => ({
-  usePacePreset: jest.fn(() => ({
-    savedPace: null,
-    savePace: jest.fn(),
-    clearSavedPace: jest.fn(),
-  })),
-}));
-
 jest.mock("@/components/home/StartRoundPrompt", () => ({
   StartRoundPrompt: () => null,
 }));
@@ -247,14 +230,6 @@ jest.mock("@/components/features/InviteModal", () => ({
 
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: () => null,
-}));
-
-jest.mock("@/components/animations/Confetti", () => ({
-  Confetti: () => null,
-}));
-
-jest.mock("@/components/features/VelocityMetricCard", () => ({
-  VelocityMetricCard: () => null,
 }));
 
 jest.mock("@/components/features/SafeRideCard", () => ({

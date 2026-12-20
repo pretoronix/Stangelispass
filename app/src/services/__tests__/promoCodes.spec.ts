@@ -5,7 +5,7 @@ import {
 } from "@/services/promoCodes";
 
 /**
- * Seit Migration 017_rls_hardening.sql ist die Tabelle `promo_codes` für den
+ * Seit Migration 20261219000100_rls_hardening.sql ist die Tabelle `promo_codes` für den
  * Anon-Key gesperrt — der Code-Bestand war vorher über den im Bundle liegenden
  * Schlüssel vollständig auslesbar. Der Service spricht deshalb ausschliesslich
  * SECURITY-DEFINER-RPCs an. Getestet wird entsprechend der RPC-Vertrag:

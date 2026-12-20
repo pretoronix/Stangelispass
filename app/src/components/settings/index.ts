@@ -14,3 +14,6 @@ export { StartEventModal } from "./StartEventModal";
 export { LiveBeerLogSection } from "./LiveBeerLogSection";
 export { AccountSection } from "./AccountSection";
 export { LegalSection } from "./LegalSection";
+export { ModerationSection } from "./ModerationSection";
+export { BlockedMembersSection } from "./BlockedMembersSection";
+export { ContentReportsModal } from "./ContentReportsModal";

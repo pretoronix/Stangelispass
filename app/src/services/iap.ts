@@ -1,63 +1,56 @@
 import { Platform } from "react-native";
+import { reportError } from "@/utils/logger";
+import { createIapService, type StoreTransaction, type VerifyResult } from "./iapService";
+import { createExpoIapStore } from "./iapStore";
+import { verifyPurchaseOnServer } from "./iapVerifier";
 
-export type IapProduct = "event_day" | "event_weekend" | "lifetime";
-
-export const IAP_PRODUCT_IDS: Record<IapProduct, string> = {
-  event_day: "stangelispass.event_day",
-  event_weekend: "stangelispass.event_weekend",
-  lifetime: "stangelispass.lifetime",
-};
-
-/**
- * Master feature flag for in-app purchases.
- *
- * In-app purchases are deliberately deferred to v1.1. For the v1.0 App Store
- * submission no purchase provider is wired up, so every purchase entry point in
- * the UI must stay unreachable — a visibly broken purchase flow is an App Store
- * rejection under Guideline 2.1.
- *
- * The purchase code paths below are intentionally kept (not deleted) so v1.1 can
- * flip this flag to `true` once a real provider (Expo IAP, RevenueCat, Stripe,
- * ...) is integrated and the stubs are replaced with a real implementation.
- */
-export const IAP_ENABLED = false;
+export { IAP_PRODUCTS, type IapProductKey } from "@/config/iapProducts";
+export type { IapProducts, PurchaseOutcome, StoreProduct } from "./iapService";
 
 /**
- * Human-readable hint shown when a user runs out of event credits.
- * While IAP is disabled the only way to obtain credits is a promo code.
+ * Master switch for in-app purchases (StoreKit 2 via expo-iap, verified by the
+ * `verify-iap-purchase` edge function). Event passes and the lifetime pass
+ * are digital unlocks and must be sold through IAP (Guideline 3.1.1).
  */
-export const NO_EVENT_CREDITS_MESSAGE = IAP_ENABLED
-  ? "No event passes available. Purchase a day or weekend pass in Settings."
-  : "No event passes available. Redeem a promo code in Settings to unlock an event.";
+export const IAP_ENABLED = true;
 
-export const isIapAvailable = () => IAP_ENABLED && Platform.OS !== "web";
+const store = createExpoIapStore();
 
 /**
- * Placeholder IAP implementation.
- *
- * The repository currently does not ship with a working in-app-purchase dependency.
- * Keep this module dependency-free so Metro can bundle the app without requiring
- * a native IAP module.
- *
- * These stubs are only reachable once `IAP_ENABLED` is flipped to `true`.
+ * True when purchases can actually be made on this device: iOS build with the
+ * native module (not web, not Expo Go). Server-side verification exists for the
+ * App Store only, so Android has no purchase entry point.
  */
-const unavailableError = () =>
-  new Error(
-    !IAP_ENABLED
-      ? "In-app purchases are disabled in this release (planned for v1.1)."
-      : Platform.OS === "web"
-        ? "In-app purchases are not supported on web."
-        : "In-app purchases are not configured yet (no IAP provider installed).",
-  );
+export const isIapAvailable = () => IAP_ENABLED && Platform.OS === "ios" && store.isAvailable();
 
-export const getProducts = async () => {
-  throw unavailableError();
+type GrantListener = (transaction: StoreTransaction, result: VerifyResult) => void;
+const grantListeners = new Set<GrantListener>();
+
+/** Subscribe to server-confirmed grants (e.g. to refresh the profile). */
+export const onIapGranted = (listener: GrantListener) => {
+  grantListeners.add(listener);
+  return () => {
+    grantListeners.delete(listener);
+  };
 };
 
-export const purchaseProduct = async (_product: IapProduct) => {
-  throw unavailableError();
-};
+export const iapService = createIapService({
+  store,
+  verify: verifyPurchaseOnServer,
+  onGranted: (transaction, result) => grantListeners.forEach((l) => l(transaction, result)),
+  onError: (error, context) =>
+    reportError(error instanceof Error ? error : new Error(String(error)), {
+      scope: "iap",
+      action: context,
+    }),
+});
 
-export const finishPurchase = async (_purchase: unknown, _success = true) => {
-  return;
+/** Message for the "no event pass left" paywall. */
+export const getNoEventCreditsMessage = (purchasesAvailable = isIapAvailable()) => {
+  if (purchasesAvailable) {
+    return "You have no event passes left. Buy an event pass to start this round.";
+  }
+  return Platform.OS === "ios"
+    ? "You have no event passes left. Purchases are currently unavailable, please try again later."
+    : "You have no event passes left. Event passes can be bought in the iOS app.";
 };

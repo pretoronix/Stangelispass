@@ -1,6 +1,5 @@
 import {
   buildCountsFromStats,
-  computeHotStreak,
   computeLeaderLead,
   computeTotalBeers,
   resolveLeaderInfo,
@@ -133,19 +132,5 @@ describe("homeEventData", () => {
     };
     expect(computeLeaderLead([leader, runnerUp], leader)).toBe(3);
     expect(computeLeaderLead([runnerUp, leader], runnerUp)).toBe(0);
-  });
-
-  it("computeHotStreak returns best streak or null", () => {
-    expect(
-      computeHotStreak([
-        { userId: "u1", name: "A", count: 1, isAdmin: false, streakCount: 0 },
-      ] as any),
-    ).toBeNull();
-
-    const hot = computeHotStreak([
-      { userId: "u1", name: "A", count: 1, isAdmin: false, streakCount: 2 },
-      { userId: "u2", name: "B", count: 1, isAdmin: false, streakCount: 3 },
-    ] as any);
-    expect(hot?.userId).toBe("u2");
   });
 });

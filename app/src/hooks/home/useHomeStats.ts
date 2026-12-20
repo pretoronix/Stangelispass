@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { calculateVelocity, prepareTrendData } from "@/utils/statsCalculator";
 import { estimateBAC } from "@/services/safety";
 import {
   calculateBill,
@@ -7,46 +6,34 @@ import {
   getStartRoundPriceLabel,
 } from "@/utils/home/homeHelpers";
 import { User, Event } from "@/services/supabase";
+import { useIapProducts } from "@/hooks/iap/useIapProducts";
 
 interface UseHomeStatsParams {
   activeEvent: Event | null;
   currentUser: User | null;
-  rawBeers: any[];
   totalBeers: number;
-  leaderInfo: any;
   beerCounts: any[];
 }
 
 export function useHomeStats({
   activeEvent,
   currentUser,
-  rawBeers,
   totalBeers,
-  leaderInfo,
   beerCounts,
 }: UseHomeStatsParams) {
-  const groupVelocity = useMemo(
-    () =>
-      calculateVelocity(
-        rawBeers.map((b) => b.created_at),
-        activeEvent?.created_at,
-      ),
-    [rawBeers, activeEvent?.created_at],
-  );
-
-  const trendData = useMemo(
-    () => prepareTrendData(rawBeers.map((b) => b.created_at)),
-    [rawBeers],
-  );
-
   const beerPriceFromEvent = activeEvent?.beer_price ?? 5.0;
   const totalBill = useMemo(
     () => calculateBill(totalBeers, beerPriceFromEvent),
     [totalBeers, beerPriceFromEvent],
   );
 
-  const winner = leaderInfo ?? beerCounts[0];
-  const startRoundPriceLabel = useMemo(() => getStartRoundPriceLabel(), []);
+  // Localized StoreKit price (never hardcoded); null when no purchase is needed.
+  const { products } = useIapProducts();
+  const eventPassPrice = products.eventPass1?.displayPrice ?? null;
+  const startRoundPriceLabel = useMemo(
+    () => getStartRoundPriceLabel(eventPassPrice, currentUser),
+    [eventPassPrice, currentUser],
+  );
   const activeEventDurationLabel = useMemo(
     () => getEventDurationLabel(activeEvent?.pass_type),
     [activeEvent?.pass_type],
@@ -68,10 +55,7 @@ export function useHomeStats({
   );
 
   return {
-    groupVelocity,
-    trendData,
     totalBill,
-    winner,
     startRoundPriceLabel,
     activeEventDurationLabel,
     bacStats,

@@ -82,16 +82,6 @@ const computeLeaderLead = (
   return Math.max(lead, 0);
 };
 
-const computeHotStreak = (counts: UserBeerCount[]) => {
-  const hot = counts.reduce((best: UserBeerCount | null, current) => {
-    if (!best) return current;
-    const bestStreak = best.streakCount || 0;
-    const currentStreak = current.streakCount || 0;
-    return currentStreak > bestStreak ? current : best;
-  }, null);
-  return hot && (hot.streakCount || 0) > 0 ? hot : null;
-};
-
 /**
  * @deprecated Use React Query hooks from `useBeersQuery` and `useEventsQuery`.
  * This hook remains for backward compatibility only.
@@ -103,7 +93,6 @@ export const useBeers = () => {
   const [totalBeers, setTotalBeers] = useState(0);
   const [leaderInfo, setLeaderInfo] = useState<UserBeerCount | null>(null);
   const [leaderLead, setLeaderLead] = useState(0);
-  const [hotStreak, setHotStreak] = useState<UserBeerCount | null>(null);
   const [gameStatsAvailable, setGameStatsAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -116,7 +105,6 @@ export const useBeers = () => {
         setTotalBeers(0);
         setLeaderInfo(null);
         setLeaderLead(0);
-        setHotStreak(null);
         setRawBeers([]);
         return;
       }
@@ -141,7 +129,6 @@ export const useBeers = () => {
         setTotalBeers(computeTotalBeers(sorted));
         setLeaderInfo(leaderFromState);
         setLeaderLead(computeLeaderLead(sorted, leaderFromState));
-        setHotStreak(computeHotStreak(sorted));
       } else {
         setGameStatsAvailable(false);
         const counts = (await getBeerCountByEventMembers(
@@ -151,7 +138,6 @@ export const useBeers = () => {
         setTotalBeers(computeTotalBeers(counts));
         setLeaderInfo(counts[0] || null);
         setLeaderLead(counts[0]?.count || 0);
-        setHotStreak(null);
       }
 
       const { data } = await supabase
@@ -217,7 +203,6 @@ export const useBeers = () => {
     totalBeers,
     leaderInfo,
     leaderLead,
-    hotStreak,
     gameStatsAvailable,
     loading,
     refreshing,

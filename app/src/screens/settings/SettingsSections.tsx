@@ -35,6 +35,8 @@ import {
   UserSelectionGrid,
   AccountSection,
   LegalSection,
+  ModerationSection,
+  BlockedMembersSection,
 } from "@/components/settings";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 
@@ -131,6 +133,11 @@ export function SettingsSections({
           isAdmin={isAdmin}
           hasCurrentUser={!!currentUser}
         />
+        {isAdmin && (
+          <View style={styles.subCard}>
+            <ModerationSection />
+          </View>
+        )}
       </View>
 
       {activeEvent && eventPermissions.canManageMembers && (
@@ -154,12 +161,15 @@ export function SettingsSections({
           freeCredits={currentUser?.free_event_credits || 0}
           dayCredits={currentUser?.paid_event_credits_day || 0}
           weekendCredits={currentUser?.paid_event_credits_weekend || 0}
-          purchasesEnabled={eventPasses.iapEnabled}
-          onBuyDayPass={() => eventPasses.handlePurchaseEventPass("day")}
-          onBuyWeekendPass={() =>
-            eventPasses.handlePurchaseEventPass("weekend")
-          }
-          onBuyLifetime={eventPasses.handlePurchaseLifetime}
+          purchasesEnabled={eventPasses.purchasesAvailable}
+          eventPassPrice={eventPasses.eventPassPrice}
+          lifetimePrice={eventPasses.lifetimePrice}
+          productsLoading={eventPasses.productsLoading}
+          purchasing={eventPasses.purchasing}
+          restoring={eventPasses.restoring}
+          onBuyEventPass={eventPasses.handleBuyEventPass}
+          onBuyLifetime={eventPasses.handleBuyLifetime}
+          onRestorePurchases={eventPasses.handleRestorePurchases}
         />
       </View>
 
@@ -242,9 +252,6 @@ export function SettingsSections({
           <Text style={styles.sectionLabel}>Notifications</Text>
           <NotificationsSection
             notificationPrefs={notificationPrefs}
-            milestones={notificationPreferences.milestones}
-            onToggleLeaderChange={notificationPreferences.toggleLeaderChange}
-            onToggleMilestone={notificationPreferences.toggleMilestone}
             onToggleAdminBroadcasts={
               notificationPreferences.toggleAdminBroadcasts
             }
@@ -261,6 +268,11 @@ export function SettingsSections({
           onSelectUser={userManagement.handleSelectUser}
           onManageUsers={onManageUsers}
         />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>Blocked Members</Text>
+        <BlockedMembersSection />
       </View>
 
       <View style={styles.section}>
@@ -294,6 +306,9 @@ export function SettingsSections({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  subCard: {
+    marginTop: spacing.sm,
   },
   scrollContent: {
     paddingTop: spacing.sm,

@@ -1,13 +1,22 @@
 import { NotificationTemplates } from "../notificationTemplates";
 
 describe("NotificationTemplates", () => {
-  it("leaderChange includes type and optional eventId", () => {
-    const t = NotificationTemplates.leaderChange("Alice", "evt_1");
-    expect(t.title).toContain("Leader");
-    expect(t.body).toContain("Alice");
-    expect(t.sound).toBe("default");
-    expect(t.priority).toBe("high");
-    expect(t.data).toEqual({ type: "leader_change", eventId: "evt_1" });
+  // App Store Guideline 1.4.3: push copy must not celebrate drinking
+  // quantity/speed or encourage drinking.
+  const ENCOURAGING =
+    /drink!|took the lead|crush|chug|legend|milestone reached/i;
+
+  it("has no quantity or lead-change templates (Guideline 1.4.3)", () => {
+    expect((NotificationTemplates as any).leaderChange).toBeUndefined();
+    expect((NotificationTemplates as any).milestone).toBeUndefined();
+  });
+
+  it("newRound does not tell people to drink", () => {
+    const t = NotificationTemplates.newRound("Friday", "evt_9");
+    expect(t.title).toBe("🍺 New Round Started");
+    expect(t.body).toBe("Friday has started. Open the app to join the tab.");
+    expect(`${t.title} ${t.body}`).not.toMatch(ENCOURAGING);
+    expect(t.data).toEqual({ type: "new_round", eventId: "evt_9" });
   });
 
   it("roundExpiring pluralizes hours", () => {

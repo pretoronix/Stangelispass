@@ -54,10 +54,18 @@
         "expo-build-properties",
         {
           "ios": {
+            "deploymentTarget": "15.1",
             "privacyManifests": {
               "PrivacyInfo.xcprivacy": "./PrivacyInfo.xcprivacy"
             }
           }
+        }
+      ],
+      "expo-iap",
+      [
+        "./plugins/withMinPodDeploymentTarget",
+        {
+          "minVersion": "15.1"
         }
       ]
     ],

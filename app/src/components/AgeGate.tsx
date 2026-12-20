@@ -97,6 +97,21 @@ export const AgeGate: React.FC<AgeGateProps> = ({ children }) => {
         drive after drinking.
       </Text>
 
+      {/* Guideline 1.2: agreement to terms with zero tolerance for
+          objectionable content, before any user-generated content is shown. */}
+      <Text style={styles.notice} testID="age-gate-terms">
+        By continuing you agree to the{" "}
+        <Text
+          style={styles.inlineLink}
+          onPress={() => Linking.openURL(LEGAL_URLS.terms).catch(() => {})}
+          accessibilityRole="link"
+          testID="age-gate-terms-link"
+        >
+          Terms of Use
+        </Text>
+        . No tolerance for objectionable content or abusive users.
+      </Text>
+
       <View style={styles.actions}>
         <Button
           title={`I am ${MINIMUM_AGE} or older`}
@@ -153,6 +168,10 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     gap: spacing.sm,
     marginTop: spacing.md,
+  },
+  inlineLink: {
+    color: colors.primary,
+    textDecorationLine: "underline",
   },
   link: {
     ...typography.caption,

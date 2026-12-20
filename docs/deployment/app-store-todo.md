@@ -8,7 +8,8 @@ Subagent briefs per step: `docs/deployment/app-store-subagent-runbook.md`.
 All code blockers from `pre-submission-audit.md` are fixed (account deletion, RLS
 hardening `017`, age gate, Safe Ride disclaimer, taxi placeholder removed).
 The only remaining blocker is **5.1: legal texts with placeholders**. Everything
-below is manual/account work.
+below is manual/account work. In-app purchases ship in v1.0 (branch
+`feat/iap-event-passes`): steps 0, 4, 4b, 5, 7 and 8 contain the IAP work.
 
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.
 Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
@@ -19,8 +20,11 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
 - [ ] Apple Developer Program membership active (individual, or organization →
       needs a D-U-N-S number, which can take 1–2 weeks).
-- [ ] App Store Connect → Business: accept the latest Free Apps agreement
-      (Paid Apps / banking / tax only needed once IAP ships in v1.1).
+- [ ] App Store Connect → Business: accept the **Paid Apps agreement** (v1.0
+      sells event passes via in-app purchase), then complete **banking** and
+      **tax forms** (W-8BEN / W-8BEN-E for non-US sellers, plus any local tax
+      forms). Products cannot be submitted, and sandbox purchases fail, until the
+      agreement shows "Active".
 - [ ] EU **DSA trader status** declared (required to distribute in the EU; as a
       trader, address/phone/e-mail are shown publicly on the store page — keep it
       consistent with the imprint in step 1).
@@ -54,9 +58,31 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
 ## 4. Database migrations (run in order)
 
+- [ ] **Rotate the DB password** (Settings → Database). The old one was committed
+      in `app/scripts/push-migrations.sh` and is still in git history.
+- [ ] **Enable Anonymous Sign-Ins** (dashboard → Authentication → Sign In /
+      Providers → "Allow anonymous sign-ins"). Manual step — without it every
+      client write fails after the migrations (reads keep working). Consider
+      CAPTCHA / keeping the anonymous sign-in rate limit.
 - [ ] Back up the production DB first (Supabase dashboard → Database → Backups).
-- [ ] `cd app && ./scripts/push-migrations.sh` — applies 017, then 018, then 019.
+- [ ] `export SUPABASE_PROJECT_REF=… SUPABASE_DB_PASSWORD=…` (rotated value), then
+      `cd app && ./scripts/push-migrations.sh --dry-run` — must list exactly, in order:
+      `20261219000100_rls_hardening.sql` (was 017), `20261219000200_delete_user_account.sql`
+      (was 018), `20261219000300_hat_trick_no_speed.sql` (was 019),
+      `20261219000400_profile_ownership.sql`, `20261219000500_rpc_caller_verification.sql`,
+      `20261219000600_rls_owner_policies.sql`, `20261219001000_iap_transactions.sql`,
+      `20261219002000_ugc_reports_blocks.sql`, `20261219002100_retire_quantity_pushes.sql`
+      (in filename order). No `--include-all` needed.
+- [ ] `./scripts/push-migrations.sh --yes` — applies them.
+- [ ] Release the app build with the anonymous-auth bootstrap together with (or
+      right after) the push: older builds have no session and can no longer write.
 - [ ] Post-migration smoke test against the migrated DB on a real build:
+  - [ ] Fresh install → `auth.users` gets an anonymous user; creating a profile
+        sets `users.owner_auth_id` to it.
+  - [ ] Existing install after update → the stored profile is claimed
+        (`owner_auth_id` filled) and logging beers still works.
+  - [ ] Second device selects a profile owned by the first → "Profile In Use".
+  - [ ] QR stamp: device B scans A's stamp → beer logged for A.
   - [ ] Create the very first profile → it becomes admin.
   - [ ] Create a second profile → it is NOT admin, and cannot be made admin from the client.
   - [ ] Redeem a promo code → credits land, code can't be redeemed twice.
@@ -66,12 +92,55 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
   - [ ] Delete an account (Settings → Account) → profile + attached data gone,
         events the user started still visible to others.
   - [ ] Hat Trick badge unlocks on the 3rd beer at an event regardless of timing.
+  - [ ] Fresh install: the age gate shows "By continuing you agree to the Terms of
+        Use. No tolerance for objectionable content or abusive users." and the
+        link opens the terms page.
+  - [ ] Comment "fuck you" / "du Hurensohn" → rejected with "Let's keep it
+        friendly…"; a normal comment ("Prost!") posts.
+  - [ ] Long-press another member's comment (or tap "…") → Report comment →
+        reason + note → "Thanks for reporting", the comment disappears for the
+        reporter only (still visible on a second device).
+  - [ ] Same menu → "Report <name>" → report shows up as "Member" in the queue.
+  - [ ] Same menu → "Block <name>" → all their comments disappear on this
+        device; Settings → "Blocked Members" lists them; "Unblock" brings the
+        comments back. Kill + relaunch the app → the block persists.
+  - [ ] Own comments show no "…" / report menu.
+  - [ ] Admin device: Settings → "Admin Tools" → "Reports" shows the open
+        reports with text, reason, note and reporter; "Delete comment" removes
+        the comment for everyone; "Dismiss" removes the report from the queue.
+  - [ ] Non-admin device: no "Reports" entry; calling the admin RPCs directly
+        fails with 42501 (covered by `supabase/tests/database/10_ugc_moderation.test.sql`).
+  - [ ] Settings → Notifications shows only "Admin Broadcasts" and "New Round
+        Alerts"; logging beers / taking the lead sends no push.
+  - [ ] Clients cannot read `iap_transactions` (e.g. `select * from iap_transactions`
+        with the anon key → permission denied).
+
+## 4b. In-app purchase backend (edge function)
+
+Details: `app/supabase/functions/verify-iap-purchase/README.md`.
+
+- [ ] Migration `20261219001000_iap_transactions.sql` applied (step 4).
+- [ ] Secrets — none are required. `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
+      `SUPABASE_SERVICE_ROLE_KEY` are injected by Supabase. Optional overrides:
+      `supabase secrets set APPLE_BUNDLE_ID=com.stangelispass.app` and
+      `supabase secrets set APPLE_IAP_ALLOWED_ENVIRONMENTS=Production,Sandbox`
+      (keep `Sandbox`: App Review and TestFlight buy with sandbox accounts against
+      the production backend). No App Store Connect API key is needed (the
+      signed transaction is verified offline against Apple Root CA - G3).
+- [ ] `cd app && supabase functions deploy verify-iap-purchase` (`verify_jwt = true`
+      from `supabase/config.toml`; needs `supabase link --project-ref …` first).
+- [ ] Smoke test: `curl -X POST https://<ref>.supabase.co/functions/v1/verify-iap-purchase`
+      without a token → 401; with a user JWT and `{"signedTransaction":"x.y.z","profileId":"<uuid>"}`
+      → 422 `invalid_signature`.
 
 ## 5. Environment for the production build
 
 - [ ] `eas env:list --environment production` — confirm present:
       `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`,
       `EXPO_PUBLIC_LEGAL_BASE_URL`.
+- [ ] `EXPO_PUBLIC_PAYMENTS_MODE` must be **unset** (or `enabled`) in production.
+      `ui_only` is a development preview that skips credit consumption, i.e. every
+      round would be free.
 
 ## 6. Push credentials
 
@@ -83,6 +152,29 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 - [ ] Add localization German (de-DE) and fill both metadata sets from
       `store-listing-copy.md` (English block + German variant per field).
 - [ ] Category: Lifestyle (or Food & Drink); price: Free; availability: target countries.
+- [ ] **In-app purchases** (Monetization → In-App Purchases). IDs must match
+      `app/supabase/functions/_shared/iapProducts.ts`:
+
+      | Product ID | Type | Reference name | Price |
+      | --- | --- | --- | --- |
+      | `com.stangelispass.app.eventpass.1` | Consumable | Event Pass (1 round) | owner decides (old in-app copy: CHF 10 weekday / CHF 15 weekend; now one price for any day) |
+      | `com.stangelispass.app.lifetime` | Non-Consumable | Lifetime Pass | owner decides (old in-app copy: CHF 100) |
+
+      For each product:
+      - [ ] Price point (StoreKit localizes it; the app never shows a hardcoded price).
+      - [ ] Localizations **English (U.S.)** and **German**:
+            Event Pass: EN "Event Pass" / "Starts one round with your group. Never
+            expires." DE "Event-Pass" / "Startet eine Runde mit deiner Gruppe.
+            Verfällt nicht."
+            Lifetime Pass: EN "Lifetime Pass" / "Start unlimited rounds with this
+            profile." DE "Lifetime-Pass" / "Unbegrenzt Runden starten mit diesem Profil."
+      - [ ] Review screenshot (Settings → Current Tier card with the buy buttons) and
+            review note ("Bought in Settings → Current Tier, or from the 'Event Pass
+            Required' prompt on Home").
+      - [ ] Status "Ready to Submit"; on the version page add both products under
+            "In-App Purchases and Subscriptions" (first IAPs must be submitted
+            together with a binary).
+- [ ] In-App Purchase capability: on by default for the App ID; nothing to do in EAS.
 - [ ] Age rating questionnaire — answer "Alcohol, Tobacco, or Drug Use or
       References: Frequent" → expect the highest age tier. Matches the in-app age gate.
 - [ ] Privacy Policy URL = deployed `/privacy`; Support URL = deployed `/support`.
@@ -93,24 +185,46 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 - [ ] Screenshots: 6.9" iPhone set required (Apple scales it down for smaller
       sizes; iPad not needed, `supportsTablet: false`). Description, keywords,
       promotional text, marketing URL. Draft copy: `docs/deployment/store-listing-copy.md`.
+      Demo data for the screenshots: staging project, see [`staging.md`](staging.md).
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption = false` already set.
 - [ ] Review notes (main rejection risk is **Guideline 1.4.3** — apps that
       encourage excessive alcohol consumption). Point out:
       - 18+ age gate on first launch; responsible-drinking disclaimers; Safe Ride card
         does not claim fitness to drive.
       - Badges don't reward drinking speed (Hat Trick change, `c73845c`).
-      - IAP deferred to v1.1, no purchase entry points; passes unlock via promo code.
+      - Event passes and the lifetime pass are sold via in-app purchase only
+        (sandbox steps and Restore Purchases location: `store-listing-copy.md` §8).
+        Promo codes are free giveaways from organizers, not a payment path.
       - No login by design (explained in the privacy policy); account deletion in
         Settings → Account (Guideline 5.1.1(v)).
-      - Provide a test promo code so the reviewer can reach gated features.
+      - Optionally add a free promo code as a fallback.
 
 ## 8. Build, TestFlight & submit
 
+- [ ] Screenshots: shoot them on a simulator build pointed at the staging
+      project with seeded demo data — [`staging.md`](staging.md) (setup, seed,
+      simulator env, reset). Never submit a staging build.
 - [ ] `eas build --platform ios --profile production`
       (check the build log uses Xcode 26 / iOS 26 SDK — required for new uploads).
 - [ ] `eas submit --platform ios --profile production`
 - [ ] TestFlight: install on a real device, run the smoke test from step 4 once
       more against production, check legal links + push notifications + camera/QR.
+- [ ] **Sandbox purchase test** (TestFlight builds always use the sandbox; no real
+      money). Create a Sandbox Apple Account (Users and Access → Sandbox → Test
+      Accounts) and sign in on the device under Settings → Developer → Sandbox Apple
+      Account (or when StoreKit prompts). Then:
+  - [ ] Settings → Current Tier shows "Buy Event Pass (<localized price>)" and
+        "Buy Lifetime Pass (…)"; Home "Start a Round" shows the price only when the
+        profile has no pass left.
+  - [ ] Buy an event pass → "Event Pass Added", counter +1, one row in
+        `iap_transactions` (environment `Sandbox`); starting a round consumes it.
+  - [ ] Cancel the payment sheet → nothing happens, no row.
+  - [ ] Airplane mode right after paying (or kill the app) → on the next start the
+        pass is credited exactly once.
+  - [ ] Buy the lifetime pass → tier "Lifetime Pass"; delete and reinstall the app,
+        select/create a profile, Settings → Restore Purchases → lifetime restored.
+  - [ ] Ask to Buy / interrupted purchase (sandbox account settings) → "Purchase
+        Pending", credited after approval.
 - [ ] Optional: invite a few external testers (needs short beta review).
 - [ ] In App Store Connect: attach build, complete "Version Information", choose
       manual release, submit for review (typically 24–48 h).
@@ -123,5 +237,6 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 - [ ] Tag the release: `git tag v1.0.0 && git push --tags`.
 - [ ] Replace placeholder icon/splash assets before any marketing push (see
       `app/assets/source/_shared.md`) — cosmetic, not a submission blocker.
-- [ ] v1.1 backlog: IAP (Paid Apps agreement, banking, tax, StoreKit products,
-      restore-purchases button).
+- [ ] v1.1 backlog: App Store Server Notifications V2 endpoint so refunds revoke
+      credits (`iap_transactions.revoked_at` is prepared); optional OCSP check of
+      Apple certificates.

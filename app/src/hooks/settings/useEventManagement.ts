@@ -10,7 +10,7 @@ import {
 } from "@/services/supabase";
 import { PassType } from "@/utils/settings/settingsConstants";
 import { reportError } from "@/utils/logger";
-import { NO_EVENT_CREDITS_MESSAGE } from "@/services/iap";
+import { getNoEventCreditsMessage, isIapAvailable } from "@/services/iap";
 
 interface UseEventManagementProps {
   currentUser: User | null;
@@ -65,7 +65,12 @@ export const useEventManagement = ({
       Alert.alert("Event Started", "A new event is now active.");
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
-        Alert.alert("Pass Required", NO_EVENT_CREDITS_MESSAGE);
+        Alert.alert(
+          "Event Pass Required",
+          isIapAvailable()
+            ? "You have no event passes left. Buy one in the Current Tier card above to start a round."
+            : getNoEventCreditsMessage(false),
+        );
         return;
       }
       Alert.alert("Error", "Failed to start event.");
@@ -91,7 +96,7 @@ export const useEventManagement = ({
     }
     Alert.alert(
       "Reset Event Data",
-      "This will delete events, beers, achievements, wall of fame, notifications, and device tokens. Users are kept. Continue?",
+      "This will delete events, beers, achievements, wall of fame, comments and notifications. Profiles are kept. Continue?",
       [
         { text: "Cancel", style: "cancel" },
         {

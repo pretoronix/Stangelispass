@@ -31,7 +31,13 @@ describe("processNotificationsBatch", () => {
   });
 
   test("tokens fetch failure -> attempts incremented", async () => {
-    const notif = [{ id: "n1", new_leader: "u1", event_id: "e1", attempts: 0 }];
+    const notif = [{
+        id: "n1",
+        target_user: "u1",
+        event_id: "e1",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 0,
+      }];
     const calls: any[] = [];
     const fetchFn = jest.fn(async (url: string, init?: any) => {
       calls.push({ url, init });
@@ -89,7 +95,13 @@ describe("processNotificationsBatch", () => {
   });
 
   test("no tokens -> mark processed", async () => {
-    const notif = [{ id: "n2", new_leader: "u2", event_id: "e2", attempts: 0 }];
+    const notif = [{
+        id: "n2",
+        target_user: "u2",
+        event_id: "e2",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 0,
+      }];
     const calls: any[] = [];
     const fetchFn = jest.fn(async (url: string, init?: any) => {
       calls.push({ url, init });
@@ -149,158 +161,63 @@ describe("processNotificationsBatch", () => {
     expect(patchCall).toBeTruthy();
   });
 
-  test("milestone disabled by user preference -> skip send and mark processed", async () => {
-    const notif = [
-      {
-        id: "n4",
-        event_id: "e4",
-        target_user: null,
-        payload: { type: "milestone", milestone: 10, user_id: "u4" },
-        attempts: 0,
-      },
-    ];
-    const calls: any[] = [];
-    const fetchFn = jest.fn(async (url: string, init?: any) => {
-      calls.push({ url, init });
-      if (
-        url.includes("/rest/v1/notifications") &&
-        url.includes("processed=eq.false")
-      ) {
+  test.each([
+    ["leader_change", { type: "leader_change" }],
+    ["milestone", { type: "milestone", milestone: 10, user_id: "u4" }],
+    ["unknown type", { type: "weird" }],
+    ["legacy row without payload", null],
+  ])(
+    "retired/unknown type (%s) -> marked processed, never sent (Guideline 1.4.3)",
+    async (_label, payload) => {
+      const notif = [
+        {
+          id: "n4",
+          event_id: "e4",
+          target_user: "u4",
+          new_leader: "u4",
+          payload,
+          attempts: 0,
+        },
+      ];
+      const calls: any[] = [];
+      const fetchFn = jest.fn(async (url: string, init?: any) => {
+        calls.push({ url, init });
+        if (url.includes("processed=eq.false")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async (): Promise<any> => notif,
+            text: async (): Promise<string> => JSON.stringify(notif),
+          };
+        }
         return {
           ok: true,
           status: 200,
-          json: async (): Promise<any> => notif,
-          text: async (): Promise<string> => JSON.stringify(notif),
-        };
-      }
-      if (url.includes("/rest/v1/users?id=eq.u4")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => [
-            { notification_prefs: { leader_change: true, milestones: [5] } },
-          ],
+          json: async (): Promise<any> => [{ token: "t4" }],
           text: async (): Promise<string> => "[]",
         };
-      }
-      if (
-        init?.method === "PATCH" &&
-        url.includes("/rest/v1/notifications?id=eq.n4")
-      ) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => ({ processed: true }),
-          text: async (): Promise<string> => "{}",
-        };
-      }
-      return {
-        ok: false,
-        status: 404,
-        json: async (): Promise<any> => null,
-        text: async (): Promise<string> => "not found",
-      };
-    });
+      });
 
-    const res = await processNotificationsBatch({
-      fetchFn,
-      supabaseUrl: "https://supabase.test",
-      serviceKey: "key",
-    });
-    expect(res.processed).toBe(1);
-    expect(res.results[0].success).toBe(true);
-    expect(res.results[0].reason).toBe("disabled by preference");
-    expect(calls.some((c) => c.url.includes("/rest/v1/device_tokens"))).toBe(
-      false,
-    );
-  });
-
-  test("unknown notification type -> treated as leader_change", async () => {
-    const notif = [
-      {
-        id: "n8",
-        event_id: "e8",
-        target_user: "u8",
-        payload: { type: "weird" },
-        attempts: 0,
-      },
-    ];
-    const tokens = [{ token: "t8" }];
-    const calls: any[] = [];
-    const fetchFn = jest.fn(async (url: string, init?: any) => {
-      calls.push({ url, init });
-      if (
-        url.includes("/rest/v1/notifications") &&
-        url.includes("processed=eq.false")
-      ) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => notif,
-          text: async (): Promise<string> => JSON.stringify(notif),
-        };
-      }
-      if (url.includes("/rest/v1/users?id=eq.u8")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => [
-            {
-              notification_prefs: {
-                leader_change: true,
-                milestones: [5],
-                admin_broadcasts: true,
-                new_round: true,
-              },
-            },
-          ],
-          text: async (): Promise<string> => "[]",
-        };
-      }
-      if (url.includes("/rest/v1/device_tokens")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => tokens,
-          text: async (): Promise<string> => JSON.stringify(tokens),
-        };
-      }
-      if (url.includes("exp.host")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => ({ data: "ok" }),
-          text: async (): Promise<string> => "{}",
-        };
-      }
-      if (
-        init?.method === "PATCH" &&
-        url.includes("/rest/v1/notifications?id=eq.n8")
-      ) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => ({ processed: true }),
-          text: async (): Promise<string> => "{}",
-        };
-      }
-      return {
-        ok: false,
-        status: 404,
-        json: async (): Promise<any> => null,
-        text: async (): Promise<string> => "not found",
-      };
-    });
-
-    const res = await processNotificationsBatch({
-      fetchFn,
-      supabaseUrl: "https://supabase.test",
-      serviceKey: "key",
-    });
-    expect(res.processed).toBe(1);
-    expect(res.results[0].success).toBe(true);
-    expect(calls.some((c) => c.url.includes("exp.host"))).toBe(true);
-  });
+      const res = await processNotificationsBatch({
+        fetchFn,
+        supabaseUrl: "https://supabase.test",
+        serviceKey: "key",
+      });
+      expect(res.processed).toBe(1);
+      expect(res.results[0].success).toBe(true);
+      expect(res.results[0].reason).toBe("retired notification type");
+      expect(calls.some((c) => c.url.includes("exp.host"))).toBe(false);
+      expect(calls.some((c) => c.url.includes("/rest/v1/device_tokens"))).toBe(
+        false,
+      );
+      const patch = calls.find(
+        (c) =>
+          c.init?.method === "PATCH" &&
+          c.url.includes("/rest/v1/notifications?id=eq.n4"),
+      );
+      expect(JSON.parse(patch.init.body).processed).toBe(true);
+    },
+  );
 
   test("admin_broadcast sends push using payload fields", async () => {
     const notif = [
@@ -341,8 +258,6 @@ describe("processNotificationsBatch", () => {
           json: async (): Promise<any> => [
             {
               notification_prefs: {
-                leader_change: true,
-                milestones: [5],
                 admin_broadcasts: true,
                 new_round: true,
               },
@@ -396,93 +311,6 @@ describe("processNotificationsBatch", () => {
     const pushCall = calls.find((c) => c.url.includes("exp.host"));
     expect(pushCall.init.body).toContain('"title":"Admin"');
     expect(pushCall.init.body).toContain('"type":"admin_broadcast"');
-  });
-
-  test("milestone enabled -> sends push", async () => {
-    const notif = [
-      {
-        id: "n10",
-        event_id: "e10",
-        target_user: "u10",
-        payload: { type: "milestone", milestone: 10, user_id: "u10" },
-        attempts: 0,
-      },
-    ];
-    const tokens = [{ token: "t10" }];
-    const calls: any[] = [];
-    const fetchFn = jest.fn(async (url: string, init?: any) => {
-      calls.push({ url, init });
-      if (
-        url.includes("/rest/v1/notifications") &&
-        url.includes("processed=eq.false")
-      ) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => notif,
-          text: async (): Promise<string> => JSON.stringify(notif),
-        };
-      }
-      if (url.includes("/rest/v1/users?id=eq.u10")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => [
-            {
-              notification_prefs: {
-                leader_change: true,
-                milestones: [10],
-                admin_broadcasts: true,
-                new_round: true,
-              },
-            },
-          ],
-          text: async (): Promise<string> => "[]",
-        };
-      }
-      if (url.includes("/rest/v1/device_tokens")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => tokens,
-          text: async (): Promise<string> => JSON.stringify(tokens),
-        };
-      }
-      if (url.includes("exp.host")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => ({ data: "ok" }),
-          text: async (): Promise<string> => "{}",
-        };
-      }
-      if (
-        init?.method === "PATCH" &&
-        url.includes("/rest/v1/notifications?id=eq.n10")
-      ) {
-        return {
-          ok: true,
-          status: 200,
-          json: async (): Promise<any> => ({ processed: true }),
-          text: async (): Promise<string> => "{}",
-        };
-      }
-      return {
-        ok: false,
-        status: 404,
-        json: async (): Promise<any> => null,
-        text: async (): Promise<string> => "not found",
-      };
-    });
-
-    const res = await processNotificationsBatch({
-      fetchFn,
-      supabaseUrl: "https://supabase.test",
-      serviceKey: "key",
-    });
-    expect(res.processed).toBe(1);
-    expect(res.results[0].success).toBe(true);
-    expect(calls.some((c) => c.url.includes("exp.host"))).toBe(true);
   });
 
   test("missing recipient -> mark processed and skip send", async () => {
@@ -588,7 +416,13 @@ describe("processNotificationsBatch", () => {
   });
 
   test("prefs fetch failure -> uses defaults and can still mark processed", async () => {
-    const notif = [{ id: "n7", new_leader: "u7", event_id: "e7", attempts: 0 }];
+    const notif = [{
+        id: "n7",
+        target_user: "u7",
+        event_id: "e7",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 0,
+      }];
     const calls: any[] = [];
     const fetchFn = jest.fn(async (url: string, init?: any) => {
       calls.push({ url, init });
@@ -679,8 +513,6 @@ describe("processNotificationsBatch", () => {
           json: async (): Promise<any> => [
             {
               notification_prefs: {
-                leader_change: true,
-                milestones: [5],
                 admin_broadcasts: true,
                 new_round: false,
               },
@@ -722,7 +554,13 @@ describe("processNotificationsBatch", () => {
   });
 
   test("sends pushes and marks processed", async () => {
-    const notif = [{ id: "n3", new_leader: "u3", event_id: "e3", attempts: 0 }];
+    const notif = [{
+        id: "n3",
+        target_user: "u3",
+        event_id: "e3",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 0,
+      }];
     const tokens = [{ token: "t1" }, { token: "t2" }];
     const calls: any[] = [];
     const fetchFn = jest.fn(async (url: string, init?: any) => {
@@ -845,7 +683,13 @@ describe("processNotificationsBatch", () => {
 
   test("transient send failure -> bumps attempts and leaves processed=false for retry", async () => {
     const notif = [
-      { id: "n12", new_leader: "u12", event_id: "e12", attempts: 0 },
+      {
+        id: "n12",
+        target_user: "u12",
+        event_id: "e12",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 0,
+      },
     ];
     const calls: any[] = [];
     const fetchFn = makeSendFailureFetch(notif, calls);
@@ -873,7 +717,13 @@ describe("processNotificationsBatch", () => {
 
   test("send failure after exhausting retries -> marks processed and gives up", async () => {
     const notif = [
-      { id: "n13", new_leader: "u13", event_id: "e13", attempts: 2 },
+      {
+        id: "n13",
+        target_user: "u13",
+        event_id: "e13",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 2,
+      },
     ];
     const calls: any[] = [];
     const fetchFn = makeSendFailureFetch(notif, calls);

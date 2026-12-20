@@ -85,10 +85,29 @@ const fetchOptedInUsers = async (recipientIds: string[]) => {
   });
 };
 
-const insertNotifications = async (notifications: any[]) => {
-  const { error } = await supabase
-    .from("notifications")
-    .insert(notifications as any);
+const MISSING_FUNCTION_CODES = new Set(["PGRST202", "42883"]);
+
+const isMissingBackendError = (error: any) =>
+  isMissingTableError(error) ||
+  (!!error?.code && MISSING_FUNCTION_CODES.has(error.code));
+
+// `notifications` is locked for clients (20261219000600_rls_owner_policies.sql),
+// like `device_tokens`. The RPC verifies that this device owns the sender
+// profile and that the sender may broadcast in this event.
+const enqueueNotifications = async (
+  type: "admin_broadcast" | "new_round",
+  eventId: string,
+  senderId: string,
+  targetUserIds: string[],
+  payload: Record<string, unknown>,
+) => {
+  const { error } = await (supabase as any).rpc("enqueue_event_notifications", {
+    p_sender_id: senderId,
+    p_event_id: eventId,
+    p_type: type,
+    p_target_user_ids: targetUserIds,
+    p_payload: payload,
+  });
   return error ?? null;
 };
 
@@ -264,25 +283,25 @@ export async function sendAdminBroadcast(
       priority: template.priority || "normal",
       sender_id: senderId,
     };
-    const notifications = optedInUsers.map((user: any) => ({
-      event_id: eventId,
-      target_user: user.id,
+    const insertError = await enqueueNotifications(
+      "admin_broadcast",
+      eventId,
+      senderId,
+      optedInUsers.map((user: any) => user.id),
       payload,
-    }));
-
-    const insertError = await insertNotifications(notifications);
+    );
     if (insertError) {
-      if (isMissingTableError(insertError)) {
+      if (isMissingBackendError(insertError)) {
         reportError(
           new Error(
-            "Cannot send broadcast: Supabase table `notifications` does not exist.",
+            "Cannot send broadcast: notifications backend (enqueue_event_notifications) is not available.",
           ),
           { scope: "notifications", action: "replace_console" },
         );
         return {
           success: false,
           count: 0,
-          error: "Notifications table not found",
+          error: "Notifications are not available",
         };
       }
       throw insertError;
@@ -338,19 +357,19 @@ export async function enqueueNewRoundNotifications(
       sender_id: senderId,
     };
 
-    const notifications = optedInUsers.map((user: any) => ({
-      event_id: eventId,
-      target_user: user.id,
+    const insertError = await enqueueNotifications(
+      "new_round",
+      eventId,
+      senderId,
+      optedInUsers.map((user: any) => user.id),
       payload,
-    }));
-
-    const insertError = await insertNotifications(notifications);
+    );
 
     if (insertError) {
-      if (isMissingTableError(insertError)) {
+      if (isMissingBackendError(insertError)) {
         reportError(
           new Error(
-            "Cannot enqueue new round notifications: Supabase table `notifications` does not exist.",
+            "Cannot enqueue new round notifications: notifications backend (enqueue_event_notifications) is not available.",
           ),
           {
             scope: "notifications",
@@ -360,7 +379,7 @@ export async function enqueueNewRoundNotifications(
         return {
           success: false,
           count: 0,
-          error: "Notifications table not found",
+          error: "Notifications are not available",
         };
       }
       throw insertError;

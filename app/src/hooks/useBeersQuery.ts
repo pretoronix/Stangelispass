@@ -3,6 +3,7 @@ import {
   useMutation,
   useQueryClient,
   useInfiniteQuery,
+  infiniteQueryOptions,
   type InfiniteData,
 } from "@tanstack/react-query";
 import {
@@ -42,8 +43,50 @@ export function useBeersQuery(eventId?: string) {
   });
 }
 
-export function useInfiniteBeersQuery(eventId?: string, pageSize: number = 50) {
-  return useInfiniteQuery<
+/**
+ * True when `value` has the `{ pages, pageParams }` shape that infinite
+ * queries store. Anything else under an infinite key is corrupt.
+ */
+export function isInfiniteData<TPage = unknown>(
+  value: unknown,
+): value is InfiniteData<TPage, unknown> {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    Array.isArray((value as InfiniteData<TPage, unknown>).pages) &&
+    Array.isArray((value as InfiniteData<TPage, unknown>).pageParams)
+  );
+}
+
+/**
+ * Shape-aware "remove beer" updater for any cached beer list. Prefix matches
+ * on ["beers"] hit flat lists and infinite lists alike, so handle both and
+ * leave anything else (including `undefined`) untouched.
+ */
+export function removeBeerFromCachedData(old: unknown, beerId: string) {
+  const keep = (beer: any) => beer?.id !== beerId;
+  if (Array.isArray(old)) return old.filter(keep);
+  if (isInfiniteData(old)) {
+    return {
+      ...old,
+      pages: old.pages.map((page) =>
+        Array.isArray(page) ? page.filter(keep) : page,
+      ),
+    };
+  }
+  return old;
+}
+
+/**
+ * Shared options for the infinite beer list, used by the History screen hook
+ * and the root layout prefetch (`prefetchInfiniteQuery`) so both write the
+ * same `{ pages, pageParams }` shape.
+ */
+export function beersInfiniteQueryOptions(
+  eventId?: string,
+  pageSize: number = 50,
+) {
+  return infiniteQueryOptions<
     Beer[],
     Error,
     InfiniteData<Beer[], string | undefined>,
@@ -54,12 +97,29 @@ export function useInfiniteBeersQuery(eventId?: string, pageSize: number = 50) {
     queryFn: ({ pageParam }) =>
       getBeers(eventId, { limit: pageSize, cursor: pageParam }),
     getNextPageParam: (lastPage) => {
-      if (!lastPage || lastPage.length < pageSize) return undefined;
+      if (!Array.isArray(lastPage) || lastPage.length < pageSize) {
+        return undefined;
+      }
       return lastPage[lastPage.length - 1]?.created_at || undefined;
     },
     initialPageParam: undefined,
     staleTime: 10 * 1000,
   });
+}
+
+export function useInfiniteBeersQuery(eventId?: string, pageSize: number = 50) {
+  const queryClient = useQueryClient();
+  const options = beersInfiniteQueryOptions(eventId, pageSize);
+
+  // A non-infinite value under this key (e.g. restored from an older persisted
+  // cache) makes query-core read `data.pages.length` and crash. Drop it so the
+  // query refetches cleanly instead.
+  const cached = queryClient.getQueryData(options.queryKey);
+  if (cached !== undefined && !isInfiniteData(cached)) {
+    queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+  }
+
+  return useInfiniteQuery(options);
 }
 
 export function useBeersByUser(userId: string, enabled = true) {
@@ -214,9 +274,10 @@ export function useRemoveBeer() {
         queryKey: ["beer-counts"],
       });
 
-      // Optimistically remove from all beer lists
-      queryClient.setQueriesData<any[]>({ queryKey: ["beers"] }, (old = []) =>
-        old.filter((beer: any) => beer.id !== beerId),
+      // Optimistically remove from all beer lists. ["beers"] also matches the
+      // infinite list key, so the updater must preserve each entry's shape.
+      queryClient.setQueriesData({ queryKey: ["beers"] }, (old: unknown) =>
+        removeBeerFromCachedData(old, beerId),
       );
 
       // Return context for rollback

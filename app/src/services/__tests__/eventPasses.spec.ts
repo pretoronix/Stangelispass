@@ -12,7 +12,7 @@ jest.mock("@/config/payments", () => ({
 
 /**
  * Guthaben werden nicht mehr per Compare-and-Swap aus dem Client geschrieben:
- * `users.paid_event_credits_*` ist seit Migration 017_rls_hardening.sql gegen
+ * `users.paid_event_credits_*` ist seit Migration 20261219000100_rls_hardening.sql gegen
  * direkte Client-Updates gesperrt, sonst könnte sich mit dem im Bundle
  * liegenden Anon-Key jeder beliebig Pässe gutschreiben.
  *
@@ -137,13 +137,34 @@ describe("consumeEventCredit", () => {
     expect(row.paid_event_credits_weekend).toBe(1);
   });
 
-  test("does not spend a mismatched pricing type", async () => {
-    row.paid_event_credits_weekend = 2; // only weekend credits, but day requested
+  // One purchased event pass = one round on any day (IAP product
+  // com.stangelispass.app.eventpass.1). Day and weekend balances are pooled.
+  test("falls back to a weekend pass on a weekday", async () => {
+    row.paid_event_credits_weekend = 2;
 
     const res = await consumeEventCredit("u1", "day");
 
-    expect(res).toEqual({ ok: false, reason: "no_credits" });
-    expect(row.paid_event_credits_weekend).toBe(2);
+    expect(res).toEqual({ ok: true, used: "weekend" });
+    expect(row.paid_event_credits_weekend).toBe(1);
+  });
+
+  test("falls back to a day pass (where IAP credits land) on a weekend", async () => {
+    row.paid_event_credits_day = 1;
+
+    const res = await consumeEventCredit("u1", "weekend");
+
+    expect(res).toEqual({ ok: true, used: "day" });
+    expect(row.paid_event_credits_day).toBe(0);
+  });
+
+  test("prefers the matching pricing type", async () => {
+    row.paid_event_credits_day = 1;
+    row.paid_event_credits_weekend = 1;
+
+    await consumeEventCredit("u1", "weekend");
+
+    expect(row.paid_event_credits_weekend).toBe(0);
+    expect(row.paid_event_credits_day).toBe(1);
   });
 
   test("returns no_credits when the balance is empty", async () => {
@@ -212,6 +233,14 @@ describe("grantEventCredits", () => {
 
   test("surfaces credits_unavailable when the table is missing", async () => {
     rpcError = { code: "PGRST205" };
+    const res = await grantEventCredits("u1", "day", 1);
+    expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
+  });
+
+  // grant_event_credits is service_role only (20261219000500): the app cannot
+  // mint credits; IAP verification will grant them from an edge function.
+  test("surfaces credits_unavailable instead of throwing when the server refuses", async () => {
+    rpcError = { code: "42501", message: "permission denied for function grant_event_credits" };
     const res = await grantEventCredits("u1", "day", 1);
     expect(res).toEqual({ ok: false, reason: "credits_unavailable" });
   });

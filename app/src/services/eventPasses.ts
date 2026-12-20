@@ -25,14 +25,28 @@ const isCreditsSchemaError = (error: any) =>
   error?.code === "42883";
 
 // Guthaben liegen auf `users.paid_event_credits_*`. Diese Spalten sind seit
-// Migration 017_rls_hardening.sql gegen direkte Client-Updates gesperrt, sonst
+// Migration 20261219000100_rls_hardening.sql gegen direkte Client-Updates gesperrt, sonst
 // könnte sich jeder mit dem im Bundle liegenden Anon-Key beliebig Pässe gutschreiben.
 // Verbrauch und Gutschrift laufen deshalb über SECURITY-DEFINER-RPCs, die die
 // Buchung in einer einzigen Anweisung erledigen. Damit entfällt auch die frühere
 // Compare-and-Swap-Schleife: die Bedingung `> 0` bzw. der `+`-Ausdruck werden
 // serverseitig unter Zeilensperre ausgewertet und können nicht mehr racen.
 
+// One purchased event pass is one round on any day: the IAP product
+// (com.stangelispass.app.eventpass.1) is credited to `paid_event_credits_day`,
+// and older promo codes may have left weekend credits. So when the balance for
+// the requested pricing type is empty, the other paid balance is spent. Each
+// RPC call is atomic on the server; the fallback is a second, independent call.
 export const consumeEventCredit = async (
+  userId: string,
+  pricingType: EventCreditType,
+) => {
+  const first = await consumeEventCreditOfType(userId, pricingType);
+  if (first.ok || first.reason !== "no_credits") return first;
+  return consumeEventCreditOfType(userId, pricingType === "day" ? "weekend" : "day");
+};
+
+const consumeEventCreditOfType = async (
   userId: string,
   pricingType: EventCreditType,
 ) => {
@@ -74,6 +88,10 @@ export const grantEventCredits = async (
     return { ok: true };
   }
 
+  // `grant_event_credits` is service_role only (20261219000500_rpc_caller_verification.sql):
+  // clients must not be able to mint credits. Once IAP is live, purchases are
+  // verified and credited by an edge function; until then the server refuses
+  // this call (42501) and we report the credits as unavailable.
   const { data, error } = await (supabase as any).rpc("grant_event_credits", {
     p_user_id: userId,
     p_pricing_type: pricingType,
@@ -81,7 +99,7 @@ export const grantEventCredits = async (
   });
 
   if (error) {
-    if (isCreditsSchemaError(error)) {
+    if (isCreditsSchemaError(error) || error?.code === "42501") {
       return { ok: false, reason: "credits_unavailable" as const };
     }
     throw error;

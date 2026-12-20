@@ -89,19 +89,23 @@ describe("useNotificationHandler", () => {
 
     await act(async () => {
       responseCb?.({
-        notification: { request: { content: { data: { type: "milestone" } } } },
+        notification: { request: { content: { data: { type: "new_round" } } } },
       });
       responseCb?.({
         notification: {
           request: { content: { data: { type: "admin_broadcast" } } },
         },
       });
+      // Retired milestone pushes (Guideline 1.4.3) that are still in a
+      // notification centre fall back to Home like any unknown type.
       responseCb?.({
-        notification: { request: { content: { data: { type: "unknown" } } } },
+        notification: { request: { content: { data: { type: "milestone" } } } },
       });
     });
 
-    expect(mockPush).toHaveBeenCalledWith("/history");
-    expect(mockPush).toHaveBeenCalledWith("/");
+    expect(mockPush).toHaveBeenCalledTimes(3);
+    expect(mockPush.mock.calls.every(([path]: [string]) => path === "/")).toBe(
+      true,
+    );
   });
 });

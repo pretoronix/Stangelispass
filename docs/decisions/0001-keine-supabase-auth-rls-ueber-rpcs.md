@@ -1,6 +1,6 @@
 # ADR 0001 — Keine Supabase-Auth in 1.0.0, RLS über SECURITY-DEFINER-RPCs
 
-**Status:** Akzeptiert
+**Status:** Ersetzt (2026-12-19) durch [Anonymous sign-ins and profile ownership](../architecture/adr-0001-anonymous-auth-profile-ownership.md) — die RPCs vertrauten einer vom Client gelieferten `p_user_id`; mit Anonymous Sign-Ins prüfen sie jetzt `auth.uid()`.
 **Datum:** 2026-08-21
 **Auslöser:** Pre-Submission-Audit 2.1, 2.2, 2.3, 1.2
 
@@ -81,7 +81,7 @@ Datenschutzerklärung und beide Felder optional.
 
 ## Fundstellen
 
-- `app/supabase/migrations/017_rls_hardening.sql`
+- `app/supabase/migrations/20261219000100_rls_hardening.sql`
 - `app/src/services/notifications.ts` — `register_device_token`, `unregister_device_token`
 - `app/src/services/promoCodes.ts`, `app/src/services/lifetimePass.ts`
 - `app/src/services/eventPasses.ts` — `consume_event_credit`, `grant_event_credits`
