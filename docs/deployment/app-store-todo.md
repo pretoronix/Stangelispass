@@ -11,6 +11,15 @@ The only remaining blocker is **5.1: legal texts with placeholders**. Everything
 below is manual/account work. In-app purchases ship in v1.0 (branch
 `feat/iap-event-passes`): steps 0, 4, 4b, 5, 7 and 8 contain the IAP work.
 
+**Status (2026-12-20):** legal site live (`https://legal-nu-fawn.vercel.app`);
+production DB migrated (all 12 2026-12 migrations, old `017`–`019` rows marked
+reverted; backup in `docs/deployment/backups/`); anonymous sign-ins on;
+`verify-iap-purchase` deployed; EAS production env set; build 10 built and
+uploaded to App Store Connect. ASC metadata, review notes and both IAPs are
+filled ("Prepare for Submission"). Paid Apps agreement accepted, **bank/tax info
+still pending**. Open: rotate DB password, TestFlight smoke + sandbox purchase
+test, attach build + IAPs to version 1.0, submit for review.
+
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.
 Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
