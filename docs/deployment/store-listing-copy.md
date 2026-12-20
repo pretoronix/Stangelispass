@@ -534,10 +534,10 @@ Admin-Profil **und** einen Promo-Code:
 
 | Feld | Wert |
 | --- | --- |
-| Reviewer-Profil (Name in „Switch Member") | `App Review` (id `e77fec7a-4342-4352-9609-4a800fef75b2`, Admin) |
-| Reviewer-Promo-Code | `F4F6C66B` (lifetime, einmalig, Stand 2026-12-19) |
-| Ersatz-Code | `13A5C124` (event_day, 5 Credits) — nur falls der erste schon eingelöst ist |
-| Reviewer-DB | Supabase-Projekt `stangelispass-review` (`https://cdammfuhxdffurhinmft.supabase.co`), NICHT Produktion — der Review-Build muss auf dieses Projekt zeigen |
+| Reviewer-Profil (Name in „Switch Member") | `App Review` (id `e73cdb55-5348-4184-9d07-8a83cb723d1f`, Admin, Produktions-DB) |
+| Reviewer-Promo-Code | `DFCD4742` (lifetime, einmalig, Stand 2026-12-19) |
+| Ersatz-Code | `0779A27E` (event_day, 5 Credits) — nur falls der erste schon eingelöst ist |
+| Reviewer-DB | Produktion (`rsduijvlwlyspilrjalm`). Testprojekt `stangelispass-review` hat eigene Codes (`F4F6C66B` / `13A5C124`), die in der Store-App NICHT funktionieren |
 
 #### So wird der Reviewer-Zugang angelegt (vom Menschen, vor dem Submit)
 
@@ -605,7 +605,7 @@ HOW TO REVIEW
 2. Open Settings -> "Switch Member" and select the prepared profile
    "App Review". It has organizer rights, which are needed to
    start a round. New profiles cannot give themselves organizer rights.
-3. Settings -> "Promo Codes" -> enter F4F6C66B -> "Redeem Code".
+3. Settings -> "Promo Codes" -> enter DFCD4742 -> "Redeem Code".
    Every profile gets one free round; the code unlocks further rounds.
 4. Home -> "Start a Round". Then open the "Add" tab, select a member and tap
    "Add 1 Beer!". The leaderboard on Home updates immediately.
