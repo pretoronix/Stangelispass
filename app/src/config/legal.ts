@@ -10,7 +10,7 @@
  * ist vor der Einreichung zu verifizieren.
  */
 
-const DEFAULT_BASE_URL = "https://stangelispass.app";
+const DEFAULT_BASE_URL = "https://legal-nu-fawn.vercel.app";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 

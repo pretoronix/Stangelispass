@@ -141,6 +141,13 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "f1e88b96-688b-49bb-94a0-3d8c6f9c9ec3"
+      }
+    },
+    "owner": "pretoronix"
   }
 }
