@@ -195,7 +195,7 @@ export function HomeHeader({
 
       <View style={styles.statsContainer}>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Stngeli Total</Text>
+          <Text style={styles.statLabel}>Stängeli Total</Text>
           <Text style={styles.statValue}>{totalBeers}</Text>
         </View>
         <View style={styles.statBox}>
