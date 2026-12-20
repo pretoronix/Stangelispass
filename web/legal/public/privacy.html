@@ -50,7 +50,11 @@
         diese Angaben sind Gesundheitsdaten und werden in Leaderboards für alle Nutzenden sichtbar dargestellt.</li>
       <li><strong>Geräte-ID (Push-Token)</strong>: Erforderlich für Push-Benachrichtigungen (optional).</li>
       <li><strong>Kommentare und Toasts</strong>: Von Ihnen verfasste Inhalte, für andere Nutzende sichtbar.</li>
-      <li><strong>Nutzungsdaten</strong>: App-Interaktionen wie Event-Teilnahmen und Achievements.</li>
+      <li><strong>App-Inhalte</strong>: Event-Teilnahmen und Achievements. Diese werden nicht ausgewertet oder analysiert.</li>
+      <li><strong>Kaufhistorie</strong>: Bei In-App-Käufen (Event-Pass, Lifetime-Pass) speichern wir Produkt,
+        App-Store-Transaktions-ID, Datum und Umgebung, verknüpft mit Ihrem Profil. Zahlungsdaten erhalten wir nicht;
+        die Zahlung wickelt Apple ab. Beim Löschen des Profils wird die Verknüpfung entfernt; der Kaufbeleg bleibt ohne
+        Personenbezug für Rückerstattungen erhalten.</li>
     </ul>
 
     <h3>Kamera und Fotomediathek</h3>
@@ -95,7 +99,9 @@
     <h2>Drittanbieter</h2>
     <ul>
       <li><strong>Supabase</strong>: Cloud-Datenbank und Hosting der Backend-Dienste.</li>
-      <li><strong>Expo</strong>: Build- und Update-Infrastruktur.</li>
+      <li><strong>Expo</strong>: Build- und Update-Infrastruktur sowie Expo Push Service zur Zustellung von
+        Push-Benachrichtigungen (erhält den Push-Token).</li>
+      <li><strong>Apple</strong>: Abwicklung von In-App-Käufen über den App Store (eigene Datenschutzerklärung von Apple).</li>
     </ul>
 
     <h2>Speicherdauer</h2>

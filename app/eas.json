@@ -28,12 +28,8 @@
     "production": {
       "ios": {
         "ascAppId": "6849783967",
-        "ascApiKeyIssuerId": "YOUR_ASC_API_KEY_ISSUER_ID",
-        "ascApiKeyId": "YOUR_ASC_API_KEY_ID",
-        "ascApiKeyPath": "./AuthKey_XXXXXXXXXX.p8",
         "appleTeamId": "745PF8MRAF"
       }
     }
   }
 }
-

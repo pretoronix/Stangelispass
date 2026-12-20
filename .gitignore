@@ -59,3 +59,6 @@ app/.npm-cache/*
 
 # local DB exports (contain user data)
 docs/deployment/backups/
+
+# App Store Connect API keys
+*.p8
