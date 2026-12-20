@@ -2,15 +2,18 @@ import { checkAchievements } from "@/services/achievements";
 import type { Beer } from "@/services/supabase";
 
 describe("checkAchievements", () => {
-  const makeBeer = (user_id: string, ts: string): Beer =>
-    ({
-      id: "b",
+  let beerSeq = 0;
+  const makeBeer = (user_id: string, ts: string, id?: string): Beer => {
+    beerSeq += 1;
+    return {
+      id: id ?? `b-${beerSeq}`,
       user_id,
       added_by: user_id,
       created_at: ts,
-    }) as unknown as Beer;
+    } as unknown as Beer;
+  };
 
-  test("hat_trick when 3 beers within 1 hour", () => {
+  test("hat_trick when 3 beers in the same event", () => {
     const user = "u1";
     const now = new Date();
     const t1 = new Date(now.getTime() - 20 * 60 * 1000).toISOString();
@@ -23,6 +26,19 @@ describe("checkAchievements", () => {
 
     const badges = checkAchievements(currentBeers, newBeer, total);
     expect(badges).toContain("hat_trick");
+  });
+
+  test("hat_trick does not double-count newBeer if already present in currentBeers", () => {
+    const user = "u1";
+    const now = new Date();
+    const t1 = new Date(now.getTime() - 20 * 60 * 1000).toISOString();
+    const t2 = now.toISOString();
+
+    const beer1 = makeBeer(user, t1, "dup-1");
+    const beer2 = makeBeer(user, t2, "dup-2");
+
+    const badges = checkAchievements([beer1, beer2], beer2, 2);
+    expect(badges).not.toContain("hat_trick");
   });
 
   test("early_bird when before 18:00", () => {

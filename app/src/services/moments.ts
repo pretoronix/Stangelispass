@@ -99,11 +99,17 @@ export async function uploadEventMoment(params: {
   try {
     const storagePath = buildMomentStoragePath(params.eventId, params.userId);
     const response = await fetch(params.localUri);
-    const blob = await response.blob();
+    if (typeof response.ok === "boolean" && !response.ok) {
+      return {
+        moment: null,
+        error: "Could not read photo from device.",
+      };
+    }
+    const arrayBuffer = await response.arrayBuffer();
 
     const { error: uploadError } = await (supabase as any).storage
       .from(MOMENTS_BUCKET)
-      .upload(storagePath, blob, {
+      .upload(storagePath, arrayBuffer, {
         contentType: "image/jpeg",
         upsert: false,
       });

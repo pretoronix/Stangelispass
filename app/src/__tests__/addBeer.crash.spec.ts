@@ -1,58 +1,43 @@
 import { addBeer } from "@/services/beers/addBeer";
 import { supabase } from "@/services/client";
-import { checkAchievements } from "@/services/achievements";
 
 jest.mock("@/services/client");
-jest.mock("@/services/achievements");
 
 describe("addBeer - Crash Prevention Tests", () => {
   const mockSupabase = supabase as jest.Mocked<typeof supabase>;
-  const mockCheckAchievements = checkAchievements as jest.MockedFunction<
-    typeof checkAchievements
-  >;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockCheckAchievements.mockReturnValue([]);
   });
 
   describe("Critical Crash Scenarios", () => {
     it("should not crash when insert returns null data", async () => {
-      // CRASH POINT: newBeer is null after insert
-      mockSupabase.from = jest.fn().mockReturnValue({
-        insert: jest.fn().mockReturnValue({
-          select: jest.fn().mockReturnValue({
-            single: jest.fn().mockResolvedValue({
-              data: null, // ❌ This causes crash
-              error: null,
+      mockSupabase.from = jest.fn((table: string) => {
+        if (table === "achievements") {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          };
+        }
+        return {
+          insert: jest.fn().mockReturnValue({
+            select: jest.fn().mockReturnValue({
+              single: jest.fn().mockResolvedValue({
+                data: null,
+                error: null,
+              }),
             }),
           }),
-        }),
+        };
       }) as any;
 
-      // Should not crash, should handle gracefully
       await expect(
         addBeer("user-123", "admin-456", "event-789"),
-      ).rejects.toThrow(); // Should throw controlled error, not crash
+      ).rejects.toThrow();
     });
 
     it("should not crash when newBeer.created_at is undefined", async () => {
-      // CRASH POINT: Accessing newBeer.created_at when it's undefined
-      mockSupabase.from = jest.fn().mockReturnValue({
-        insert: jest.fn().mockReturnValue({
-          select: jest.fn().mockReturnValue({
-            single: jest.fn().mockResolvedValue({
-              data: {
-                id: "beer-123",
-                user_id: "user-123",
-                // created_at is missing ❌
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }) as any;
-
       mockSupabase.from = jest.fn((table: string) => {
         if (table === "beers") {
           return {
@@ -64,13 +49,6 @@ describe("addBeer - Crash Prevention Tests", () => {
                 }),
               }),
             }),
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                order: jest.fn().mockReturnValue({
-                  limit: jest.fn().mockResolvedValue({ data: [], error: null }),
-                }),
-              }),
-            }),
           };
         }
         if (table === "achievements") {
@@ -83,9 +61,9 @@ describe("addBeer - Crash Prevention Tests", () => {
         return {} as any;
       }) as any;
 
-      // Should not crash
       const result = await addBeer("user-123", "admin-456", "event-789");
       expect(result).toBeDefined();
+      expect(result.newBadges).toEqual([]);
     });
 
     it("should throw clear error when eventId is missing", async () => {
@@ -94,7 +72,8 @@ describe("addBeer - Crash Prevention Tests", () => {
       );
     });
 
-    it("should not crash when fetchRecentBeers returns null", async () => {
+    it("should return only badges newly awarded by the server trigger", async () => {
+      let achievementReads = 0;
       mockSupabase.from = jest.fn((table: string) => {
         if (table === "beers") {
           return {
@@ -107,16 +86,6 @@ describe("addBeer - Crash Prevention Tests", () => {
                     created_at: new Date().toISOString(),
                   },
                   error: null,
-                }),
-              }),
-            }),
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                order: jest.fn().mockReturnValue({
-                  limit: jest.fn().mockResolvedValue({
-                    data: null, // ❌ Null data
-                    error: null,
-                  }),
                 }),
               }),
             }),
@@ -125,79 +94,34 @@ describe("addBeer - Crash Prevention Tests", () => {
         if (table === "achievements") {
           return {
             select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockResolvedValue({ data: [], error: null }),
-            }),
-          };
-        }
-        return {} as any;
-      }) as any;
-
-      // Should not crash, should handle null gracefully
-      const result = await addBeer("user-123", "admin-456", "event-789");
-      expect(result.beer).toBeDefined();
-      expect(result.newBadges).toEqual([]);
-    });
-
-    it("should not crash when lifetime count query returns null", async () => {
-      mockSupabase.from = jest.fn((table: string) => {
-        if (table === "beers") {
-          return {
-            insert: jest.fn().mockReturnValue({
-              select: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
-                  data: {
-                    id: "beer-123",
-                    user_id: "user-123",
-                    created_at: new Date().toISOString(),
-                  },
-                  error: null,
-                }),
-              }),
-            }),
-            select: jest
-              .fn()
-              .mockImplementation((_cols: string, opts?: any) => {
-                // Count query (head: true) used by fetchLifetimeCount
-                if (opts && opts.head) {
+              eq: jest.fn().mockImplementation(async () => {
+                achievementReads += 1;
+                if (achievementReads === 1) {
                   return {
-                    eq: jest.fn().mockResolvedValue({
-                      data: [],
-                      count: null, // ❌ Null count
-                      error: null,
-                    }),
+                    data: [{ badge_type: "early_bird" }],
+                    error: null,
                   };
                 }
-
-                // Recent beers query used by fetchRecentBeers
                 return {
-                  eq: jest.fn().mockReturnValue({
-                    order: jest.fn().mockReturnValue({
-                      limit: jest.fn().mockResolvedValue({
-                        data: [],
-                        error: null,
-                      }),
-                    }),
-                  }),
+                  data: [
+                    { badge_type: "early_bird" },
+                    { badge_type: "hat_trick" },
+                  ],
+                  error: null,
                 };
               }),
-          };
-        }
-        if (table === "achievements") {
-          return {
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockResolvedValue({ data: [], error: null }),
             }),
           };
         }
         return {} as any;
       }) as any;
 
-      // Should not crash
       const result = await addBeer("user-123", "admin-456", "event-789");
-      expect(result).toBeDefined();
+      expect(result.beer).toBeDefined();
+      expect(result.newBadges).toEqual(["hat_trick"]);
     });
 
-    it("should not crash when achievements table is missing", async () => {
+    it("should not fail beer log when achievements table is missing", async () => {
       mockSupabase.from = jest.fn((table: string) => {
         if (table === "beers") {
           return {
@@ -210,16 +134,6 @@ describe("addBeer - Crash Prevention Tests", () => {
                     created_at: new Date().toISOString(),
                   },
                   error: null,
-                }),
-              }),
-            }),
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                order: jest.fn().mockReturnValue({
-                  limit: jest.fn().mockResolvedValue({
-                    data: [],
-                    error: null,
-                  }),
                 }),
               }),
             }),
@@ -230,25 +144,129 @@ describe("addBeer - Crash Prevention Tests", () => {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockResolvedValue({
                 data: null,
-                error: { code: "PGRST204", message: "table not found" },
+                error: { code: "PGRST205", message: "table not found" },
               }),
-            }),
-            insert: jest.fn().mockRejectedValue({
-              code: "PGRST205",
-              message: "table not found",
             }),
           };
         }
         return {} as any;
       }) as any;
 
-      mockCheckAchievements.mockReturnValue(["first_blood"]);
-
-      // Should not crash, should handle missing table gracefully
       const result = await addBeer("user-123", "admin-456", "event-789");
       expect(result.beer).toBeDefined();
-      // Should still return newBadges even if can't save them
-      expect(result.newBadges).toEqual(["first_blood"]);
+      expect(result.newBadges).toEqual([]);
+    });
+
+    it("should return empty newBadges when ownedBefore query throws", async () => {
+      mockSupabase.from = jest.fn((table: string) => {
+        if (table === "beers") {
+          return {
+            insert: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({
+                  data: {
+                    id: "beer-123",
+                    user_id: "user-123",
+                    created_at: new Date().toISOString(),
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "achievements") {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockRejectedValue(new Error("network error")),
+            }),
+          };
+        }
+        return {} as any;
+      }) as any;
+
+      const result = await addBeer("user-123", "admin-456", "event-789");
+      expect(result.beer).toBeDefined();
+      expect(result.newBadges).toEqual([]);
+    });
+
+    it("should return empty newBadges when ownedAfter query fails", async () => {
+      let achievementReads = 0;
+      mockSupabase.from = jest.fn((table: string) => {
+        if (table === "beers") {
+          return {
+            insert: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({
+                  data: {
+                    id: "beer-123",
+                    user_id: "user-123",
+                    created_at: new Date().toISOString(),
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "achievements") {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockImplementation(async () => {
+                achievementReads += 1;
+                if (achievementReads === 1) {
+                  return {
+                    data: [{ badge_type: "early_bird" }],
+                    error: null,
+                  };
+                }
+                return {
+                  data: null,
+                  error: { code: "500", message: "read failed" },
+                };
+              }),
+            }),
+          };
+        }
+        return {} as any;
+      }) as any;
+
+      const result = await addBeer("user-123", "admin-456", "event-789");
+      expect(result.beer).toBeDefined();
+      expect(result.newBadges).toEqual([]);
+    });
+
+    it("should not crash when achievements data is null without error", async () => {
+      mockSupabase.from = jest.fn((table: string) => {
+        if (table === "beers") {
+          return {
+            insert: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({
+                  data: {
+                    id: "beer-123",
+                    user_id: "user-123",
+                    created_at: new Date().toISOString(),
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "achievements") {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          };
+        }
+        return {} as any;
+      }) as any;
+
+      const result = await addBeer("user-123", "admin-456", "event-789");
+      expect(result.beer).toBeDefined();
+      expect(result.newBadges).toEqual([]);
     });
   });
 
@@ -260,41 +278,6 @@ describe("addBeer - Crash Prevention Tests", () => {
     });
 
     it("should handle empty addedBy", async () => {
-      mockSupabase.from = jest.fn((table: string) => {
-        if (table === "beers") {
-          return {
-            insert: jest.fn().mockReturnValue({
-              select: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
-                  data: {
-                    id: "beer-123",
-                    user_id: "user-123",
-                    added_by: "",
-                    created_at: new Date().toISOString(),
-                  },
-                  error: null,
-                }),
-              }),
-            }),
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                order: jest.fn().mockReturnValue({
-                  limit: jest.fn().mockResolvedValue({ data: [], error: null }),
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "achievements") {
-          return {
-            select: jest.fn().mockReturnValue({
-              eq: jest.fn().mockResolvedValue({ data: [], error: null }),
-            }),
-          };
-        }
-        return {} as any;
-      }) as any;
-
       await expect(addBeer("user-123", "", "event-789")).rejects.toThrow(
         "addedBy is required to log a beer",
       );

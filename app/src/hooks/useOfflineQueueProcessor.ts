@@ -40,8 +40,33 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
 
   useEffect(() => {
     if (!isOnline || queue.length === 0 || isProcessing) return;
-    void processQueue(execute);
-  }, [execute, isOnline, isProcessing, processQueue, queue.length]);
+
+    const now = Date.now();
+    const hasReadyMutation = queue.some(
+      (m) => !m.nextRetryAt || m.nextRetryAt <= now,
+    );
+
+    if (hasReadyMutation) {
+      void processQueue(execute);
+      return;
+    }
+
+    const earliestNextRetryAt = queue.reduce<number | null>((min, m) => {
+      if (!m.nextRetryAt) return min;
+      return min === null ? m.nextRetryAt : Math.min(min, m.nextRetryAt);
+    }, null);
+
+    if (earliestNextRetryAt === null) return;
+
+    const delayMs = Math.max(0, earliestNextRetryAt - now);
+    const timeoutId = setTimeout(() => {
+      void processQueue(execute);
+    }, delayMs);
+
+    return () => {
+      clearTimeout(timeoutId);
+    };
+  }, [execute, isOnline, isProcessing, processQueue, queue]);
 
   return {
     queueLength: queue.length,

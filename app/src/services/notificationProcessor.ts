@@ -14,7 +14,7 @@ export type FetchLike = (
 // retired (App Store Guideline 1.4.3: no rewarding drinking quantity, see
 // migration 20261219002100_retire_quantity_pushes.sql); any such row, or an
 // unknown type, is marked processed without sending.
-type NotificationType = "admin_broadcast" | "new_round";
+type NotificationType = "admin_broadcast" | "new_round" | "event_poll";
 
 const DEFAULT_PREFS = {
   admin_broadcasts: true,
@@ -46,8 +46,21 @@ const normalizePrefs = (
 
 const notificationTypeOf = (n: any): NotificationType | null => {
   const t = n?.payload?.type;
-  if (t === "admin_broadcast" || t === "new_round") return t;
+  if (t === "admin_broadcast" || t === "new_round" || t === "event_poll")
+    return t;
   return null;
+};
+
+const isExpoPushFailure = (r: any): boolean => {
+  if (!r || r.error || r.errors) return true;
+  if (r.data?.status === "error") return true;
+  if (
+    Array.isArray(r.data) &&
+    r.data.some((item: any) => item?.status === "error")
+  ) {
+    return true;
+  }
+  return false;
 };
 
 const recipientOf = (n: any) =>
@@ -62,6 +75,20 @@ const buildPushMessage = (n: any, notificationType: NotificationType) => {
     const data = {
       type: "admin_broadcast",
       event_id: eventId,
+      ...(n?.payload?.data || {}),
+    };
+    const sound = n?.payload?.sound || "default";
+    const priority = n?.payload?.priority || "high";
+    return { title, body, data, sound, priority };
+  }
+
+  if (notificationType === "event_poll") {
+    const title = n?.payload?.title || "New poll";
+    const body = n?.payload?.body || "";
+    const data = {
+      type: "event_poll",
+      event_id: eventId,
+      poll_id: n?.payload?.poll_id,
       ...(n?.payload?.data || {}),
     };
     const sound = n?.payload?.sound || "default";
@@ -163,7 +190,8 @@ export async function processNotificationsBatch(opts: {
     }
 
     const enabled =
-      notificationType === "admin_broadcast"
+      notificationType === "admin_broadcast" ||
+      notificationType === "event_poll"
         ? prefs.admin_broadcasts
         : prefs.new_round;
 
@@ -178,13 +206,25 @@ export async function processNotificationsBatch(opts: {
       `rest/v1/device_tokens?user_id=eq.${encodeURIComponent(recipientUserId)}&select=token`,
     );
     if (!tokensRes.ok) {
-      // update attempts
-      await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attempts: (n.attempts || 0) + 1 }),
-      }).catch(() => null);
-      results.push({ id, success: false, reason: "failed to fetch tokens" });
+      const nextAttempts = (n.attempts || 0) + 1;
+      if (nextAttempts >= MAX_SEND_ATTEMPTS) {
+        await markProcessed();
+        results.push({
+          id,
+          success: false,
+          reason: "failed to fetch tokens (retries exhausted)",
+        });
+      } else {
+        await restFetch(
+          `rest/v1/notifications?id=eq.${encodeURIComponent(id)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ attempts: nextAttempts }),
+          },
+        ).catch(() => null);
+        results.push({ id, success: false, reason: "failed to fetch tokens" });
+      }
       continue;
     }
 
@@ -222,9 +262,7 @@ export async function processNotificationsBatch(opts: {
     });
 
     const sendResults = await Promise.all(sendPromises);
-    const failedSends = sendResults.filter(
-      (r: any) => !r || r.error || r.errors,
-    );
+    const failedSends = sendResults.filter(isExpoPushFailure);
     const sendSuccess = failedSends.length === 0;
 
     const nextAttempts = (n.attempts || 0) + 1;

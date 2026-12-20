@@ -1,5 +1,6 @@
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import { supabase } from "@/services/client";
 import {
   buildMomentStoragePath,
   saveMomentToPhotos,
@@ -9,13 +10,15 @@ import {
 
 jest.mock("expo-media-library");
 jest.mock("expo-sharing");
+const mockUpload = jest.fn(async () => ({ error: null }));
+const mockRemove = jest.fn(async () => ({ error: null }));
 jest.mock("@/services/client", () => ({
   isSupabaseConfigured: true,
   supabase: {
     storage: {
       from: jest.fn(() => ({
-        upload: jest.fn(async () => ({ error: null })),
-        remove: jest.fn(async () => ({ error: null })),
+        upload: mockUpload,
+        remove: mockRemove,
       })),
     },
     rpc: jest.fn(async () => ({
@@ -33,8 +36,14 @@ jest.mock("@/services/client", () => ({
 }));
 
 describe("services/moments", () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   it("builds a scoped JPEG storage path", () => {
@@ -51,6 +60,56 @@ describe("services/moments", () => {
     });
     expect(res.moment).toBeNull();
     expect(res.error).toMatch(/120/);
+  });
+
+  it("uploads photo bytes using arrayBuffer instead of blob", async () => {
+    const bytes = new ArrayBuffer(8);
+    const arrayBuffer = jest.fn(async () => bytes);
+    const blob = jest.fn(async () => {
+      throw new Error("blob should not be called");
+    });
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      arrayBuffer,
+      blob,
+    })) as unknown as typeof fetch;
+
+    const res = await uploadEventMoment({
+      eventId: "e1",
+      userId: "u1",
+      localUri: "file:///photo.jpg",
+      caption: "Cheers!",
+    });
+
+    expect(res.error).toBeUndefined();
+    expect(res.moment?.signed_url).toBe("file:///photo.jpg");
+    expect(arrayBuffer).toHaveBeenCalledTimes(1);
+    expect(blob).not.toHaveBeenCalled();
+    expect((supabase as any).storage.from).toHaveBeenCalledWith("event-moments");
+    expect(mockUpload).toHaveBeenCalledWith(
+      expect.stringMatching(/^e1\/u1-\d+-[a-z0-9]+\.jpg$/),
+      bytes,
+      { contentType: "image/jpeg", upsert: false },
+    );
+  });
+
+  it("returns an error when fetch response.ok is false", async () => {
+    const arrayBuffer = jest.fn(async () => new ArrayBuffer(0));
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      arrayBuffer,
+    })) as unknown as typeof fetch;
+
+    const res = await uploadEventMoment({
+      eventId: "e1",
+      userId: "u1",
+      localUri: "file:///missing.jpg",
+    });
+
+    expect(res.moment).toBeNull();
+    expect(res.error).toBe("Could not read photo from device.");
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   it("saves to iPhone Photos using write-only permission", async () => {

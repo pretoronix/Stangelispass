@@ -11,11 +11,6 @@ import {
   getEventGameStats,
   getEventLeaderState,
 } from "../services/supabase";
-import { checkAchievements } from "../services/achievements";
-
-jest.mock("../services/achievements", () => ({
-  checkAchievements: jest.fn(() => []),
-}));
 
 describe("Supabase Service Helpers", () => {
   const mockFrom = jest.spyOn(supabase, "from");
@@ -37,10 +32,14 @@ describe("Supabase Service Helpers", () => {
     expect(supabase.from).toHaveBeenCalledWith("users");
   });
 
-  test("addBeer inserts a new beer record", async () => {
+  test("addBeer inserts a new beer record and diffs server-awarded badges", async () => {
     const mockBeer = { id: "beer1", user_id: "u1" };
-    const mockRecentBeers = [{ id: "beer0", user_id: "u1" }];
-    const lifetimeCount = 3;
+
+    const achievementsBeforeSelect = jest.fn().mockReturnValue({
+      eq: jest
+        .fn()
+        .mockResolvedValue({ data: [{ badge_type: "early_bird" }], error: null }),
+    });
 
     const insert = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
@@ -48,38 +47,22 @@ describe("Supabase Service Helpers", () => {
       }),
     });
 
-    const recentSelect = jest.fn().mockReturnValue({
-      eq: jest.fn().mockReturnValue({
-        order: jest.fn().mockReturnValue({
-          limit: jest
-            .fn()
-            .mockResolvedValue({ data: mockRecentBeers, error: null }),
-        }),
+    const achievementsAfterSelect = jest.fn().mockReturnValue({
+      eq: jest.fn().mockResolvedValue({
+        data: [{ badge_type: "early_bird" }, { badge_type: "hat_trick" }],
+        error: null,
       }),
     });
 
-    const countSelect = jest.fn().mockReturnValue({
-      eq: jest.fn().mockResolvedValue({ count: lifetimeCount, error: null }),
-    });
-
-    const achievementsSelect = jest.fn().mockReturnValue({
-      eq: jest.fn().mockResolvedValue({ data: [], error: null }),
-    });
-
     mockFrom
+      .mockReturnValueOnce({ select: achievementsBeforeSelect } as any)
       .mockReturnValueOnce({ insert } as any)
-      .mockReturnValueOnce({ select: recentSelect } as any)
-      .mockReturnValueOnce({ select: countSelect } as any)
-      .mockReturnValueOnce({ select: achievementsSelect } as any);
+      .mockReturnValueOnce({ select: achievementsAfterSelect } as any);
 
     const result = await addBeer("u1", "admin1", "event1");
-    expect(result).toEqual({ beer: mockBeer, newBadges: [] });
-    expect(checkAchievements).toHaveBeenCalledWith(
-      mockRecentBeers,
-      mockBeer,
-      lifetimeCount,
-    );
+    expect(result).toEqual({ beer: mockBeer, newBadges: ["hat_trick"] });
     expect(supabase.from).toHaveBeenCalledWith("beers");
+    expect(supabase.from).toHaveBeenCalledWith("achievements");
   });
 
   test("addBeer requires event id", async () => {

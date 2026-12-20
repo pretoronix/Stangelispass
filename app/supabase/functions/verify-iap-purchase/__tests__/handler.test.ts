@@ -88,6 +88,8 @@ describe("verify-iap-purchase handler", () => {
     // grant performed with the service role
     const rpcCall = calls.find((c) => c.url.endsWith("/rpc/process_iap_transaction"))!;
     expect((rpcCall.init.headers as Record<string, string>).Authorization).toBe("Bearer service-key");
+    // The API's default schema is `api` (views); the RPC lives in `public`.
+    expect((rpcCall.init.headers as Record<string, string>)["Content-Profile"]).toBe("public");
     expect(rpcBody()).toEqual({
       p_auth_uid: AUTH_UID,
       p_profile_id: PROFILE,

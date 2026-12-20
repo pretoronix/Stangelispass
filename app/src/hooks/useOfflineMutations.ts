@@ -4,12 +4,19 @@ import { useNetworkStatus } from "./useNetworkStatus";
 import { reportError } from "@/utils/logger";
 
 const OFFLINE_QUEUE_KEY = "offline_mutations_queue";
+export const MAX_RETRIES = 5;
+
+export function getRetryDelayMs(retries: number): number {
+  return Math.min(2000 * 2 ** Math.max(0, retries - 1), 60000);
+}
 
 export type OfflineMutation = {
   id: string;
   type: "addBeer" | "removeBeer";
   data: any;
   timestamp: number;
+  retries?: number;
+  nextRetryAt?: number;
 };
 
 export function useOfflineMutations() {
@@ -85,32 +92,64 @@ export function useOfflineMutations() {
     persistQueue(() => []);
   }, [persistQueue]);
 
+  const updateMutation = useCallback(
+    (mutationId: string, patch: Partial<OfflineMutation>) => {
+      persistQueue((prev) =>
+        prev.map((m) => (m.id === mutationId ? { ...m, ...patch } : m)),
+      );
+    },
+    [persistQueue],
+  );
+
   const processQueue = useCallback(
     async (executor: (mutation: OfflineMutation) => Promise<void>) => {
       if (queue.length === 0 || isProcessing) return;
 
+      const now = Date.now();
+      const readyMutations = queue.filter(
+        (mutation) => !mutation.nextRetryAt || mutation.nextRetryAt <= now,
+      );
+      if (readyMutations.length === 0) return;
+
       setIsProcessing(true);
 
-      for (const mutation of queue) {
-        try {
-          await executor(mutation);
-          // Remove from queue on success
-          await removeFromQueue(mutation.id);
-        } catch (error) {
-          reportError(new Error("Failed to process offline mutation"), {
-            scope: "useOfflineMutations",
-            action: "process_queue",
-            metadata: {
-              cause: error instanceof Error ? error.message : String(error),
-            },
-          });
-          // Keep in queue for retry
-        }
-      }
+      try {
+        for (const mutation of readyMutations) {
+          try {
+            await executor(mutation);
+            // Remove from queue on success
+            await removeFromQueue(mutation.id);
+          } catch (error) {
+            const nextRetries = (mutation.retries ?? 0) + 1;
+            const shouldDrop = nextRetries >= MAX_RETRIES;
 
-      setIsProcessing(false);
+            reportError(new Error("Failed to process offline mutation"), {
+              scope: "useOfflineMutations",
+              action: "process_queue",
+              metadata: {
+                cause: error instanceof Error ? error.message : String(error),
+                mutationId: mutation.id,
+                retries: nextRetries,
+                dropped: shouldDrop,
+              },
+            });
+
+            if (shouldDrop) {
+              await removeFromQueue(mutation.id);
+            } else {
+              const nextRetryAt = Date.now() + getRetryDelayMs(nextRetries);
+              updateMutation(mutation.id, {
+                retries: nextRetries,
+                nextRetryAt,
+              });
+            }
+          }
+        }
+      } finally {
+        setIsProcessing(false);
+      }
     },
-    [queue, isProcessing, removeFromQueue],
+    [queue, isProcessing, removeFromQueue, updateMutation],
   );
 
   return {
@@ -119,6 +158,6 @@ export function useOfflineMutations() {
     removeFromQueue,
     clearQueue,
     processQueue,
-    isProcessing: isProcessing && isOnline && queue.length > 0,
+    isProcessing,
   };
 }

@@ -20,6 +20,10 @@ filled ("Prepare for Submission"). Paid Apps agreement accepted, **bank/tax info
 still pending**. Open: rotate DB password, TestFlight smoke + sandbox purchase
 test, attach build + IAPs to version 1.0, submit for review.
 
+**Newly identified pre-submit actions (2026-12-20):**
+- Apply patch migration `20261220000500_patch_polls_vip_moments_rpcs.sql` (`cd app && supabase db push` or `npm run db:push`)
+- Redeploy `verify-iap-purchase` (`cd app && supabase functions deploy verify-iap-purchase`) so the `Content-Profile: public` header fix is live before sandbox testing.
+
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.
 Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 

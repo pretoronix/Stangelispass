@@ -747,4 +747,381 @@ describe("processNotificationsBatch", () => {
     // Retry budget exhausted (attempts 2 -> 3 == MAX) -> mark processed.
     expect(body.processed).toBe(true);
   });
+
+  test("event_poll sends push with poll_id and payload fields", async () => {
+    const notif = [
+      {
+        id: "n14",
+        event_id: "e14",
+        target_user: "u14",
+        payload: {
+          type: "event_poll",
+          title: "Next round?",
+          body: "Vote now",
+          poll_id: "p14",
+          data: { extra: "val" },
+          sound: "default",
+          priority: "high",
+        },
+        attempts: 0,
+      },
+    ];
+    const calls: any[] = [];
+    const fetchFn = jest.fn(async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("processed=eq.false")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => notif,
+          text: async (): Promise<string> => JSON.stringify(notif),
+        };
+      }
+      if (url.includes("/rest/v1/users?id=eq.u14")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => [
+            {
+              notification_prefs: {
+                admin_broadcasts: true,
+                new_round: false,
+              },
+            },
+          ],
+          text: async (): Promise<string> => "[]",
+        };
+      }
+      if (url.includes("/rest/v1/device_tokens")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => [{ token: "t14" }],
+          text: async (): Promise<string> => "[]",
+        };
+      }
+      if (url.includes("exp.host")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => ({ data: [{ status: "ok" }] }),
+          text: async (): Promise<string> => "{}",
+        };
+      }
+      if (init?.method === "PATCH") {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => ({ processed: true }),
+          text: async (): Promise<string> => "{}",
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        json: async (): Promise<any> => null,
+        text: async (): Promise<string> => "not found",
+      };
+    });
+
+    const res = await processNotificationsBatch({
+      fetchFn,
+      supabaseUrl: "https://supabase.test",
+      serviceKey: "key",
+    });
+
+    expect(res.processed).toBe(1);
+    expect(res.results[0].success).toBe(true);
+    const pushCall = calls.find((c) => c.url.includes("exp.host"));
+    expect(pushCall).toBeTruthy();
+    const sent = JSON.parse(pushCall.init.body);
+    expect(sent.title).toBe("Next round?");
+    expect(sent.body).toBe("Vote now");
+    expect(sent.data).toEqual({
+      type: "event_poll",
+      event_id: "e14",
+      poll_id: "p14",
+      extra: "val",
+    });
+    expect(sent.sound).toBe("default");
+    expect(sent.priority).toBe("high");
+  });
+
+  test("event_poll uses default title when omitted", async () => {
+    const notif = [
+      {
+        id: "n14b",
+        event_id: "e14b",
+        target_user: "u14b",
+        payload: {
+          type: "event_poll",
+          poll_id: "p14b",
+        },
+        attempts: 0,
+      },
+    ];
+    const calls: any[] = [];
+    const fetchFn = jest.fn(async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("processed=eq.false")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => notif,
+          text: async (): Promise<string> => JSON.stringify(notif),
+        };
+      }
+      if (url.includes("/rest/v1/device_tokens")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => [{ token: "t14b" }],
+          text: async (): Promise<string> => "[]",
+        };
+      }
+      if (url.includes("exp.host")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => ({ data: { status: "ok" } }),
+          text: async (): Promise<string> => "{}",
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async (): Promise<any> => ({}),
+        text: async (): Promise<string> => "{}",
+      };
+    });
+
+    const res = await processNotificationsBatch({
+      fetchFn,
+      supabaseUrl: "https://supabase.test",
+      serviceKey: "key",
+    });
+
+    expect(res.results[0].success).toBe(true);
+    const pushCall = calls.find((c) => c.url.includes("exp.host"));
+    const sent = JSON.parse(pushCall.init.body);
+    expect(sent.title).toBe("New poll");
+    expect(sent.body).toBe("");
+    expect(sent.data).toEqual({
+      type: "event_poll",
+      event_id: "e14b",
+      poll_id: "p14b",
+    });
+  });
+
+  test("event_poll disabled by admin_broadcasts pref -> skip send and mark processed", async () => {
+    const notif = [
+      {
+        id: "n15",
+        event_id: "e15",
+        target_user: "u15",
+        payload: { type: "event_poll", poll_id: "p15" },
+        attempts: 0,
+      },
+    ];
+    const calls: any[] = [];
+    const fetchFn = jest.fn(async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("processed=eq.false")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => notif,
+          text: async (): Promise<string> => JSON.stringify(notif),
+        };
+      }
+      if (url.includes("/rest/v1/users?id=eq.u15")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => [
+            {
+              notification_prefs: {
+                admin_broadcasts: false,
+                new_round: true,
+              },
+            },
+          ],
+          text: async (): Promise<string> => "[]",
+        };
+      }
+      if (init?.method === "PATCH") {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => ({ processed: true }),
+          text: async (): Promise<string> => "{}",
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        json: async (): Promise<any> => null,
+        text: async (): Promise<string> => "not found",
+      };
+    });
+
+    const res = await processNotificationsBatch({
+      fetchFn,
+      supabaseUrl: "https://supabase.test",
+      serviceKey: "key",
+    });
+
+    expect(res.results[0].success).toBe(true);
+    expect(res.results[0].reason).toBe("disabled by preference");
+    expect(calls.some((c) => c.url.includes("/rest/v1/device_tokens"))).toBe(
+      false,
+    );
+  });
+
+  test.each([
+    ["single error ticket object", { data: { status: "error", message: "bad" } }],
+    [
+      "ticket array containing error",
+      { data: [{ status: "ok" }, { status: "error", message: "not reg" }] },
+    ],
+  ])(
+    "Expo HTTP 200 per-ticket error (%s) -> treated as failed send",
+    async (_label, expoBody) => {
+      const notif = [
+        {
+          id: "n16",
+          target_user: "u16",
+          event_id: "e16",
+          payload: { type: "new_round", event_name: "Friday" },
+          attempts: 0,
+        },
+      ];
+      const calls: any[] = [];
+      const fetchFn = jest.fn(async (url: string, init?: any) => {
+        calls.push({ url, init });
+        if (url.includes("processed=eq.false")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async (): Promise<any> => notif,
+            text: async (): Promise<string> => JSON.stringify(notif),
+          };
+        }
+        if (url.includes("/rest/v1/device_tokens")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async (): Promise<any> => [{ token: "t16" }],
+            text: async (): Promise<string> => "[]",
+          };
+        }
+        if (url.includes("exp.host")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async (): Promise<any> => expoBody,
+            text: async (): Promise<string> => JSON.stringify(expoBody),
+          };
+        }
+        if (init?.method === "PATCH") {
+          return {
+            ok: true,
+            status: 200,
+            json: async (): Promise<any> => ({}),
+            text: async (): Promise<string> => "{}",
+          };
+        }
+        return {
+          ok: false,
+          status: 404,
+          json: async (): Promise<any> => null,
+          text: async (): Promise<string> => "not found",
+        };
+      });
+
+      const res = await processNotificationsBatch({
+        fetchFn,
+        supabaseUrl: "https://supabase.test",
+        serviceKey: "key",
+      });
+
+      expect(res.results[0].success).toBe(false);
+      expect(res.results[0].failedCount).toBe(1);
+      expect(res.results[0].reason).toBe("send failures (will retry)");
+      const patchCall = calls.find(
+        (c) =>
+          c.init?.method === "PATCH" &&
+          c.url.includes("/rest/v1/notifications?id=eq.n16"),
+      );
+      const body = JSON.parse(patchCall.init.body);
+      expect(body.attempts).toBe(1);
+      expect(body.processed).toBeUndefined();
+    },
+  );
+
+  test("tokens fetch failure after exhausting retries -> marks processed", async () => {
+    const notif = [
+      {
+        id: "n17",
+        target_user: "u17",
+        event_id: "e17",
+        payload: { type: "new_round", event_name: "Friday" },
+        attempts: 2,
+      },
+    ];
+    const calls: any[] = [];
+    const fetchFn = jest.fn(async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("processed=eq.false")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => notif,
+          text: async (): Promise<string> => JSON.stringify(notif),
+        };
+      }
+      if (url.includes("/rest/v1/device_tokens")) {
+        return {
+          ok: false,
+          status: 500,
+          json: async (): Promise<any> => null,
+          text: async (): Promise<string> => "db error",
+        };
+      }
+      if (init?.method === "PATCH") {
+        return {
+          ok: true,
+          status: 200,
+          json: async (): Promise<any> => ({}),
+          text: async (): Promise<string> => "{}",
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        json: async (): Promise<any> => null,
+        text: async (): Promise<string> => "not found",
+      };
+    });
+
+    const res = await processNotificationsBatch({
+      fetchFn,
+      supabaseUrl: "https://supabase.test",
+      serviceKey: "key",
+    });
+
+    expect(res.results[0].success).toBe(false);
+    expect(res.results[0].reason).toBe(
+      "failed to fetch tokens (retries exhausted)",
+    );
+    const patchCall = calls.find(
+      (c) =>
+        c.init?.method === "PATCH" &&
+        c.url.includes("/rest/v1/notifications?id=eq.n17"),
+    );
+    expect(patchCall).toBeTruthy();
+    const body = JSON.parse(patchCall.init.body);
+    expect(body.processed).toBe(true);
+    expect(body.attempts).toBe(3);
+  });
 });

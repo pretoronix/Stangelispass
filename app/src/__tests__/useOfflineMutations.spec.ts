@@ -1,5 +1,9 @@
 import { renderHook, waitFor, act } from "@testing-library/react-native";
-import { useOfflineMutations } from "@/hooks/useOfflineMutations";
+import {
+  useOfflineMutations,
+  MAX_RETRIES,
+  getRetryDelayMs,
+} from "@/hooks/useOfflineMutations";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { reportError } from "@/utils/logger";
 
@@ -259,5 +263,109 @@ describe("useOfflineMutations", () => {
 
     await waitFor(() => expect(result.current.queue).toHaveLength(1));
     expect(result.current.isProcessing).toBe(false);
+  });
+
+  it("computes exponential backoff capped at 60s", () => {
+    expect(getRetryDelayMs(1)).toBe(2000);
+    expect(getRetryDelayMs(2)).toBe(4000);
+    expect(getRetryDelayMs(3)).toBe(8000);
+    expect(getRetryDelayMs(4)).toBe(16000);
+    expect(getRetryDelayMs(10)).toBe(60000);
+  });
+
+  it("increments retries, sets nextRetryAt, and skips until backoff elapses", async () => {
+    const nowSpy = jest.spyOn(Date, "now");
+    nowSpy.mockReturnValue(1_000_000);
+
+    try {
+      const storedQueue = [
+        {
+          id: "mutation-1",
+          type: "addBeer" as const,
+          data: { userId: "user1" },
+          timestamp: 999_000,
+        },
+      ];
+
+      (AsyncStorage.getItem as jest.Mock).mockResolvedValue(
+        JSON.stringify(storedQueue),
+      );
+
+      const { result } = await renderHook(() => useOfflineMutations());
+      await waitFor(() => expect(result.current.queue).toHaveLength(1));
+
+      const executor = jest.fn().mockRejectedValue(new Error("Network error"));
+
+      // First attempt fails -> retries = 1, nextRetryAt = 1_000_000 + 2000
+      await act(async () => {
+        await result.current.processQueue(executor);
+      });
+
+      expect(executor).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(result.current.queue[0]?.retries).toBe(1);
+        expect(result.current.queue[0]?.nextRetryAt).toBe(1_002_000);
+      });
+
+      // Attempt before nextRetryAt -> skipped
+      nowSpy.mockReturnValue(1_001_500);
+      await act(async () => {
+        await result.current.processQueue(executor);
+      });
+      expect(executor).toHaveBeenCalledTimes(1);
+
+      // Attempt after nextRetryAt -> retried
+      nowSpy.mockReturnValue(1_002_000);
+      await act(async () => {
+        await result.current.processQueue(executor);
+      });
+      expect(executor).toHaveBeenCalledTimes(2);
+      await waitFor(() => {
+        expect(result.current.queue[0]?.retries).toBe(2);
+        expect(result.current.queue[0]?.nextRetryAt).toBe(1_006_000);
+      });
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("drops mutation after reaching MAX_RETRIES", async () => {
+    const storedQueue = [
+      {
+        id: "mutation-max",
+        type: "addBeer" as const,
+        data: { userId: "user1" },
+        timestamp: Date.now() - 10_000,
+        retries: MAX_RETRIES - 1,
+        nextRetryAt: Date.now() - 1,
+      },
+    ];
+
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(
+      JSON.stringify(storedQueue),
+    );
+
+    const { result } = await renderHook(() => useOfflineMutations());
+    await waitFor(() => expect(result.current.queue).toHaveLength(1));
+
+    const executor = jest.fn().mockRejectedValue(new Error("Permanent failure"));
+    await act(async () => {
+      await result.current.processQueue(executor);
+    });
+
+    expect(executor).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(result.current.queue).toEqual([]);
+    });
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          mutationId: "mutation-max",
+          retries: MAX_RETRIES,
+          dropped: true,
+        }),
+      }),
+    );
   });
 });

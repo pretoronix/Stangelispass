@@ -175,6 +175,9 @@ export async function handleVerifyIapRequest(req: Request, deps: VerifyIapDeps):
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          // The REST API's first exposed schema is `api` (views); without this
+          // PostgREST looks for api.process_iap_transaction and returns 404.
+          "Content-Profile": "public",
           apikey: deps.config.serviceRoleKey,
           Authorization: `Bearer ${deps.config.serviceRoleKey}`,
         },
