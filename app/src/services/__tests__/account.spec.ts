@@ -8,10 +8,17 @@ import { deleteAccount } from "@/services/account";
  */
 const mockRpc = jest.fn();
 const mockUnregister = jest.fn();
+const mockFrom = jest.fn();
+const mockStorageRemove = jest.fn();
+const mockStorageFrom = jest.fn(() => ({ remove: mockStorageRemove }));
 
 jest.mock("@/services/client", () => ({
   supabase: {
     rpc: (...args: any[]) => mockRpc(...args),
+    from: (...args: any[]) => mockFrom(...args),
+    storage: {
+      from: (...args: any[]) => (mockStorageFrom as any)(...args),
+    },
   },
 }));
 
@@ -22,7 +29,16 @@ jest.mock("@/services/notifications", () => ({
 beforeEach(() => {
   mockRpc.mockReset();
   mockUnregister.mockReset();
+  mockFrom.mockReset();
+  mockStorageRemove.mockReset();
+  mockStorageFrom.mockClear();
   mockUnregister.mockResolvedValue(true);
+  mockStorageRemove.mockResolvedValue({ data: [], error: null });
+  mockFrom.mockReturnValue({
+    select: jest.fn(() => ({
+      eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+    })),
+  });
 });
 
 describe("services/account deleteAccount", () => {
@@ -93,5 +109,43 @@ describe("services/account deleteAccount", () => {
     });
 
     await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+  });
+
+  test("removes the user's event_moments storage objects before deleting", async () => {
+    const order: string[] = [];
+    const eq = jest.fn().mockResolvedValue({
+      data: [{ storage_path: "e1/a.jpg" }, { storage_path: "e1/b.jpg" }],
+      error: null,
+    });
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({ eq })),
+    });
+    mockStorageRemove.mockImplementationOnce(async () => {
+      order.push("storage_remove");
+      return { data: [], error: null };
+    });
+    mockRpc.mockImplementationOnce(async () => {
+      order.push("rpc");
+      return { data: { ok: true }, error: null };
+    });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(mockFrom).toHaveBeenCalledWith("event_moments");
+    expect(eq).toHaveBeenCalledWith("user_id", "u1");
+    expect(mockStorageFrom).toHaveBeenCalledWith("event-moments");
+    expect(mockStorageRemove).toHaveBeenCalledWith(["e1/a.jpg", "e1/b.jpg"]);
+    expect(order).toEqual(["storage_remove", "rpc"]);
+  });
+
+  test("still deletes account when moment storage cleanup throws", async () => {
+    mockFrom.mockImplementationOnce(() => {
+      throw new Error("missing table");
+    });
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(mockRpc).toHaveBeenCalledWith("delete_user_account", {
+      p_user_id: "u1",
+    });
   });
 });

@@ -7,8 +7,10 @@ import { useSendBroadcast } from "@/hooks/useNotificationsQuery";
 // Mock dependencies
 jest.mock("@/hooks/useNotificationsQuery");
 jest.mock("expo-haptics", () => ({
-  impactAsync: jest.fn(),
-  notificationAsync: jest.fn(),
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Heavy: "heavy", Medium: "medium", Light: "light" },
+  NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
 
 const mockMutate = jest.fn();
@@ -95,5 +97,38 @@ describe("BroadcastModal", () => {
 
     const sendButton = getByTestId("broadcast-send-button");
     expect(sendButton.props.accessibilityState?.disabled).toBe(false);
+  });
+
+  it("rejects objectionable broadcast messages with a friendly alert", async () => {
+    const mockMutateAsync = jest.fn();
+    mockUseSendBroadcast.mockReturnValue({
+      mutate: mockMutate,
+      mutateAsync: mockMutateAsync,
+      isPending: false,
+    } as any);
+
+    const { getByPlaceholderText, getByTestId } = await render(
+      <BroadcastModal
+        visible={true}
+        eventId="event-123"
+        senderId="user-123"
+        eventName="Test Event"
+        onClose={jest.fn()}
+      />,
+    );
+
+    const input = getByPlaceholderText("Type your message...");
+    await act(async () => {
+      await fireEvent.changeText(input, "fuck you");
+    });
+    await act(async () => {
+      await fireEvent.press(getByTestId("broadcast-send-button"));
+    });
+
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Please rephrase",
+      expect.any(String),
+    );
   });
 });

@@ -21,7 +21,13 @@ import {
 export type ModerationTarget = {
   /** Set when the sheet was opened on a comment. */
   commentId?: string;
-  userId: string;
+  /** Set when the sheet was opened on an event moment photo. */
+  momentId?: string;
+  /** Set when the sheet was opened on a group poll. */
+  pollId?: string;
+  /** Set when the sheet was opened on a VIP Spotlight quote. */
+  vipQuoteId?: string;
+  userId?: string | null;
   userName: string;
 };
 
@@ -30,9 +36,27 @@ type Props = {
   /** The viewer's active profile, used as the reporter. */
   reporterId?: string;
   onClose: () => void;
+  /** Optional hook after a report/block succeeds (e.g. close detail view). */
+  onActioned?: () => void;
 };
 
 type Step = { kind: "menu" } | { kind: "report"; targetType: ReportTargetType };
+
+const REPORT_LABEL: Record<ReportTargetType, string> = {
+  comment: "Report comment",
+  moment: "Report photo",
+  poll: "Report poll",
+  vip_quote: "Report quote",
+  profile: "Report member",
+};
+
+const REPORT_DONE_MESSAGE: Record<ReportTargetType, string> = {
+  comment: "The comment is now hidden for you. An admin will review it.",
+  moment: "The photo is now hidden for you. An admin will review it.",
+  poll: "The poll is now hidden for you. An admin will review it.",
+  vip_quote: "The quote is now hidden for you. An admin will review it.",
+  profile: "An admin will review this member. You can also block them.",
+};
 
 const REPORT_FAILED: Record<string, string> = {
   not_found: "This content no longer exists.",
@@ -42,10 +66,15 @@ const REPORT_FAILED: Record<string, string> = {
 };
 
 /**
- * Report / block actions for a comment and its author (App Store Guideline 1.2).
- * Opened by long-pressing a comment or tapping its "…" button.
+ * Report / block actions for user-generated content and its author
+ * (App Store Guideline 1.2).
  */
-export function ContentModerationSheet({ target, reporterId, onClose }: Props) {
+export function ContentModerationSheet({
+  target,
+  reporterId,
+  onClose,
+  onActioned,
+}: Props) {
   const [step, setStep] = useState<Step>({ kind: "menu" });
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState("");
@@ -69,9 +98,11 @@ export function ContentModerationSheet({ target, reporterId, onClose }: Props) {
   };
 
   const confirmBlock = () => {
+    if (!target.userId) return;
+    const blockedUserId = target.userId;
     Alert.alert(
       `Block ${target.userName}?`,
-      "Their comments will be hidden on this device. You can unblock them in Settings.",
+      "Their content will be hidden on this device. You can unblock them in Settings.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -79,12 +110,13 @@ export function ContentModerationSheet({ target, reporterId, onClose }: Props) {
           style: "destructive",
           onPress: () => {
             blockMutation.mutate(
-              { userId: target.userId, name: target.userName },
+              { userId: blockedUserId, name: target.userName },
               {
                 onError: () =>
                   Alert.alert("Error", "Could not block this member. Please try again."),
               },
             );
+            onActioned?.();
             onClose();
           },
         },
@@ -92,26 +124,38 @@ export function ContentModerationSheet({ target, reporterId, onClose }: Props) {
     );
   };
 
+  const resolveTargetId = (targetType: ReportTargetType): string | null => {
+    switch (targetType) {
+      case "comment":
+        return target.commentId ?? null;
+      case "moment":
+        return target.momentId ?? null;
+      case "poll":
+        return target.pollId ?? null;
+      case "vip_quote":
+        return target.vipQuoteId ?? null;
+      case "profile":
+        return target.userId ?? null;
+    }
+  };
+
   const submitReport = (targetType: ReportTargetType) => {
-    if (!reason || !requireProfile()) return;
+    const targetId = resolveTargetId(targetType);
+    if (!reason || !targetId || !requireProfile()) return;
     reportMutation.mutate(
       {
         reporterId: reporterId!,
         targetType,
-        targetId: targetType === "comment" ? target.commentId! : target.userId,
+        targetId,
         reason,
         note,
       },
       {
         onSuccess: (result) => {
           if (result.ok) {
+            onActioned?.();
             onClose();
-            Alert.alert(
-              "Thanks for reporting",
-              targetType === "comment"
-                ? "The comment is now hidden for you. An admin will review it."
-                : "An admin will review this member. You can also block them.",
-            );
+            Alert.alert("Thanks for reporting", REPORT_DONE_MESSAGE[targetType]);
           } else {
             Alert.alert("Report not sent", REPORT_FAILED[result.reason]);
           }
@@ -144,30 +188,67 @@ export function ContentModerationSheet({ target, reporterId, onClose }: Props) {
                 }
               />
             )}
-            <MenuRow
-              icon="person-remove-outline"
-              label={`Report ${target.userName}`}
-              testID="moderation-report-profile"
-              onPress={() =>
-                requireProfile() &&
-                setStep({ kind: "report", targetType: "profile" })
-              }
-            />
-            <MenuRow
-              icon="ban-outline"
-              label={`Block ${target.userName}`}
-              destructive
-              testID="moderation-block"
-              onPress={confirmBlock}
-            />
+            {target.momentId && (
+              <MenuRow
+                icon="flag-outline"
+                label="Report photo"
+                testID="moderation-report-moment"
+                onPress={() =>
+                  requireProfile() &&
+                  setStep({ kind: "report", targetType: "moment" })
+                }
+              />
+            )}
+            {target.pollId && (
+              <MenuRow
+                icon="flag-outline"
+                label="Report poll"
+                testID="moderation-report-poll"
+                onPress={() =>
+                  requireProfile() &&
+                  setStep({ kind: "report", targetType: "poll" })
+                }
+              />
+            )}
+            {target.vipQuoteId && (
+              <MenuRow
+                icon="flag-outline"
+                label="Report quote"
+                testID="moderation-report-vip-quote"
+                onPress={() =>
+                  requireProfile() &&
+                  setStep({ kind: "report", targetType: "vip_quote" })
+                }
+              />
+            )}
+            {!!target.userId && (
+              <MenuRow
+                icon="person-remove-outline"
+                label={`Report ${target.userName}`}
+                testID="moderation-report-profile"
+                onPress={() =>
+                  requireProfile() &&
+                  setStep({ kind: "report", targetType: "profile" })
+                }
+              />
+            )}
+            {!!target.userId && (
+              <MenuRow
+                icon="ban-outline"
+                label={`Block ${target.userName}`}
+                destructive
+                testID="moderation-block"
+                onPress={confirmBlock}
+              />
+            )}
             <MenuRow icon="close" label="Cancel" onPress={onClose} />
           </>
         ) : (
           <>
             <Text style={styles.title}>
-              {step.targetType === "comment"
-                ? "Report comment"
-                : `Report ${target.userName}`}
+              {step.targetType === "profile"
+                ? `Report ${target.userName}`
+                : REPORT_LABEL[step.targetType]}
             </Text>
             <Text style={styles.subtitle}>Why are you reporting this?</Text>
             {REPORT_REASONS.map((r) => (

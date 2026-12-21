@@ -1,5 +1,6 @@
 import { supabase } from "./client";
 import { User, NotificationPrefs, DEFAULT_NOTIFICATION_PREFS } from "./types";
+import { checkCommentText } from "./contentFilter";
 import { logExpected } from "@/utils/logger";
 
 // Re-export types for convenience
@@ -43,6 +44,11 @@ export const addUser = async (
   name: string,
   isAdmin: boolean = false,
 ): Promise<User | null> => {
+  const nameCheck = checkCommentText(name);
+  if (!nameCheck.ok) {
+    throw new Error(nameCheck.message);
+  }
+
   let shouldBeAdmin = isAdmin;
   try {
     // Ensure first user in an empty project becomes admin by default.

@@ -7,20 +7,30 @@ import {
   adminListReports,
   resolveReport,
   adminDeleteComment,
+  adminDeleteMoment,
+  adminDeletePoll,
+  adminDeleteVipQuote,
   filterVisibleComments,
+  filterVisibleItems,
 } from "@/services/moderation";
 
 /**
  * App Store Guideline 1.2: report, block and moderate user-generated content.
- * Server side: migration 20261219002000_ugc_reports_blocks.sql.
+ * Server side: migration 20261219002000_ugc_reports_blocks.sql &
+ * 20261221000100_appstore_compliance_hardening.sql.
  */
 const mockRpc = jest.fn();
 const mockFrom = jest.fn();
+const mockStorageRemove = jest.fn();
+const mockStorageFrom = jest.fn(() => ({ remove: mockStorageRemove }));
 
 jest.mock("@/services/client", () => ({
   supabase: {
     rpc: (...args: any[]) => mockRpc(...args),
     from: (...args: any[]) => mockFrom(...args),
+    storage: {
+      from: (...args: any[]) => (mockStorageFrom as any)(...args),
+    },
   },
 }));
 
@@ -32,6 +42,9 @@ jest.mock("@/utils/logger", () => ({
 beforeEach(() => {
   mockRpc.mockReset();
   mockFrom.mockReset();
+  mockStorageRemove.mockReset();
+  mockStorageFrom.mockClear();
+  mockStorageRemove.mockResolvedValue({ data: [], error: null });
 });
 
 describe("reportContent", () => {
@@ -121,18 +134,24 @@ describe("reportContent", () => {
 });
 
 describe("getMyReportedContent", () => {
-  test("splits reported targets into comment and profile ids", async () => {
+  test("splits reported targets into all 5 content buckets", async () => {
     mockRpc.mockResolvedValueOnce({
       data: [
         { target_type: "comment", target_id: "c1" },
         { target_type: "profile", target_id: "u2" },
         { target_type: "comment", target_id: "c2" },
+        { target_type: "moment", target_id: "m1" },
+        { target_type: "poll", target_id: "p1" },
+        { target_type: "vip_quote", target_id: "q1" },
       ],
       error: null,
     });
     await expect(getMyReportedContent()).resolves.toEqual({
       commentIds: ["c1", "c2"],
       profileIds: ["u2"],
+      momentIds: ["m1"],
+      pollIds: ["p1"],
+      vipQuoteIds: ["q1"],
     });
     expect(mockRpc).toHaveBeenCalledWith("list_my_reported_content");
   });
@@ -142,6 +161,9 @@ describe("getMyReportedContent", () => {
     await expect(getMyReportedContent()).resolves.toEqual({
       commentIds: [],
       profileIds: [],
+      momentIds: [],
+      pollIds: [],
+      vipQuoteIds: [],
     });
   });
 });
@@ -243,12 +265,35 @@ describe("admin moderation", () => {
     await expect(adminListReports()).rejects.toBeTruthy();
   });
 
-  test("resolveReport passes the action", async () => {
-    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
-    await resolveReport("r1", "delete_content");
+  test("resolveReport passes the action and cleans up moment storage", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, status: "actioned", storage_path: "e1/m1.jpg" },
+      error: null,
+    });
+    const result = await resolveReport("r1", "delete_content");
     expect(mockRpc).toHaveBeenCalledWith("resolve_content_report", {
       p_report_id: "r1",
       p_action: "delete_content",
+    });
+    expect(mockStorageFrom).toHaveBeenCalledWith("event-moments");
+    expect(mockStorageRemove).toHaveBeenCalledWith(["e1/m1.jpg"]);
+    expect(result).toEqual({
+      ok: true,
+      status: "actioned",
+      storagePath: "e1/m1.jpg",
+    });
+  });
+
+  test("resolveReport ignores storage cleanup failures", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, status: "actioned", storage_path: "e1/m2.jpg" },
+      error: null,
+    });
+    mockStorageRemove.mockRejectedValueOnce(new Error("storage down"));
+    await expect(resolveReport("r2", "delete_content")).resolves.toEqual({
+      ok: true,
+      status: "actioned",
+      storagePath: "e1/m2.jpg",
     });
   });
 
@@ -261,6 +306,55 @@ describe("admin moderation", () => {
     expect(mockRpc).toHaveBeenCalledWith("admin_delete_comment", {
       p_comment_id: "c1",
     });
+  });
+
+  test("adminDeleteMoment deletes metadata and removes storage object", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, deleted: true, storage_path: "e1/photo.jpg" },
+      error: null,
+    });
+    await expect(adminDeleteMoment("m1")).resolves.toEqual({
+      storagePath: "e1/photo.jpg",
+    });
+    expect(mockRpc).toHaveBeenCalledWith("admin_delete_moment", {
+      p_moment_id: "m1",
+    });
+    expect(mockStorageFrom).toHaveBeenCalledWith("event-moments");
+    expect(mockStorageRemove).toHaveBeenCalledWith(["e1/photo.jpg"]);
+  });
+
+  test("adminDeletePoll and adminDeleteVipQuote call their admin RPCs", async () => {
+    mockRpc.mockResolvedValueOnce({ data: { ok: true, deleted: true }, error: null });
+    await adminDeletePoll("p1");
+    expect(mockRpc).toHaveBeenCalledWith("admin_delete_poll", {
+      p_poll_id: "p1",
+    });
+
+    mockRpc.mockResolvedValueOnce({ data: { ok: true, deleted: true }, error: null });
+    await adminDeleteVipQuote("q1");
+    expect(mockRpc).toHaveBeenCalledWith("admin_delete_vip_quote", {
+      p_quote_id: "q1",
+    });
+  });
+});
+
+describe("filterVisibleItems", () => {
+  const items = [
+    { id: "i1", user_id: "u1" },
+    { id: "i2", user_id: "u2" },
+    { id: "i3", user_id: "u3" },
+    { id: "i4", user_id: null },
+  ];
+
+  test("hides items from blocked users and reported item ids while keeping null-author items", () => {
+    expect(filterVisibleItems(items, ["u2"], ["i3"]).map((i) => i.id)).toEqual([
+      "i1",
+      "i4",
+    ]);
+  });
+
+  test("returns the same array reference when nothing is hidden", () => {
+    expect(filterVisibleItems(items, [], [])).toBe(items);
   });
 });
 

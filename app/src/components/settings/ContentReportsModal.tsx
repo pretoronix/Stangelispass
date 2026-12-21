@@ -16,6 +16,7 @@ import { useContentReports, useResolveReport } from "@/hooks/useModeration";
 import {
   REPORT_REASONS,
   type ContentReport,
+  type ReportTargetType,
   type ResolveAction,
 } from "@/services/moderation";
 
@@ -27,9 +28,42 @@ interface ContentReportsModalProps {
 const reasonLabel = (reason: string) =>
   REPORT_REASONS.find((r) => r.value === reason)?.label ?? reason;
 
+const TARGET_META: Record<
+  ReportTargetType,
+  { label: string; deleteTitle?: string; deleteButton?: string; noun?: string }
+> = {
+  comment: {
+    label: "Comment",
+    deleteTitle: "Delete comment?",
+    deleteButton: "Delete comment",
+    noun: "comment",
+  },
+  profile: {
+    label: "Member",
+  },
+  moment: {
+    label: "Moment",
+    deleteTitle: "Delete moment?",
+    deleteButton: "Delete moment",
+    noun: "photo moment",
+  },
+  poll: {
+    label: "Poll",
+    deleteTitle: "Delete poll?",
+    deleteButton: "Delete poll",
+    noun: "poll",
+  },
+  vip_quote: {
+    label: "Quote",
+    deleteTitle: "Delete quote?",
+    deleteButton: "Delete quote",
+    noun: "VIP quote",
+  },
+};
+
 /**
  * Moderation queue for the admin identity (App Store Guideline 1.2): open
- * reports with "Delete comment" and "Dismiss". Authorization is enforced by
+ * reports with delete and dismiss actions. Authorization is enforced by
  * the admin_* RPCs, not by this screen.
  */
 export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
@@ -40,6 +74,7 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
   const resolve = useResolveReport();
 
   const act = (report: ContentReport, action: ResolveAction) => {
+    const meta = TARGET_META[report.targetType];
     const run = () =>
       resolve.mutate(
         { reportId: report.id, action },
@@ -48,10 +83,10 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
             Alert.alert("Error", "Could not update the report. Please try again."),
         },
       );
-    if (action === "delete_content") {
+    if (action === "delete_content" && meta?.deleteTitle) {
       Alert.alert(
-        "Delete comment?",
-        `This permanently deletes the comment by ${report.targetUserName || "this member"}.`,
+        meta.deleteTitle,
+        `This permanently deletes the ${meta.noun ?? "content"} by ${report.targetUserName || "this member"}.`,
         [
           { text: "Cancel", style: "cancel" },
           { text: "Delete", style: "destructive", onPress: run },
@@ -62,54 +97,57 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
     }
   };
 
-  const renderItem = ({ item }: { item: ContentReport }) => (
-    <View style={styles.item} testID={`report-${item.id}`}>
-      <View style={styles.itemHeader}>
-        <Text style={styles.itemType}>
-          {item.targetType === "comment" ? "Comment" : "Member"} ·{" "}
-          {reasonLabel(item.reason)}
+  const renderItem = ({ item }: { item: ContentReport }) => {
+    const meta = TARGET_META[item.targetType] ?? { label: item.targetType };
+    const isDeletable = item.targetType !== "profile" && !!meta.deleteButton;
+    return (
+      <View style={styles.item} testID={`report-${item.id}`}>
+        <View style={styles.itemHeader}>
+          <Text style={styles.itemType}>
+            {meta.label} · {reasonLabel(item.reason)}
+          </Text>
+          <Text style={styles.itemDate}>
+            {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+          </Text>
+        </View>
+        <Text style={styles.itemAuthor}>
+          {item.targetType !== "profile" ? "By " : ""}
+          {item.targetUserName || "Deleted member"}
         </Text>
-        <Text style={styles.itemDate}>
-          {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+        {item.targetType !== "profile" && !!item.targetText && (
+          <Text style={styles.itemText}>“{item.targetText}”</Text>
+        )}
+        {!item.targetExists && (
+          <Text style={styles.itemMuted}>Already deleted.</Text>
+        )}
+        {!!item.note && <Text style={styles.itemMuted}>Note: {item.note}</Text>}
+        <Text style={styles.itemMuted}>
+          Reported by {item.reporterName || "a member"}
         </Text>
-      </View>
-      <Text style={styles.itemAuthor}>
-        {item.targetType === "comment" ? "By " : ""}
-        {item.targetUserName || "Deleted member"}
-      </Text>
-      {item.targetType === "comment" && !!item.targetText && (
-        <Text style={styles.itemText}>“{item.targetText}”</Text>
-      )}
-      {!item.targetExists && (
-        <Text style={styles.itemMuted}>Already deleted.</Text>
-      )}
-      {!!item.note && <Text style={styles.itemMuted}>Note: {item.note}</Text>}
-      <Text style={styles.itemMuted}>
-        Reported by {item.reporterName || "a member"}
-      </Text>
-      <View style={styles.actions}>
-        {item.targetType === "comment" && item.targetExists && (
+        <View style={styles.actions}>
+          {isDeletable && item.targetExists && (
+            <Button
+              title={meta.deleteButton!}
+              variant="danger"
+              icon="trash-outline"
+              onPress={() => act(item, "delete_content")}
+              disabled={resolve.isPending}
+              style={styles.actionButton}
+              testID={`report-delete-${item.id}`}
+            />
+          )}
           <Button
-            title="Delete comment"
-            variant="danger"
-            icon="trash-outline"
-            onPress={() => act(item, "delete_content")}
+            title="Dismiss"
+            variant="secondary"
+            onPress={() => act(item, "dismiss")}
             disabled={resolve.isPending}
             style={styles.actionButton}
-            testID={`report-delete-${item.id}`}
+            testID={`report-dismiss-${item.id}`}
           />
-        )}
-        <Button
-          title="Dismiss"
-          variant="secondary"
-          onPress={() => act(item, "dismiss")}
-          disabled={resolve.isPending}
-          style={styles.actionButton}
-          testID={`report-dismiss-${item.id}`}
-        />
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <Modal

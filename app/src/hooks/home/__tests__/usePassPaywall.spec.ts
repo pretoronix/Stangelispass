@@ -11,6 +11,7 @@ jest.mock("@/hooks/iap/useIapPurchases", () => ({
 jest.mock("expo-router", () => ({ router: { push: (...a: any[]) => mockPush(...a) } }));
 
 import { usePassPaywall } from "@/hooks/home/usePassPaywall";
+import * as paymentsConfig from "@/config/payments";
 
 const user = { id: "a0000000-0000-4000-8000-0000000000a1" } as any;
 
@@ -36,14 +37,12 @@ describe("usePassPaywall", () => {
     return { title, message, buttons: buttons as any[], onPurchased };
   };
 
-  it("offers the in-app purchase first, with the localized price", async () => {
+  it("offers only in-app purchase and Cancel on iOS by default (Guideline 3.1.1)", async () => {
     const { title, message, buttons } = await open();
     expect(title).toBe("Event Pass Required");
     expect(message).toMatch(/buy an event pass/i);
-    expect(buttons[0].text).toBe("Buy Event Pass (CHF 4.00)");
     expect(buttons.map((b) => b.text)).toEqual([
       "Buy Event Pass (CHF 4.00)",
-      "Redeem Promo Code",
       "Cancel",
     ]);
   });
@@ -70,16 +69,28 @@ describe("usePassPaywall", () => {
     }
   });
 
-  it("opens Settings to redeem a free promo code", async () => {
-    const { buttons } = await open();
-    await act(async () => buttons[1].onPress());
-    expect(mockPush).toHaveBeenCalledWith("/settings");
+  it("shows Redeem Promo Code and opens Settings only when explicitly enabled", async () => {
+    const spy = jest
+      .spyOn(paymentsConfig, "isCustomCodeRedemptionEnabled")
+      .mockReturnValue(true);
+    try {
+      const { buttons } = await open();
+      expect(buttons.map((b) => b.text)).toEqual([
+        "Buy Event Pass (CHF 4.00)",
+        "Redeem Promo Code",
+        "Cancel",
+      ]);
+      await act(async () => buttons[1].onPress());
+      expect(mockPush).toHaveBeenCalledWith("/settings");
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("has no purchase button (and no price) when StoreKit products are unavailable", async () => {
     mockIap = { available: true, products: {}, buy: mockBuy };
     const { buttons, message } = await open();
-    expect(buttons.map((b) => b.text)).toEqual(["Redeem Promo Code", "Cancel"]);
+    expect(buttons.map((b) => b.text)).toEqual(["Cancel"]);
     expect(message).not.toMatch(/CHF/);
   });
 });

@@ -44,15 +44,24 @@ const makeWrapper = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetBlockedUsers.mockResolvedValue([]);
-  mockGetMyReportedContent.mockResolvedValue({ commentIds: [], profileIds: [] });
+  mockGetMyReportedContent.mockResolvedValue({
+    commentIds: [],
+    profileIds: [],
+    momentIds: [],
+    pollIds: [],
+    vipQuoteIds: [],
+  });
 });
 
 describe("useModeration", () => {
-  test("useHiddenContent combines blocked members and own reported comments", async () => {
+  test("useHiddenContent combines blocked members and own reported content", async () => {
     mockGetBlockedUsers.mockResolvedValue([{ userId: "u2", name: "Bob" }]);
     mockGetMyReportedContent.mockResolvedValue({
       commentIds: ["c9"],
-      profileIds: [],
+      profileIds: ["p2"],
+      momentIds: ["m1"],
+      pollIds: ["pl1"],
+      vipQuoteIds: ["q1"],
     });
     const { Wrapper } = makeWrapper();
     const { result } = await renderHook(() => useHiddenContent(), {
@@ -62,11 +71,15 @@ describe("useModeration", () => {
       expect(result.current).toEqual({
         blockedUserIds: ["u2"],
         reportedCommentIds: ["c9"],
+        reportedProfileIds: ["p2"],
+        reportedMomentIds: ["m1"],
+        reportedPollIds: ["pl1"],
+        reportedVipQuoteIds: ["q1"],
       }),
     );
   });
 
-  test("a successful report hides the comment for the reporter immediately", async () => {
+  test("a successful report hides the content for the reporter immediately", async () => {
     mockReportContent.mockResolvedValue({ ok: true });
     // Keep the refetch from overwriting the optimistic entry.
     mockGetMyReportedContent.mockImplementation(
@@ -88,7 +101,32 @@ describe("useModeration", () => {
 
     expect(
       client.getQueryData(MODERATION_QUERY_KEYS.myReports),
-    ).toEqual({ commentIds: ["c1"], profileIds: [] });
+    ).toEqual({
+      commentIds: ["c1"],
+      profileIds: [],
+      momentIds: [],
+      pollIds: [],
+      vipQuoteIds: [],
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        reporterId: "p1",
+        targetType: "moment",
+        targetId: "m1",
+        reason: "inappropriate",
+      });
+    });
+
+    expect(
+      client.getQueryData(MODERATION_QUERY_KEYS.myReports),
+    ).toEqual({
+      commentIds: ["c1"],
+      profileIds: [],
+      momentIds: ["m1"],
+      pollIds: [],
+      vipQuoteIds: [],
+    });
   });
 
   test("a refused report hides nothing", async () => {

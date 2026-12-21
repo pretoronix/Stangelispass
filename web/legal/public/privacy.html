@@ -22,7 +22,7 @@
 
   <main>
     <h1>Datenschutzerklärung für Stängelispass</h1>
-    <p class="updated">Zuletzt aktualisiert: 21. August 2026</p>
+    <p class="updated">Zuletzt aktualisiert: 21. Dezember 2026</p>
 
     <h2>Verantwortlicher</h2>
     <p>
@@ -34,8 +34,10 @@
     <h2>Übersicht</h2>
     <p>
       Stängelispass erfasst und speichert Daten, die für die Funktion der App erforderlich sind:
-      Benutzerprofile innerhalb der App, Bier-Logs, Event-Mitgliedschaften und Kommentare.
-      Diese Daten werden in Supabase (PostgreSQL) gespeichert.
+      Benutzerprofile innerhalb der App, Bier-Logs, Event-Mitgliedschaften, Kommentare,
+      Event Moments (Gruppenfotos &amp; Bildunterschriften), Gruppenumfragen (Polls),
+      VIP-Spotlight-Zitate sowie Moderationsdaten (Meldungen und Blockierungen).
+      Diese Daten werden in Supabase (PostgreSQL sowie ein privater Supabase-Storage-Bucket für Gruppenfotos) gespeichert.
     </p>
 
     <h2>Welche Daten wir erfassen</h2>
@@ -50,6 +52,16 @@
         diese Angaben sind Gesundheitsdaten und werden in Leaderboards für alle Nutzenden sichtbar dargestellt.</li>
       <li><strong>Geräte-ID (Push-Token)</strong>: Erforderlich für Push-Benachrichtigungen (optional).</li>
       <li><strong>Kommentare und Toasts</strong>: Von Ihnen verfasste Inhalte, für andere Nutzende sichtbar.</li>
+      <li><strong>Event Moments (Gruppenfotos &amp; Bildunterschriften)</strong>: Optionale Gruppenfotos, die mit der
+        In-App-Kamera aufgenommen werden, inklusive optionaler Bildunterschrift. Die Fotos werden in einem privaten
+        Supabase-Storage-Bucket (<code>event-moments</code>) gespeichert und Teilnehmenden des jeweiligen Events
+        ausschliesslich über kurzlebige, signierte URLs bereitgestellt.</li>
+      <li><strong>Gruppenumfragen (Polls) und VIP-Spotlight-Zitate</strong>: Optionale Fragen, Antwortoptionen,
+        Stimmen, VIP-Titel und Zitate, die während eines Events erfasst werden.</li>
+      <li><strong>Meldungen &amp; Blockierungen (Moderation)</strong>: Zur Durchsetzung der App-Store-Richtlinie 1.2
+        speichern wir Metadaten gemeldeter Inhalte (Snapshot des gemeldeten Textes, Meldegrund, optionale Notiz) sowie
+        Blockierungen in Supabase (<code>content_reports</code>, <code>user_blocks</code>); Ihre Blockierliste wird
+        zusätzlich lokal auf dem Gerät geführt.</li>
       <li><strong>App-Inhalte</strong>: Event-Teilnahmen und Achievements. Diese werden nicht ausgewertet oder analysiert.</li>
       <li><strong>Kaufhistorie</strong>: Bei In-App-Käufen (Event-Pass, Lifetime-Pass) speichern wir Produkt,
         App-Store-Transaktions-ID, Datum und Umgebung, verknüpft mit Ihrem Profil. Zahlungsdaten erhalten wir nicht;
@@ -59,11 +71,19 @@
 
     <h3>Kamera und Fotomediathek</h3>
     <ul>
-      <li><strong>Kamera</strong>: Wird ausschliesslich zum Scannen von QR-Codes verwendet (Event beitreten, Bier-Stempel
-        einlösen). Es werden keine Fotos oder Videos aufgenommen, gespeichert oder übertragen.</li>
-      <li><strong>Fotomediathek</strong>: Wird nur beschrieben, wenn Sie eine Event-Sharecard aktiv über den
-        Teilen-Dialog sichern. Bestehende Fotos werden weder gelesen noch übertragen.</li>
+      <li><strong>Kamera</strong>: Wird (a) zum Scannen von QR-Codes verwendet (Event beitreten, Bier-Stempel einlösen)
+        und (b) optional zur Aufnahme von Gruppenfotos für Event Moments. Aufgenommene Moment-Fotos werden in einen
+        privaten Supabase-Storage-Bucket hochgeladen und für die Teilnehmenden des jeweiligen Events sichtbar gemacht.</li>
+      <li><strong>Fotomediathek</strong>: Wird nur beschrieben, wenn Sie eine Event-Sharecard oder ein Moment-Foto
+        aktiv speichern möchten. Bestehende Fotos aus Ihrer Mediathek werden weder gelesen noch hochgeladen.</li>
     </ul>
+
+    <h3>Lokaler Inhaltsfilter</h3>
+    <p>
+      Vor dem Absenden prüft die App Kommentare, Bildunterschriften von Event Moments, Umfragetexte,
+      VIP-Spotlight-Zitate sowie Profil- und Eventnamen mit einem einfachen lokalen Filter auf anstössige Sprache.
+      Die Prüfung erfolgt direkt auf Ihrem Gerät; es findet keine externe KI-Auswertung statt.
+    </p>
 
     <h3>Keine Analyse- oder Tracking-Dienste</h3>
     <p>
@@ -74,9 +94,11 @@
     <h2>Sichtbarkeit für andere Nutzende</h2>
     <p>
       Stängelispass ist bewusst als gemeinsame Runde konzipiert und arbeitet ohne persönliche Anmeldung. Das hat eine
-      Konsequenz, die wir offenlegen: <strong>Profile, erfasste Biere, Achievements, Kommentare und Leaderboards sind
-      für alle Nutzenden der App sichtbar</strong>, und ein Profil kann in den Einstellungen von jedem Gerät ausgewählt
-      werden, das die App installiert hat. Geteilte Leaderboard-Links sind ohne Zugangskontrolle abrufbar.
+      Konsequenz, die wir offenlegen: <strong>Profile, erfasste Biere, Achievements, Kommentare, Umfragen,
+      VIP-Spotlight-Zitate und Leaderboards sind für alle Nutzenden der App sichtbar</strong>, und ein Profil kann in
+      den Einstellungen von jedem Gerät ausgewählt werden, das die App installiert hat. Event-Moments-Fotos sind über
+      kurzlebige, signierte URLs für Teilnehmende des jeweiligen Events abrufbar. Geteilte Leaderboard-Links sind ohne
+      Zugangskontrolle abrufbar.
     </p>
     <p>
       Erfassen Sie deshalb nur Angaben, die Sie in Ihrer Runde teilen möchten. Gewicht und Geschlecht sind optional;
@@ -86,7 +108,8 @@
     <h2>Zweck der Datenverarbeitung</h2>
     <p>
       Die Daten werden ausschliesslich verwendet, um die Kernfunktionen der App bereitzustellen:
-      Echtzeit-Leaderboards, Event-Verwaltung, Kommentare und Push-Benachrichtigungen.
+      Echtzeit-Leaderboards, Event-Verwaltung, Kommentare, Event Moments, Gruppenumfragen, VIP-Spotlight,
+      Push-Benachrichtigungen sowie die Moderation gemeldeter Inhalte und Blockierungen.
     </p>
 
     <h2>Rechtsgrundlage</h2>
@@ -98,7 +121,8 @@
 
     <h2>Drittanbieter</h2>
     <ul>
-      <li><strong>Supabase</strong>: Cloud-Datenbank und Hosting der Backend-Dienste.</li>
+      <li><strong>Supabase</strong>: Cloud-Datenbank, Dateispeicher (privater Storage-Bucket
+        <code>event-moments</code>) und Hosting der Backend-Dienste.</li>
       <li><strong>Expo</strong>: Build- und Update-Infrastruktur sowie Expo Push Service zur Zustellung von
         Push-Benachrichtigungen (erhält den Push-Token).</li>
       <li><strong>Apple</strong>: Abwicklung von In-App-Käufen über den App Store (eigene Datenschutzerklärung von Apple).</li>
@@ -121,7 +145,9 @@
       Sie können Ihr Profil jederzeit direkt in der App löschen:
       <strong>Einstellungen → Account → „Delete Account“</strong>. Die Löschung erfolgt nach einer zweifachen
       Bestätigung sofort und endgültig und umfasst Profil (inkl. Gewicht und Geschlecht), alle erfassten Biere und
-      Bier-Stempel, Achievements, Wall-of-Fame-Einträge, Kommentare, Toasts, Event-Mitgliedschaften und Push-Token.
+      Bier-Stempel, Achievements, Wall-of-Fame-Einträge, Kommentare, Toasts, hochgeladene Event-Moment-Fotos
+      (einschliesslich Entfernung der Bilddateien aus Supabase Storage), von Ihnen erstellte Umfragen und abgegebene
+      Stimmen, VIP-Spotlight-Zitate, Event-Mitgliedschaften und Push-Token.
     </p>
     <p>
       Events, die Sie gestartet haben, bleiben für die übrigen Teilnehmenden bestehen, weil daran deren Daten hängen;

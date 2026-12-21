@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Alert, type AlertButton } from "react-native";
 import type { User } from "@/services/supabase";
+import { isCustomCodeRedemptionEnabled } from "@/config/payments";
 import { getNoEventCreditsMessage } from "@/services/iap";
 import { useIapPurchases } from "@/hooks/iap/useIapPurchases";
 
@@ -17,7 +18,8 @@ interface UsePassPaywallProps {
 
 /**
  * "Event pass required" prompt shown when a round cannot start. The in-app
- * purchase comes first; free promo codes (giveaways) are a secondary option.
+ * purchase comes first; custom promo code redemption is hidden on iOS App
+ * Store builds by default (Guideline 3.1.1).
  * `onPurchased` runs after a server-confirmed purchase, e.g. to start the round.
  */
 export function usePassPaywall({ currentUser, refreshUsers }: UsePassPaywallProps) {
@@ -37,7 +39,9 @@ export function usePassPaywall({ currentUser, refreshUsers }: UsePassPaywallProp
           },
         });
       }
-      buttons.push({ text: "Redeem Promo Code", onPress: openSettings });
+      if (isCustomCodeRedemptionEnabled()) {
+        buttons.push({ text: "Redeem Promo Code", onPress: openSettings });
+      }
       buttons.push({ text: "Cancel", style: "cancel" });
 
       Alert.alert("Event Pass Required", getNoEventCreditsMessage(canBuy), buttons);

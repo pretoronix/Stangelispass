@@ -20,8 +20,8 @@
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Stängelispass uses the camera to scan QR codes to join events or log beers, and to snap optional group photos for your event moment strip.",
-        "NSPhotoLibraryAddUsageDescription": "Stängelispass saves your event share card as an image to your photo library when you choose \"Save to Photos\" in the share sheet.",
-        "NSPhotoLibraryUsageDescription": "Stängelispass requests photo library access only to save your event share card there. The app does not read or upload any existing photos.",
+        "NSPhotoLibraryAddUsageDescription": "Stängelispass saves event share cards and event moment photos to your photo library when you choose to save them.",
+        "NSPhotoLibraryUsageDescription": "Stängelispass requests photo library access only to save event share cards and event moment photos there. The app does not read or upload any existing photos.",
         "UIBackgroundModes": [
           "remote-notification"
         ]
@@ -64,6 +64,14 @@
           },
           {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
@@ -114,7 +122,25 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Stängelispass uses the camera to scan QR codes to join events or log beers, and to snap optional group photos for your event moment strip.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useSendBroadcast } from "@/hooks/useNotificationsQuery";
+import { checkCommentText } from "@/services/contentFilter";
 import { BroadcastMessageInput } from "@/components/notifications/BroadcastMessageInput";
 import { BroadcastActions } from "@/components/notifications/BroadcastActions";
 import { broadcastModalStyles as styles } from "@/components/notifications/broadcastModalStyles";
@@ -44,12 +45,19 @@ export function BroadcastModal({
   const handleSend = useCallback(async () => {
     if (!isValid || sendBroadcast.isPending) return;
 
+    const trimmed = message.trim();
+    const contentCheck = checkCommentText(trimmed);
+    if (!contentCheck.ok) {
+      Alert.alert("Please rephrase", contentCheck.message);
+      return;
+    }
+
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
       const result = await sendBroadcast.mutateAsync({
         eventId,
-        message: message.trim(),
+        message: trimmed,
         senderId,
       });
 

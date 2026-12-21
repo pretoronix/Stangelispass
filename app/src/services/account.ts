@@ -43,6 +43,30 @@ export const deleteAccount = async (
     }
   }
 
+  // Best-effort cleanup of uploaded moment photos before the DB rows cascade.
+  try {
+    const fromFn = (supabase as any)?.from;
+    if (typeof fromFn === "function") {
+      const table = fromFn.call(supabase, "event_moments");
+      if (table && typeof table.select === "function") {
+        const { data: moments, error: momentsError } = await table
+          .select("storage_path")
+          .eq("user_id", userId);
+        if (!momentsError && Array.isArray(moments) && moments.length > 0) {
+          const paths = moments
+            .map((m: { storage_path?: string | null }) => m?.storage_path)
+            .filter((p): p is string => typeof p === "string" && p.length > 0);
+          const storage = (supabase as any)?.storage;
+          if (paths.length > 0 && storage && typeof storage.from === "function") {
+            await storage.from("event-moments").remove(paths);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    reportError(e as Error, { scope: "account", action: "cleanup_moments" });
+  }
+
   try {
     const { data, error } = await (supabase as any).rpc("delete_user_account", {
       p_user_id: userId,

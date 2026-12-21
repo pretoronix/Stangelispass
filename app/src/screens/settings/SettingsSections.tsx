@@ -39,6 +39,7 @@ import {
   BlockedMembersSection,
 } from "@/components/settings";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
+import { isCustomCodeRedemptionEnabled } from "@/config/payments";
 
 // Die Versionsnummer kommt aus app.json, damit Footer und Store-Version nicht
 // auseinanderlaufen (der Footer zeigte fest verdrahtet v1.5.0 bei App-Version 1.0.0).
@@ -173,40 +174,44 @@ export function SettingsSections({
         />
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Lifetime Pass</Text>
-        <LifetimePassSection
-          isAdmin={isAdmin}
-          currentUser={currentUser}
-          users={users}
-          codes={lifetimePasses.codes}
-          loading={lifetimePasses.loading}
-          generating={lifetimePasses.generating}
-          redeeming={lifetimePasses.redeeming}
-          redeemCode={lifetimePasses.redeemCode}
-          setRedeemCode={lifetimePasses.setRedeemCode}
-          onGenerateCode={lifetimePasses.handleGenerateCode}
-          onRedeemCode={lifetimePasses.handleRedeemCode}
-          onRefresh={lifetimePasses.refreshCodes}
-        />
-      </View>
+      {isCustomCodeRedemptionEnabled() && (
+        <>
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Lifetime Pass</Text>
+            <LifetimePassSection
+              isAdmin={isAdmin}
+              currentUser={currentUser}
+              users={users}
+              codes={lifetimePasses.codes}
+              loading={lifetimePasses.loading}
+              generating={lifetimePasses.generating}
+              redeeming={lifetimePasses.redeeming}
+              redeemCode={lifetimePasses.redeemCode}
+              setRedeemCode={lifetimePasses.setRedeemCode}
+              onGenerateCode={lifetimePasses.handleGenerateCode}
+              onRedeemCode={lifetimePasses.handleRedeemCode}
+              onRefresh={lifetimePasses.refreshCodes}
+            />
+          </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Promo Codes</Text>
-        <PromoCodeSection
-          isAdmin={isAdmin}
-          currentUser={currentUser}
-          codes={eventPasses.promoCodes}
-          loading={eventPasses.loadingCodes}
-          generating={eventPasses.generating}
-          redeeming={eventPasses.redeeming}
-          redeemCode={eventPasses.redeemCode}
-          setRedeemCode={eventPasses.setRedeemCode}
-          onGenerateCode={eventPasses.handleGeneratePromoCode}
-          onRedeemCode={eventPasses.handleRedeemPromoCode}
-          onRefresh={eventPasses.refreshPromoCodes}
-        />
-      </View>
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Promo Codes</Text>
+            <PromoCodeSection
+              isAdmin={isAdmin}
+              currentUser={currentUser}
+              codes={eventPasses.promoCodes}
+              loading={eventPasses.loadingCodes}
+              generating={eventPasses.generating}
+              redeeming={eventPasses.redeeming}
+              redeemCode={eventPasses.redeemCode}
+              setRedeemCode={eventPasses.setRedeemCode}
+              onGenerateCode={eventPasses.handleGeneratePromoCode}
+              onRedeemCode={eventPasses.handleRedeemPromoCode}
+              onRefresh={eventPasses.refreshPromoCodes}
+            />
+          </View>
+        </>
+      )}
 
       {currentUser && (
         <View style={styles.section}>

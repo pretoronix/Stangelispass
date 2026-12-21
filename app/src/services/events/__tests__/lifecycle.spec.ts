@@ -136,6 +136,20 @@ describe("services/events/lifecycle", () => {
     expect(mockEventsInsert).toHaveBeenCalled();
   });
 
+  it("startEventInSupabase rejects objectionable event names", async () => {
+    const { startEventInSupabase } = require("../lifecycle");
+
+    await expect(
+      startEventInSupabase({
+        name: "fuck night",
+        userId: "u1",
+        passType: "free",
+      }),
+    ).rejects.toThrow();
+
+    expect(mockEventsInsert).not.toHaveBeenCalled();
+  });
+
   it("closeEventInSupabase inserts wall_of_fame, tolerates snapshot errors, and updates event", async () => {
     mockCreateLeaderEventSnapshot.mockRejectedValueOnce(new Error("snap"));
 

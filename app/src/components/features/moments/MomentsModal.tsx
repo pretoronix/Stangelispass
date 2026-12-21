@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,12 @@ import {
   uploadEventMoment,
   type EventMoment,
 } from "@/services/moments";
+import { useHiddenContent } from "@/hooks/useModeration";
+import { filterVisibleItems } from "@/services/moderation";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
 
 interface MomentsModalProps {
   visible: boolean;
@@ -62,6 +68,18 @@ export function MomentsModal({
   const [saveToCameraRoll, setSaveToCameraRoll] = useState(true);
   const [selectedMoment, setSelectedMoment] = useState<EventMoment | null>(
     null,
+  );
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
+  const hiddenContent = useHiddenContent();
+  const visibleMoments = useMemo(
+    () =>
+      filterVisibleItems(
+        moments,
+        hiddenContent.blockedUserIds,
+        hiddenContent.reportedMomentIds,
+      ),
+    [moments, hiddenContent.blockedUserIds, hiddenContent.reportedMomentIds],
   );
 
   const loadMoments = useCallback(async () => {
@@ -219,6 +237,8 @@ export function MomentsModal({
   const canDeleteSelected =
     !!selectedMoment &&
     (canManageEvent || selectedMoment.user_id === currentUserId);
+  const canReportSelected =
+    !!selectedMoment && selectedMoment.user_id !== currentUserId;
 
   return (
     <Modal
@@ -371,6 +391,22 @@ export function MomentsModal({
                     disabled={busyAction}
                     testID="moments.share"
                   />
+                  {canReportSelected && selectedMoment && (
+                    <Button
+                      title="Report / Block"
+                      icon="flag-outline"
+                      variant="ghost"
+                      onPress={() =>
+                        setModerationTarget({
+                          momentId: selectedMoment.id,
+                          userId: selectedMoment.user_id,
+                          userName: "this member",
+                        })
+                      }
+                      disabled={busyAction}
+                      testID="moments.report"
+                    />
+                  )}
                   {canDeleteSelected && (
                     <Button
                       title="Delete"
@@ -397,13 +433,13 @@ export function MomentsModal({
                     color={colors.primary}
                     style={styles.loader}
                   />
-                ) : moments.length === 0 ? (
+                ) : visibleMoments.length === 0 ? (
                   <Text style={styles.emptyText}>
                     No moments yet. Snap the first group memory of the night!
                   </Text>
                 ) : (
                   <View style={styles.grid}>
-                    {moments.map((m) => (
+                    {visibleMoments.map((m) => (
                       <Pressable
                         key={m.id}
                         style={styles.thumbCard}
@@ -441,6 +477,15 @@ export function MomentsModal({
           </View>
         </View>
       )}
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUserId}
+        onClose={() => setModerationTarget(null)}
+        onActioned={() => {
+          setSelectedMoment(null);
+          setMode("strip");
+        }}
+      />
     </Modal>
   );
 }

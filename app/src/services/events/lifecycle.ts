@@ -1,6 +1,7 @@
 import { supabase } from "../client";
 import { Event } from "../types";
 import { isMissingTableError } from "../helpers";
+import { checkCommentText } from "../contentFilter";
 import { createLeaderEventSnapshot } from "./leaderSnapshots";
 import { reportError } from "@/utils/logger";
 import { getPassExpiresAt } from "@/providers/appProviderUtils";
@@ -18,6 +19,11 @@ export async function startEventInSupabase({
   passType,
   beerPrice,
 }: StartEventInput): Promise<Event> {
+  const nameCheck = checkCommentText(name);
+  if (!nameCheck.ok) {
+    throw new Error(nameCheck.message);
+  }
+
   let resolvedPassType: Event["pass_type"] = passType;
 
   if (passType !== "free") {

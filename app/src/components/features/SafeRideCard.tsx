@@ -39,7 +39,7 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
   // — das funktioniert unabhängig vom Land, in dem die App benutzt wird.
   const findTaxi = () => {
     const url = Platform.select({
-      ios: "http://maps.apple.com/?q=Taxi",
+      ios: "https://maps.apple.com/?q=Taxi",
       android: "geo:0,0?q=Taxi",
       default: "https://www.google.com/maps/search/Taxi",
     }) as string;

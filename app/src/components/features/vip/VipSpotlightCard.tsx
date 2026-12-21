@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Modal,
@@ -22,6 +22,12 @@ import {
   setEventVip,
   type VipQuote,
 } from "@/services/vipSpotlight";
+import { useHiddenContent } from "@/hooks/useModeration";
+import { filterVisibleItems } from "@/services/moderation";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
 
 interface VipMemberOption {
   userId: string;
@@ -54,6 +60,18 @@ export function VipSpotlightCard({
   const [showPicker, setShowPicker] = useState(false);
   const [draftTitle, setDraftTitle] = useState(vipTitle || "Groom");
   const [savingVip, setSavingVip] = useState(false);
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
+  const hiddenContent = useHiddenContent();
+  const visibleQuotes = useMemo(
+    () =>
+      filterVisibleItems(
+        quotes.map((q) => ({ ...q, user_id: q.author_id })),
+        hiddenContent.blockedUserIds,
+        hiddenContent.reportedVipQuoteIds,
+      ),
+    [quotes, hiddenContent.blockedUserIds, hiddenContent.reportedVipQuoteIds],
+  );
 
   const vipMember = vipUserId
     ? members.find((m) => m.userId === vipUserId)
@@ -160,9 +178,9 @@ export function VipSpotlightCard({
 
           <Text style={styles.vipName}>{vipMember?.name || "VIP"}</Text>
 
-          {quotes[0] && (
+          {visibleQuotes[0] && (
             <Text style={styles.featuredQuote} numberOfLines={expanded ? 0 : 2}>
-              “{quotes[0].quote}”
+              “{visibleQuotes[0].quote}”
             </Text>
           )}
 
@@ -177,7 +195,7 @@ export function VipSpotlightCard({
               color={colors.primary}
             />
             <Text style={styles.toggleText}>
-              Quote Wall ({quotes.length})
+              Quote Wall ({visibleQuotes.length})
             </Text>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
@@ -214,30 +232,59 @@ export function VipSpotlightCard({
                 </View>
               )}
 
-              {quotes.length === 0 ? (
+              {visibleQuotes.length === 0 ? (
                 <Text style={styles.noQuotesText}>
                   No quotes yet. Capture the best line of the night!
                 </Text>
               ) : (
-                quotes.map((q) => {
+                visibleQuotes.map((q) => {
                   const canDelete =
                     canManageEvent ||
                     (!!currentUserId && q.author_id === currentUserId);
+                  const canReport =
+                    !!currentUserId && q.author_id !== currentUserId;
+                  const authorName = q.author_id
+                    ? members.find((m) => m.userId === q.author_id)?.name ||
+                      "this member"
+                    : "this member";
                   return (
                     <View key={q.id} style={styles.quoteItem}>
                       <Text style={styles.quoteText}>“{q.quote}”</Text>
-                      {canDelete && (
-                        <Pressable
-                          onPress={() => handleDeleteQuote(q.id)}
-                          testID={`vip.delete_quote.${q.id}`}
-                        >
-                          <Ionicons
-                            name="trash-outline"
-                            size={14}
-                            color={colors.textMuted}
-                          />
-                        </Pressable>
-                      )}
+                      <View style={styles.quoteActions}>
+                        {canReport && (
+                          <Pressable
+                            onPress={() =>
+                              setModerationTarget({
+                                vipQuoteId: q.id,
+                                userId: q.author_id,
+                                userName: authorName,
+                              })
+                            }
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Report quote"
+                            testID={`vip.report_quote.${q.id}`}
+                          >
+                            <Ionicons
+                              name="flag-outline"
+                              size={14}
+                              color={colors.textMuted}
+                            />
+                          </Pressable>
+                        )}
+                        {canDelete && (
+                          <Pressable
+                            onPress={() => handleDeleteQuote(q.id)}
+                            testID={`vip.delete_quote.${q.id}`}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={14}
+                              color={colors.textMuted}
+                            />
+                          </Pressable>
+                        )}
+                      </View>
                     </View>
                   );
                 })
@@ -328,6 +375,11 @@ export function VipSpotlightCard({
           </View>
         </View>
       </Modal>
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUserId ?? undefined}
+        onClose={() => setModerationTarget(null)}
+      />
     </Card>
   );
 }
@@ -441,6 +493,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 8,
     borderRadius: 8,
+    gap: spacing.sm,
+  },
+  quoteActions: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm,
   },
   quoteText: {

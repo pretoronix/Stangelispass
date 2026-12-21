@@ -12,7 +12,12 @@ import { reportError } from "@/utils/logger";
  *   - admin_* / resolve_content_report(): admin identity only.
  */
 
-export type ReportTargetType = "comment" | "profile";
+export type ReportTargetType =
+  | "comment"
+  | "profile"
+  | "moment"
+  | "poll"
+  | "vip_quote";
 export type ReportReason = "spam" | "harassment" | "inappropriate" | "other";
 export type ReportStatus = "open" | "dismissed" | "actioned";
 export type ResolveAction = "dismiss" | "delete_content";
@@ -42,6 +47,40 @@ export type ReportContentResult =
 export type MyReportedContent = {
   commentIds: string[];
   profileIds: string[];
+  momentIds: string[];
+  pollIds: string[];
+  vipQuoteIds: string[];
+};
+
+export type ResolveReportResult = {
+  ok?: boolean;
+  status?: string;
+  storagePath?: string | null;
+};
+
+const EMPTY_REPORTED_CONTENT: MyReportedContent = {
+  commentIds: [],
+  profileIds: [],
+  momentIds: [],
+  pollIds: [],
+  vipQuoteIds: [],
+};
+
+const removeMomentStorageObject = async (
+  storagePath: string | null | undefined,
+): Promise<void> => {
+  if (!storagePath) return;
+  try {
+    const storage = (supabase as any)?.storage;
+    if (storage && typeof storage.from === "function") {
+      await storage.from("event-moments").remove([storagePath]);
+    }
+  } catch (e) {
+    reportError(e as Error, {
+      scope: "moderation",
+      action: "remove_moment_storage",
+    });
+  }
 };
 
 export type BlockedUser = { userId: string; name: string | null };
@@ -106,7 +145,7 @@ export const reportContent = async (
 export const getMyReportedContent = async (): Promise<MyReportedContent> => {
   const { data, error } = await rpc("list_my_reported_content");
   if (error) {
-    if (isMissingFunctionError(error)) return { commentIds: [], profileIds: [] };
+    if (isMissingFunctionError(error)) return { ...EMPTY_REPORTED_CONTENT };
     throw error;
   }
   const rows = (data as { target_type: string; target_id: string }[]) || [];
@@ -116,6 +155,15 @@ export const getMyReportedContent = async (): Promise<MyReportedContent> => {
       .map((r) => r.target_id),
     profileIds: rows
       .filter((r) => r.target_type === "profile")
+      .map((r) => r.target_id),
+    momentIds: rows
+      .filter((r) => r.target_type === "moment")
+      .map((r) => r.target_id),
+    pollIds: rows
+      .filter((r) => r.target_type === "poll")
+      .map((r) => r.target_id),
+    vipQuoteIds: rows
+      .filter((r) => r.target_type === "vip_quote")
       .map((r) => r.target_id),
   };
 };
@@ -175,12 +223,26 @@ export const adminListReports = async (
 export const resolveReport = async (
   reportId: string,
   action: ResolveAction,
-): Promise<void> => {
-  const { error } = await rpc("resolve_content_report", {
+): Promise<ResolveReportResult> => {
+  const { data, error } = await rpc("resolve_content_report", {
     p_report_id: reportId,
     p_action: action,
   });
   if (error) throw error;
+  const payload = data as {
+    ok?: boolean;
+    status?: string;
+    storage_path?: string | null;
+  } | null;
+  const storagePath = payload?.storage_path ?? null;
+  if (action === "delete_content" && storagePath) {
+    await removeMomentStorageObject(storagePath);
+  }
+  return {
+    ok: payload?.ok,
+    status: payload?.status,
+    storagePath,
+  };
 };
 
 export const adminDeleteComment = async (commentId: string): Promise<void> => {
@@ -188,6 +250,54 @@ export const adminDeleteComment = async (commentId: string): Promise<void> => {
     p_comment_id: commentId,
   });
   if (error) throw error;
+};
+
+export const adminDeleteMoment = async (
+  momentId: string,
+): Promise<{ storagePath: string | null }> => {
+  const { data, error } = await rpc("admin_delete_moment", {
+    p_moment_id: momentId,
+  });
+  if (error) throw error;
+  const storagePath =
+    (data as { storage_path?: string | null } | null)?.storage_path ?? null;
+  if (storagePath) {
+    await removeMomentStorageObject(storagePath);
+  }
+  return { storagePath };
+};
+
+export const adminDeletePoll = async (pollId: string): Promise<void> => {
+  const { error } = await rpc("admin_delete_poll", {
+    p_poll_id: pollId,
+  });
+  if (error) throw error;
+};
+
+export const adminDeleteVipQuote = async (quoteId: string): Promise<void> => {
+  const { error } = await rpc("admin_delete_vip_quote", {
+    p_quote_id: quoteId,
+  });
+  if (error) throw error;
+};
+
+/**
+ * Items the viewer should not see: anything by a member blocked on this
+ * device, and items the viewer has reported (hidden right away).
+ */
+export const filterVisibleItems = <
+  T extends { id: string; user_id?: string | null },
+>(
+  items: T[],
+  blockedUserIds: string[] = [],
+  reportedIds: string[] = [],
+): T[] => {
+  if (!blockedUserIds.length && !reportedIds.length) return items;
+  const blocked = new Set(blockedUserIds);
+  const reported = new Set(reportedIds);
+  return items.filter(
+    (item) => (!item.user_id || !blocked.has(item.user_id)) && !reported.has(item.id),
+  );
 };
 
 /**

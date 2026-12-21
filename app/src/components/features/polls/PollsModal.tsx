@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -23,6 +23,12 @@ import {
   voteEventPoll,
   type EventPoll,
 } from "@/services/polls";
+import { useHiddenContent } from "@/hooks/useModeration";
+import { filterVisibleItems } from "@/services/moderation";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
 
 interface PollsModalProps {
   visible: boolean;
@@ -46,6 +52,18 @@ export function PollsModal({
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState<string[]>(["", ""]);
   const [votingPollId, setVotingPollId] = useState<string | null>(null);
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
+  const hiddenContent = useHiddenContent();
+  const visiblePolls = useMemo(
+    () =>
+      filterVisibleItems(
+        polls.map((p) => ({ ...p, user_id: p.created_by })),
+        hiddenContent.blockedUserIds,
+        hiddenContent.reportedPollIds,
+      ),
+    [polls, hiddenContent.blockedUserIds, hiddenContent.reportedPollIds],
+  );
 
   const loadPolls = useCallback(async () => {
     if (!eventId) return;
@@ -217,12 +235,12 @@ export function PollsModal({
                 color={colors.primary}
                 style={styles.loader}
               />
-            ) : polls.length === 0 ? (
+            ) : visiblePolls.length === 0 ? (
               <Text style={styles.emptyText}>
                 No polls yet. Tap a preset above to ask the group!
               </Text>
             ) : (
-              polls.map((poll) => {
+              visiblePolls.map((poll) => {
                 const { counts, total, myVoteIndex } = tallyPollVotes(
                   poll,
                   currentUserId,
@@ -230,20 +248,44 @@ export function PollsModal({
                 const canClose =
                   !poll.is_closed &&
                   (canManageEvent || poll.created_by === currentUserId);
+                const canReport = poll.created_by !== currentUserId;
                 return (
                   <View key={poll.id} style={styles.pollCard}>
                     <View style={styles.pollHeader}>
                       <Text style={styles.pollQuestion}>{poll.question}</Text>
-                      {poll.is_closed ? (
-                        <Text style={styles.closedBadge}>Closed</Text>
-                      ) : canClose ? (
-                        <Pressable
-                          onPress={() => handleClosePoll(poll)}
-                          testID={`polls.close_poll.${poll.id}`}
-                        >
-                          <Text style={styles.closePollText}>Close</Text>
-                        </Pressable>
-                      ) : null}
+                      <View style={styles.pollHeaderActions}>
+                        {poll.is_closed ? (
+                          <Text style={styles.closedBadge}>Closed</Text>
+                        ) : canClose ? (
+                          <Pressable
+                            onPress={() => handleClosePoll(poll)}
+                            testID={`polls.close_poll.${poll.id}`}
+                          >
+                            <Text style={styles.closePollText}>Close</Text>
+                          </Pressable>
+                        ) : null}
+                        {canReport && (
+                          <Pressable
+                            onPress={() =>
+                              setModerationTarget({
+                                pollId: poll.id,
+                                userId: poll.created_by,
+                                userName: "this member",
+                              })
+                            }
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Report poll"
+                            testID={`polls.report.${poll.id}`}
+                          >
+                            <Ionicons
+                              name="flag-outline"
+                              size={15}
+                              color={colors.textMuted}
+                            />
+                          </Pressable>
+                        )}
+                      </View>
                     </View>
 
                     {poll.options.map((opt, idx) => {
@@ -288,6 +330,11 @@ export function PollsModal({
           </ScrollView>
         </View>
       </View>
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUserId}
+        onClose={() => setModerationTarget(null)}
+      />
     </Modal>
   );
 }
@@ -392,6 +439,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 4,
+  },
+  pollHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
   },
   pollQuestion: {
     ...typography.callout,

@@ -60,6 +60,14 @@ describe("services/users", () => {
     expect(user?.is_admin).toBe(true);
   });
 
+  test("addUser rejects objectionable names before inserting", async () => {
+    const client: any = require("@/services/client");
+    client.__chain.insert.mockClear();
+
+    await expect(addUser("fuck you", false)).rejects.toThrow();
+    expect(client.__chain.insert).not.toHaveBeenCalled();
+  });
+
   test("addUser returns null on missing table", async () => {
     const client: any = require("@/services/client");
     client.__chain.single.mockResolvedValueOnce({

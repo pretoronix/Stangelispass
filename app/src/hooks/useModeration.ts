@@ -13,6 +13,7 @@ import {
   type MyReportedContent,
   type ReportContentInput,
   type ReportStatus,
+  type ReportTargetType,
   type ResolveAction,
 } from "@/services/moderation";
 import { COMMENT_QUERY_KEYS } from "./useCommentsQuery";
@@ -29,8 +30,23 @@ export const MODERATION_QUERY_KEYS = {
     ["moderation", "reports", status] as const,
 };
 
-const EMPTY_REPORTS: MyReportedContent = { commentIds: [], profileIds: [] };
+const EMPTY_REPORTS: MyReportedContent = {
+  commentIds: [],
+  profileIds: [],
+  momentIds: [],
+  pollIds: [],
+  vipQuoteIds: [],
+};
 const EMPTY_BLOCKS: BlockedUser[] = [];
+
+const REPORT_TARGET_TO_KEY: Record<ReportTargetType, keyof MyReportedContent> =
+  {
+    comment: "commentIds",
+    profile: "profileIds",
+    moment: "momentIds",
+    poll: "pollIds",
+    vip_quote: "vipQuoteIds",
+  };
 
 export function useBlockedUsers(enabled = true) {
   return useQuery({
@@ -50,7 +66,7 @@ export function useMyReportedContent(enabled = true) {
   });
 }
 
-/** Ids to hide from the viewer: blocked members and own reported comments. */
+/** Ids to hide from the viewer: blocked members and own reported UGC. */
 export function useHiddenContent() {
   const blocks = useBlockedUsers();
   const reports = useMyReportedContent();
@@ -59,7 +75,11 @@ export function useHiddenContent() {
   return useMemo(
     () => ({
       blockedUserIds: blockedList.map((b) => b.userId),
-      reportedCommentIds: reportedList.commentIds,
+      reportedCommentIds: reportedList.commentIds ?? [],
+      reportedProfileIds: reportedList.profileIds ?? [],
+      reportedMomentIds: reportedList.momentIds ?? [],
+      reportedPollIds: reportedList.pollIds ?? [],
+      reportedVipQuoteIds: reportedList.vipQuoteIds ?? [],
     }),
     [blockedList, reportedList],
   );
@@ -75,10 +95,10 @@ export function useReportContent() {
       queryClient.setQueryData<MyReportedContent>(
         MODERATION_QUERY_KEYS.myReports,
         (old = EMPTY_REPORTS) => {
-          const key =
-            input.targetType === "comment" ? "commentIds" : "profileIds";
-          if (old[key].includes(input.targetId)) return old;
-          return { ...old, [key]: [...old[key], input.targetId] };
+          const key = REPORT_TARGET_TO_KEY[input.targetType];
+          const existing = old[key] ?? [];
+          if (existing.includes(input.targetId)) return old;
+          return { ...old, [key]: [...existing, input.targetId] };
         },
       );
       queryClient.invalidateQueries({
@@ -158,6 +178,9 @@ export function useResolveReport() {
       queryClient.invalidateQueries({ queryKey: MODERATION_QUERY_KEYS.all });
       if (action === "delete_content") {
         queryClient.invalidateQueries({ queryKey: COMMENT_QUERY_KEYS.all });
+        queryClient.invalidateQueries({ queryKey: ["event-moments"] });
+        queryClient.invalidateQueries({ queryKey: ["event-polls"] });
+        queryClient.invalidateQueries({ queryKey: ["event-vip-quotes"] });
       }
     },
   });
