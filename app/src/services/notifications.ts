@@ -66,12 +66,35 @@ const fetchMembershipRole = async (eventId: string, userId: string) => {
 const isAdminRole = (role: string | null) =>
   role === "owner" || role === "admin";
 
-const fetchSenderName = async (senderId: string) => {
+const fetchSenderInfo = async (senderId: string) => {
   const { data: sender } = await (supabase.from("users") as any)
-    .select("name")
+    .select("name, is_admin")
     .eq("id", senderId)
     .single();
-  return (sender as any)?.name ?? null;
+  return sender
+    ? {
+        name: (sender as any)?.name ?? null,
+        isAdmin: !!(sender as any)?.is_admin,
+      }
+    : { name: null, isAdmin: false };
+};
+
+const fetchBeerParticipantIds = async (eventId: string): Promise<string[]> => {
+  try {
+    const query = (supabase.from("beers") as any)?.select?.("user_id");
+    if (!query || typeof query.eq !== "function") return [];
+    const { data, error } = await query.eq("event_id", eventId);
+    if (error || !Array.isArray(data)) return [];
+    return Array.from(
+      new Set(
+        data
+          .map((row: any) => row?.user_id as string | undefined)
+          .filter((id): id is string => !!id),
+      ),
+    );
+  } catch {
+    return [];
+  }
 };
 
 const fetchOptedInUsers = async (recipientIds: string[]) => {
@@ -225,9 +248,12 @@ export async function sendAdminBroadcast(
       return { success: false, count: 0, error: validationError };
     }
 
-    // 2. Check sender is event admin
-    const role = await fetchMembershipRole(eventId, senderId);
-    if (!role || !isAdminRole(role)) {
+    // 2. Check sender is event admin (or global admin, matching the server RPC)
+    const [role, senderInfo] = await Promise.all([
+      fetchMembershipRole(eventId, senderId),
+      fetchSenderInfo(senderId),
+    ]);
+    if ((!role || !isAdminRole(role)) && !senderInfo.isAdmin) {
       reportError(new Error("Unauthorized broadcast attempt"), {
         scope: "notifications",
         action: "sendAdminBroadcast",
@@ -242,16 +268,22 @@ export async function sendAdminBroadcast(
     }
 
     // 3. Get sender name
-    const senderName = await fetchSenderName(senderId);
+    const senderName = senderInfo.name;
     if (!senderName) {
       return { success: false, count: 0, error: "Sender not found" };
     }
 
-    // 4. Get all active event members (except sender)
-    const members = await getEventMembers(eventId);
-    const recipientIds = members
-      .filter((m) => m.user_id !== senderId)
-      .map((m) => m.user_id);
+    // 4. Get all active event members AND users who logged beers in this event (except sender)
+    const [members, beerUserIds] = await Promise.all([
+      getEventMembers(eventId),
+      fetchBeerParticipantIds(eventId),
+    ]);
+    const recipientIds = Array.from(
+      new Set([
+        ...members.map((m) => m.user_id),
+        ...beerUserIds,
+      ]),
+    ).filter((id) => !!id && id !== senderId);
 
     if (recipientIds.length === 0) {
       return { success: true, count: 0 };

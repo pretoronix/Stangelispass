@@ -3,9 +3,14 @@ import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import { colors } from "@/lib/theme";
-import { getBeerCountByEventMembers, supabase } from "@/services/supabase";
+import {
+  getBeerCountByEventMembers,
+  getEventGameStats,
+  supabase,
+} from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 import { LeaderboardItem } from "@/components/features/LeaderboardItem";
+import { buildCountsFromStats } from "@/utils/home/homeEventData";
 
 type EventRow = {
   id: string;
@@ -43,9 +48,32 @@ export default function PublicLeaderboardScreen() {
         }
 
         const counts = await getBeerCountByEventMembers(eventId);
+        let rows: any[] = counts || [];
+
+        if (typeof getEventGameStats === "function") {
+          try {
+            const statsResult = await getEventGameStats(eventId);
+            if (statsResult && !statsResult.missingTable) {
+              const membersFromCounts = rows.map((row) => ({
+                user: {
+                  id: row.userId,
+                  name: row.name,
+                  is_admin: !!row.isAdmin,
+                },
+              }));
+              rows = buildCountsFromStats(
+                membersFromCounts,
+                statsResult.stats || [],
+              );
+            }
+          } catch {
+            // Fall back to raw beer counts if game stats cannot be loaded.
+          }
+        }
+
         if (!active) return;
         setEventName((data as EventRow).name);
-        setLeaderboard(counts || []);
+        setLeaderboard(rows);
       } catch (e) {
         reportError(e as Error, {
           scope: "public_leaderboard",

@@ -34,39 +34,39 @@ export const buildCountsFromStats = (
   stats: GameStat[],
 ): UserBeerCount[] => {
   const statsByUser = new Map(stats.map((stat) => [stat.user_id, stat]));
-  const memberUsers = members
-    .map((member) => member.user)
-    .filter((user): user is EventMemberUser => !!user?.id);
+  const mergedByUser = new Map<string, UserBeerCount>();
 
-  const base =
-    memberUsers.length > 0
-      ? memberUsers.map((user): UserBeerCount => {
-          const stat = statsByUser.get(user.id);
-          return {
-            userId: user.id,
-            name: user.name,
-            count: stat?.beer_count ?? 0,
-            isAdmin: !!user.is_admin,
-            points: stat?.points ?? 0,
-            streakCount: stat?.streak_count ?? 0,
-            longestStreak: stat?.longest_streak ?? 0,
-            leadChanges: stat?.lead_changes ?? 0,
-          };
-        })
-      : stats.map(
-          (stat): UserBeerCount => ({
-            userId: stat.user_id,
-            name: stat.user?.name || "Unknown",
-            count: stat.beer_count ?? 0,
-            isAdmin: !!stat.user?.is_admin,
-            points: stat.points ?? 0,
-            streakCount: stat.streak_count ?? 0,
-            longestStreak: stat.longest_streak ?? 0,
-            leadChanges: stat.lead_changes ?? 0,
-          }),
-        );
+  for (const member of members) {
+    const user = member.user;
+    if (!user?.id || mergedByUser.has(user.id)) continue;
+    const stat = statsByUser.get(user.id);
+    mergedByUser.set(user.id, {
+      userId: user.id,
+      name: user.name,
+      count: stat?.beer_count ?? 0,
+      isAdmin: !!user.is_admin,
+      points: stat?.points ?? 0,
+      streakCount: stat?.streak_count ?? 0,
+      longestStreak: stat?.longest_streak ?? 0,
+      leadChanges: stat?.lead_changes ?? 0,
+    });
+  }
 
-  return base.sort((a, b) => {
+  for (const stat of stats) {
+    if (!stat.user_id || mergedByUser.has(stat.user_id)) continue;
+    mergedByUser.set(stat.user_id, {
+      userId: stat.user_id,
+      name: stat.user?.name || "Unknown",
+      count: stat.beer_count ?? 0,
+      isAdmin: !!stat.user?.is_admin,
+      points: stat.points ?? 0,
+      streakCount: stat.streak_count ?? 0,
+      longestStreak: stat.longest_streak ?? 0,
+      leadChanges: stat.lead_changes ?? 0,
+    });
+  }
+
+  return Array.from(mergedByUser.values()).sort((a, b) => {
     const pointsDiff = (b.points || 0) - (a.points || 0);
     if (pointsDiff !== 0) return pointsDiff;
     return b.count - a.count;

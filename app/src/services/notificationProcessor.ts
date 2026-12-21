@@ -1,4 +1,4 @@
-import { NotificationTemplates } from "./notificationTemplates";
+import { NotificationTemplates } from "./notificationTemplates.ts";
 
 export type FetchLike = (
   input: string,
@@ -121,15 +121,24 @@ export async function processNotificationsBatch(opts: {
     expoEndpoint = "https://exp.host/--/api/v2/push/send",
     limit = 20,
   } = opts;
-  const authHeaders = {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
-  };
+  // New-style secret keys (sb_secret_...) are not JWTs: the gateway accepts
+  // them in `apikey` only and rejects them as a Bearer token. Legacy
+  // service_role JWTs still go in both headers.
+  const authHeaders: Record<string, string> = { apikey: serviceKey };
+  if (serviceKey.startsWith("eyJ")) {
+    authHeaders.Authorization = `Bearer ${serviceKey}`;
+  }
 
   // Helper to perform REST fetch with auth
   const restFetch = (path: string, init?: any) => {
     const url = `${supabaseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
-    const headers = { ...(init?.headers || {}), ...authHeaders };
+    // Tables live in `public`; the project's default exposed schema may not be.
+    const headers = {
+      ...(init?.headers || {}),
+      ...authHeaders,
+      "Accept-Profile": "public",
+      "Content-Profile": "public",
+    };
     return fetchFn(url, { ...init, headers });
   };
 

@@ -10,7 +10,9 @@ const loadModule = async (opts: {
   deleteError?: any;
   membershipRole?: "owner" | "admin" | "member" | null;
   senderName?: string | null;
+  senderIsAdmin?: boolean;
   members?: { user_id: string }[];
+  beerRows?: { user_id: string }[];
   users?: { id: string; notification_prefs?: any }[];
   insertError?: any;
 }) => {
@@ -83,7 +85,9 @@ const loadModule = async (opts: {
           select: jest.fn(() => builder),
           eq: jest.fn(() => builder),
           single: jest.fn(async () => ({
-            data: opts.senderName ? { name: opts.senderName } : null,
+            data: opts.senderName
+              ? { name: opts.senderName, is_admin: !!opts.senderIsAdmin }
+              : null,
             error: null,
           })),
           in: jest.fn(async () => usersResult),
@@ -92,6 +96,17 @@ const loadModule = async (opts: {
             Promise.resolve(usersResult).then(resolve, reject),
         };
         return builder;
+      }
+
+      if (table === "beers") {
+        return {
+          select: jest.fn().mockReturnValue({
+            eq: jest.fn(async () => ({
+              data: opts.beerRows ?? [],
+              error: null,
+            })),
+          }),
+        };
       }
 
       if (table === "notifications") {
@@ -300,6 +315,31 @@ describe("services/notifications", () => {
       p_target_user_ids: ["u2"],
     });
     expect(call?.params.p_payload).toMatchObject({ type: "admin_broadcast" });
+  });
+
+  it("sendAdminBroadcast includes beer participants missing from event_memberships and allows global admins", async () => {
+    const { mod, rpcCalls } = await loadModule({
+      platformOS: "ios",
+      isDevice: true,
+      membershipRole: null,
+      senderName: "Global Admin",
+      senderIsAdmin: true,
+      members: [{ user_id: "u1" }],
+      beerRows: [{ user_id: "u4" }, { user_id: "u4" }, { user_id: "u1" }],
+      users: [{ id: "u4", notification_prefs: { admin_broadcasts: true } }],
+    });
+
+    const res = await mod.sendAdminBroadcast("evt1", "Last call!", "u1");
+    expect(res.success).toBe(true);
+    expect(res.count).toBe(1);
+
+    const call = rpcCalls.find((c) => c.name === "enqueue_event_notifications");
+    expect(call?.params).toMatchObject({
+      p_sender_id: "u1",
+      p_event_id: "evt1",
+      p_type: "admin_broadcast",
+      p_target_user_ids: ["u4"],
+    });
   });
 
   it("sendAdminBroadcast returns a friendly error when the notifications RPC is missing", async () => {

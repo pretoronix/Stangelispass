@@ -6,7 +6,7 @@ import {
 } from "@/utils/home/homeEventData";
 
 describe("homeEventData", () => {
-  it("buildCountsFromStats prefers members list and fills missing stats", () => {
+  it("buildCountsFromStats merges members and stats-only participants", () => {
     const members = [
       { user: { id: "u1", name: "Alice", is_admin: false } },
       { user: { id: "u2", name: "Bob", is_admin: true } },
@@ -21,14 +21,34 @@ describe("homeEventData", () => {
         lead_changes: 0,
         user: { id: "u1", name: "Alice", is_admin: false },
       },
+      {
+        user_id: "u3",
+        beer_count: 4,
+        points: 15,
+        streak_count: 2,
+        longest_streak: 2,
+        lead_changes: 1,
+        user: { id: "u3", name: "Charlie", is_admin: false },
+      },
     ];
 
     const counts = buildCountsFromStats(members as any, stats as any);
-    const alice = counts.find((c) => c.userId === "u1");
-    const bob = counts.find((c) => c.userId === "u2");
-
-    expect(alice).toMatchObject({ name: "Alice", count: 2, points: 10 });
-    expect(bob).toMatchObject({ name: "Bob", count: 0, points: 0 });
+    expect(counts.map((c) => c.userId)).toEqual(["u3", "u1", "u2"]);
+    expect(counts.find((c) => c.userId === "u1")).toMatchObject({
+      name: "Alice",
+      count: 2,
+      points: 10,
+    });
+    expect(counts.find((c) => c.userId === "u2")).toMatchObject({
+      name: "Bob",
+      count: 0,
+      points: 0,
+    });
+    expect(counts.find((c) => c.userId === "u3")).toMatchObject({
+      name: "Charlie",
+      count: 4,
+      points: 15,
+    });
   });
 
   it("buildCountsFromStats falls back to stats list when members is empty", () => {

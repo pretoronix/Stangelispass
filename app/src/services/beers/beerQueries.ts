@@ -143,47 +143,6 @@ export const getBeerCountByEventMembers = async (
         !!user?.id,
     );
 
-  if (memberUsers.length > 0) {
-    const memberIds = memberUsers.map((user) => user.id);
-    let beersQuery = (supabase.from("beers") as any)
-      .select("user_id")
-      .eq("event_id", eventId);
-
-    if (memberIds.length > 0) {
-      beersQuery = beersQuery.in("user_id", memberIds);
-    }
-
-    const { data: beers, error: beersError } = await beersQuery;
-
-    if (beersError) {
-      if (isMissingTableError(beersError)) {
-        logMissingTable("beers", "Returning zero beer counts (expected)");
-        return memberUsers.map((user) => ({
-          userId: user.id,
-          name: user.name,
-          count: 0,
-          isAdmin: !!user.is_admin,
-        }));
-      }
-      throw beersError;
-    }
-
-    const counts = new Map<string, number>();
-    for (const row of beers || []) {
-      const key = (row as any).user_id as string;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-
-    return memberUsers
-      .map((user) => ({
-        userId: user.id,
-        name: user.name,
-        count: counts.get(user.id) || 0,
-        isAdmin: !!user.is_admin,
-      }))
-      .sort((a, b) => b.count - a.count);
-  }
-
   const { data: beers, error: beersError } = await (
     supabase.from("beers") as any
   )
@@ -193,13 +152,27 @@ export const getBeerCountByEventMembers = async (
   if (beersError) {
     if (isMissingTableError(beersError)) {
       logMissingTable("beers", "Returning zero beer counts (expected)");
-      return [];
+      return memberUsers.map((user) => ({
+        userId: user.id,
+        name: user.name,
+        count: 0,
+        isAdmin: !!user.is_admin,
+      }));
     }
     throw beersError;
   }
 
-  const counts = new Map<string, number>();
   const users = new Map<string, { name: string; is_admin: boolean }>();
+  for (const user of memberUsers) {
+    if (!users.has(user.id)) {
+      users.set(user.id, {
+        name: user.name || "Unknown",
+        is_admin: !!user.is_admin,
+      });
+    }
+  }
+
+  const counts = new Map<string, number>();
   for (const row of beers || []) {
     const userId = (row as any).user_id as string | undefined;
     if (!userId) continue;
@@ -213,16 +186,13 @@ export const getBeerCountByEventMembers = async (
     }
   }
 
-  return Array.from(counts.entries())
-    .map(([userId, count]) => {
-      const user = users.get(userId);
-      return {
-        userId,
-        name: user?.name || "Unknown",
-        count,
-        isAdmin: !!user?.is_admin,
-      };
-    })
+  return Array.from(users.entries())
+    .map(([userId, user]) => ({
+      userId,
+      name: user.name,
+      count: counts.get(userId) || 0,
+      isAdmin: user.is_admin,
+    }))
     .sort((a, b) => b.count - a.count);
 };
 

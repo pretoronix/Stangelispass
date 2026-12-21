@@ -2,11 +2,11 @@
 // Delegates batch delivery to `src/services/notificationProcessor`.
 // Access via globalThis so the file also type-checks with the app's tsc.
 
-import { processNotificationsBatch } from "../../../src/services/notificationProcessor";
+import { processNotificationsBatch } from "../../../src/services/notificationProcessor.ts";
 
 const env = (name: string): string =>
   (globalThis as any).Deno?.env?.get(name) ??
-  process?.env?.[name] ??
+  (globalThis as any).process?.env?.[name] ??
   "";
 
 const timingSafeEqual = (a: string, b: string): boolean => {

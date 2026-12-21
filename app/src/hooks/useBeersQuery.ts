@@ -242,6 +242,8 @@ export function useAddBeer() {
       // Invalidate all beer-related queries to get real data
       queryClient.invalidateQueries({ queryKey: ["beers"] });
       queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.beersByUser(variables.userId),
       });
@@ -302,6 +304,8 @@ export function useRemoveBeer() {
       // Invalidate all beer queries to sync with server
       queryClient.invalidateQueries({ queryKey: ["beers"] });
       queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
     },
   });
 }
@@ -330,6 +334,8 @@ export function useRedeemBeerStamp() {
       // Invalidate beer queries on successful redemption
       queryClient.invalidateQueries({ queryKey: ["beers"] });
       queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
     },
   });
 }
