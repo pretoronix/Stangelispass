@@ -50,6 +50,15 @@ describe("useRealtimeComments", () => {
     expect(mockRemoveChannel).not.toHaveBeenCalled();
   });
 
+  it("does nothing for optimistic temp- beer IDs", async () => {
+    const { unmount } = await renderHook(() =>
+      useRealtimeComments("temp-123", true),
+    );
+    await unmount();
+    expect(onHandlers.length).toBe(0);
+    expect(mockRemoveChannel).not.toHaveBeenCalled();
+  });
+
   it("invalidates queries on insert/update/delete payloads and cleans up", async () => {
     const { unmount } = await renderHook(() => useRealtimeComments("b1", true));
 

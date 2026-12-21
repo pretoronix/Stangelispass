@@ -130,10 +130,26 @@ export async function uploadEventMoment(params: {
 
     if (error) {
       // Clean up orphaned object if DB row creation fails.
-      await (supabase as any).storage
-        .from(MOMENTS_BUCKET)
-        .remove([storagePath])
-        .catch(() => {});
+      const { error: removeError } =
+        (await (supabase as any).storage
+          .from(MOMENTS_BUCKET)
+          .remove([storagePath])
+          .catch((err: unknown) => ({ error: err }))) ?? {};
+      if (removeError) {
+        reportError(
+          removeError instanceof Error
+            ? removeError
+            : new Error(
+                (removeError as any)?.message ||
+                  "Failed to remove orphaned moment photo",
+              ),
+          {
+            scope: "moments",
+            action: "cleanup_orphaned_upload",
+            metadata: { storagePath },
+          },
+        );
+      }
       return {
         moment: null,
         error: isMissingSchemaError(error)
@@ -173,10 +189,26 @@ export async function deleteEventMoment(
       return { success: false, error: error.message || "Could not delete moment." };
     }
     if (typeof storagePath === "string" && storagePath.length > 0) {
-      await (supabase as any).storage
-        .from(MOMENTS_BUCKET)
-        .remove([storagePath])
-        .catch(() => {});
+      const { error: removeError } =
+        (await (supabase as any).storage
+          .from(MOMENTS_BUCKET)
+          .remove([storagePath])
+          .catch((err: unknown) => ({ error: err }))) ?? {};
+      if (removeError) {
+        reportError(
+          removeError instanceof Error
+            ? removeError
+            : new Error(
+                (removeError as any)?.message ||
+                  "Failed to remove moment photo from storage",
+              ),
+          {
+            scope: "moments",
+            action: "delete_moment_storage",
+            metadata: { storagePath },
+          },
+        );
+      }
     }
     return { success: true };
   } catch (e: any) {

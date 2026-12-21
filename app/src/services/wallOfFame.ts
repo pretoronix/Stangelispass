@@ -46,7 +46,9 @@ export async function getWallOfFame(): Promise<WallOfFameEntry[]> {
       created_at: entry.created_at,
       winner_name: entry.winner?.name || "Unknown",
       event_name: entry.event?.name || "Unknown Event",
-      toast_count: Array.isArray(entry.toasts) ? entry.toasts.length : 0,
+      toast_count: Array.isArray(entry.toasts)
+        ? (entry.toasts[0]?.count ?? 0)
+        : (entry.toast_count ?? 0),
     }));
   } catch (error) {
     reportError(new Error("Failed to fetch wall of fame"), {
@@ -114,7 +116,7 @@ export async function addToast(
         cause: error instanceof Error ? error.message : String(error),
       },
     });
-    return false;
+    throw error;
   }
 }
 
@@ -139,7 +141,7 @@ export async function removeToast(
         cause: error instanceof Error ? error.message : String(error),
       },
     });
-    return false;
+    throw error;
   }
 }
 

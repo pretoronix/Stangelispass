@@ -124,4 +124,87 @@ describe("useNetworkStatus", () => {
 
     expect(mockUnsubscribe).toHaveBeenCalled();
   });
+
+  it("ignores stale NetInfo.fetch result after unmount", async () => {
+    let resolveFetch: (state: any) => void = () => {};
+    (NetInfo.fetch as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const { unmount } = await renderHook(() => useNetworkStatus());
+    await unmount();
+
+    await act(async () => {
+      resolveFetch({ isConnected: false, isInternetReachable: false });
+      await Promise.resolve();
+    });
+
+    expect(onlineManager.setOnline).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale NetInfo.fetch result if addEventListener already fired", async () => {
+    let resolveFetch: (state: any) => void = () => {};
+    (NetInfo.fetch as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const { result } = await renderHook(() => useNetworkStatus());
+
+    await act(async () => {
+      mockEventListener?.({ isConnected: false, isInternetReachable: false });
+    });
+
+    expect(result.current.isOnline).toBe(false);
+
+    await act(async () => {
+      resolveFetch({ isConnected: true, isInternetReachable: true });
+      await Promise.resolve();
+    });
+
+    expect(result.current.isOnline).toBe(false);
+    expect(onlineManager.setOnline).toHaveBeenCalledTimes(1);
+    expect(onlineManager.setOnline).toHaveBeenCalledWith(false);
+  });
+
+  it("clears reconnect timeout on unmount and connectivity flap", async () => {
+    (NetInfo.fetch as jest.Mock).mockResolvedValue({
+      isConnected: false,
+      isInternetReachable: false,
+    });
+
+    const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+
+    const { result, unmount } = await renderHook(() => useNetworkStatus());
+    await waitFor(() => {
+      expect(result.current.isOnline).toBe(false);
+    });
+
+    // Reconnect starts 3s timer
+    await act(async () => {
+      mockEventListener?.({ isConnected: true, isInternetReachable: true });
+    });
+    expect(result.current.isReconnecting).toBe(true);
+
+    // Flap back offline clears timer and resets reconnecting
+    await act(async () => {
+      mockEventListener?.({ isConnected: false, isInternetReachable: false });
+    });
+    expect(result.current.isReconnecting).toBe(false);
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // Reconnect again, then unmount before 3s completes
+    clearTimeoutSpy.mockClear();
+    await act(async () => {
+      mockEventListener?.({ isConnected: true, isInternetReachable: true });
+    });
+    expect(result.current.isReconnecting).toBe(true);
+
+    await unmount();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+    clearTimeoutSpy.mockRestore();
+  });
 });

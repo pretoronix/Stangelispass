@@ -37,12 +37,13 @@ describe("useDeleteComment cache updates", () => {
 
   afterEach(() => queryClient.clear());
 
-  it("removes the comment from lists and leaves non-list entries untouched", async () => {
+  it("removes the comment from lists and optimistically decrements affected count", async () => {
     queryClient.setQueryData(COMMENT_QUERY_KEYS.byBeer("b1"), [
       { id: "c1" },
       { id: "c2" },
     ]);
     queryClient.setQueryData(COMMENT_QUERY_KEYS.count("b1"), 2);
+    queryClient.setQueryData(COMMENT_QUERY_KEYS.count("b2"), 5);
 
     const { result } = await renderHook(() => useDeleteComment(), { wrapper });
 
@@ -54,6 +55,20 @@ describe("useDeleteComment cache updates", () => {
     expect(queryClient.getQueryData(COMMENT_QUERY_KEYS.byBeer("b1"))).toEqual(
       [{ id: "c2" }],
     );
-    expect(queryClient.getQueryData(COMMENT_QUERY_KEYS.count("b1"))).toBe(2);
+    expect(queryClient.getQueryData(COMMENT_QUERY_KEYS.count("b1"))).toBe(1);
+    expect(queryClient.getQueryData(COMMENT_QUERY_KEYS.count("b2"))).toBe(5);
+  });
+
+  it("never decrements comment count below zero", async () => {
+    queryClient.setQueryData(COMMENT_QUERY_KEYS.byBeer("b1"), [{ id: "c1" }]);
+    queryClient.setQueryData(COMMENT_QUERY_KEYS.count("b1"), 0);
+
+    const { result } = await renderHook(() => useDeleteComment(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync("c1");
+    });
+
+    expect(queryClient.getQueryData(COMMENT_QUERY_KEYS.count("b1"))).toBe(0);
   });
 });

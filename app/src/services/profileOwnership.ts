@@ -49,3 +49,47 @@ export const claimProfile = async (
     return { ok: false, reason: "unavailable" };
   }
 };
+
+export type ReleaseProfileResult =
+  | { ok: true }
+  | { ok: false; reason: "not_owner" | "invalid_user" | "unavailable" };
+
+/**
+ * Hand a profile over: the owner (or an admin identity) clears the owner so
+ * the next device that selects the profile can claim it.
+ */
+export const releaseProfile = async (
+  userId: string,
+): Promise<ReleaseProfileResult> => {
+  const session = await ensureAnonymousSession();
+  if (!session.ok) return { ok: false, reason: "unavailable" };
+
+  try {
+    const { data, error } = await (supabase as any).rpc("release_profile", {
+      p_user_id: userId,
+    });
+
+    if (error) {
+      if (error.code === "42501") return { ok: false, reason: "not_owner" };
+      logWarn("release_profile failed", {
+        scope: "profile_ownership",
+        action: "release_profile",
+        metadata: { code: error.code, message: error.message },
+      });
+      return { ok: false, reason: "unavailable" };
+    }
+
+    const result = data as { ok?: boolean } | null;
+    if (result && result.ok === false) {
+      return { ok: false, reason: "invalid_user" };
+    }
+    return { ok: true };
+  } catch (e) {
+    logWarn("release_profile failed", {
+      scope: "profile_ownership",
+      action: "release_profile",
+      metadata: { error: e instanceof Error ? e.message : String(e) },
+    });
+    return { ok: false, reason: "unavailable" };
+  }
+};

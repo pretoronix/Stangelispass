@@ -7,6 +7,7 @@ import { getEventMembers } from "@/services/events/memberships";
 type BeerQueryOptions = {
   limit?: number;
   cursor?: string;
+  cursorId?: string;
 };
 
 export const getBeers = async (
@@ -28,7 +29,11 @@ export const getBeers = async (
     query = query.eq("event_id", eventId);
   }
 
-  if (options?.cursor) {
+  if (options?.cursor && options?.cursorId) {
+    query = query.or(
+      `created_at.lt.${options.cursor},and(created_at.eq.${options.cursor},id.lt.${options.cursorId})`,
+    );
+  } else if (options?.cursor) {
     query = query.lt("created_at", options.cursor);
   }
 

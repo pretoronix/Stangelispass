@@ -84,7 +84,7 @@ export const checkAchievements = (
 
   // 4. Century Club
   // Assuming totalLifetimeBeers includes the new one
-  if (totalLifetimeBeers === 100) {
+  if (totalLifetimeBeers >= 100) {
     unlocked.push("century_club");
   }
 
@@ -92,9 +92,10 @@ export const checkAchievements = (
   // Kein Zeitfenster mehr — vorher wurden drei Biere in unter einer Stunde
   // prämiert, also ausdrücklich Binge-Drinking (Audit-Befund 4.3).
   // Deckungsgleich mit der Trigger-Logik in 20261219000300_hat_trick_no_speed.sql.
-  const beersWithNew = newBeer.id
-    ? [...currentBeers.filter((b) => b.id !== newBeer.id), newBeer]
-    : [...currentBeers, newBeer];
+  const priorBeers = newBeer.id
+    ? currentBeers.filter((b) => b.id !== newBeer.id)
+    : currentBeers;
+  const beersWithNew = [...priorBeers, newBeer];
   const userBeers = beersWithNew.filter(
     (b) =>
       b.user_id === newBeer.user_id &&
@@ -106,7 +107,7 @@ export const checkAchievements = (
   }
 
   // 6. First Blood (First in event)
-  if (currentBeers.length === 0) {
+  if (priorBeers.length === 0) {
     unlocked.push("first_blood");
   }
 

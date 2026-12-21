@@ -23,10 +23,11 @@ export const COMMENT_QUERY_KEYS = {
  * Hook to fetch comments for a specific beer
  */
 export function useComments(beerId: string, enabled = true) {
+  const isValidBeerId = !!beerId && !beerId.startsWith("temp-");
   return useQuery({
     queryKey: COMMENT_QUERY_KEYS.byBeer(beerId),
     queryFn: () => getComments(beerId),
-    enabled: enabled && !!beerId,
+    enabled: enabled && isValidBeerId,
     staleTime: 10 * 1000, // Comments are relatively fresh for 10 seconds
   });
 }
@@ -35,10 +36,11 @@ export function useComments(beerId: string, enabled = true) {
  * Hook to fetch comment count for a specific beer
  */
 export function useCommentCount(beerId: string, enabled = true) {
+  const isValidBeerId = !!beerId && !beerId.startsWith("temp-");
   return useQuery({
     queryKey: COMMENT_QUERY_KEYS.count(beerId),
     queryFn: () => getCommentCount(beerId),
-    enabled: enabled && !!beerId,
+    enabled: enabled && isValidBeerId,
     staleTime: 30 * 1000, // Count changes less frequently
   });
 }
@@ -154,6 +156,21 @@ export function useDeleteComment() {
         queryKey: COMMENT_QUERY_KEYS.all,
       });
 
+      // Find which beer(s) contained this comment before removing it
+      const affectedBeerIds = new Set<string>();
+      for (const [key, data] of previousComments) {
+        if (
+          Array.isArray(key) &&
+          key[0] === "comments" &&
+          key[1] !== "count" &&
+          typeof key[1] === "string" &&
+          Array.isArray(data) &&
+          data.some((comment: any) => comment?.id === commentId)
+        ) {
+          affectedBeerIds.add(key[1]);
+        }
+      }
+
       // Optimistically remove from all lists
       // ["comments"] also matches the numeric count keys: only touch lists.
       queryClient.setQueriesData(
@@ -163,6 +180,14 @@ export function useDeleteComment() {
             ? old.filter((comment: any) => comment?.id !== commentId)
             : old,
       );
+
+      // Optimistically decrement numeric count for affected beers
+      affectedBeerIds.forEach((beerId) => {
+        queryClient.setQueryData<number>(
+          COMMENT_QUERY_KEYS.count(beerId),
+          (old) => (typeof old === "number" ? Math.max(0, old - 1) : old),
+        );
+      });
 
       return { previousComments };
     },

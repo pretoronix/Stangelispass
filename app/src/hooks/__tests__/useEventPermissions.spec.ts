@@ -31,9 +31,12 @@ describe("useEventPermissions", () => {
     expect(result2.current.permissions.canManageEvent).toBe(true);
   });
 
-  it("computes permissions from membership role", async () => {
+  it("computes permissions from active membership role", async () => {
     mockUseEventMembership.mockReturnValue({
-      data: { membership: { role: "admin" }, missingTable: false },
+      data: {
+        membership: { role: "admin", status: "active" },
+        missingTable: false,
+      },
       isLoading: false,
     });
 
@@ -42,6 +45,22 @@ describe("useEventPermissions", () => {
     );
     expect(result.current.role).toBe("admin");
     expect(result.current.permissions.canManageEvent).toBe(true);
+  });
+
+  it("ignores role when membership status is not active", async () => {
+    mockUseEventMembership.mockReturnValue({
+      data: {
+        membership: { role: "admin", status: "removed" },
+        missingTable: false,
+      },
+      isLoading: false,
+    });
+
+    const { result } = await renderHook(() =>
+      useEventPermissions("e1", "u1", false),
+    );
+    expect(result.current.role).toBeNull();
+    expect(result.current.permissions.canManageEvent).toBe(false);
   });
 
   it("handles missing membership table by using role+global admin fallback", async () => {
@@ -65,7 +84,10 @@ describe("useHasEventAdminRights", () => {
 
   it("returns true when permissions include admin rights", async () => {
     mockUseEventMembership.mockReturnValue({
-      data: { membership: { role: "member" }, missingTable: false },
+      data: {
+        membership: { role: "member", status: "active" },
+        missingTable: false,
+      },
       isLoading: false,
     });
     const { result } = await renderHook(() =>
@@ -76,7 +98,10 @@ describe("useHasEventAdminRights", () => {
 
   it("returns false when not admin and no event role privileges", async () => {
     mockUseEventMembership.mockReturnValue({
-      data: { membership: { role: "member" }, missingTable: false },
+      data: {
+        membership: { role: "member", status: "active" },
+        missingTable: false,
+      },
       isLoading: false,
     });
     const { result } = await renderHook(() =>

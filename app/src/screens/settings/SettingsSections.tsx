@@ -124,7 +124,7 @@ export function SettingsSections({
         <AddUserSection
           newUserName={userManagement.newUserName}
           setNewUserName={userManagement.setNewUserName}
-          isNewUserAdmin={userManagement.isNewUserAdmin}
+          isNewUserAdmin={isAdmin ? userManagement.isNewUserAdmin : false}
           setIsNewUserAdmin={userManagement.setIsNewUserAdmin}
           loading={userManagement.loading}
           onAddUser={userManagement.handleAddUser}

@@ -148,6 +148,40 @@ describe("useUserManagement", () => {
     expect(alertSpy).toHaveBeenCalledWith("Success", "Added Bob!");
   });
 
+  it("does not switch currentUser when an admin adds a new user", async () => {
+    (addUser as jest.Mock).mockResolvedValueOnce({
+      id: "u2",
+      name: "Bob",
+      is_admin: false,
+    });
+
+    const setCurrentUser = jest.fn().mockResolvedValue(undefined);
+    const refreshUsers = jest.fn().mockResolvedValue(undefined);
+    const existingAdmin = { id: "admin-1", name: "Alice", is_admin: true } as any;
+
+    const { result } = await renderHook(() =>
+      useUserManagement({
+        currentUser: existingAdmin,
+        setCurrentUser,
+        refreshUsers,
+      }),
+    );
+
+    await act(async () => {
+      result.current.setNewUserName("Bob");
+    });
+
+    await act(async () => {
+      await result.current.handleAddUser();
+    });
+
+    await waitFor(() => expect(addUser).toHaveBeenCalledWith("Bob", false));
+    expect(setCurrentUser).not.toHaveBeenCalled();
+    expect(registerForPushNotificationsAsync).not.toHaveBeenCalled();
+    expect(refreshUsers).toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledWith("Success", "Added Bob!");
+  });
+
   it("reports when push registration for new user rejects", async () => {
     (addUser as jest.Mock).mockResolvedValueOnce({
       id: "u2",

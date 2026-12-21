@@ -78,7 +78,10 @@ export function VipSpotlightCard({
     : undefined;
 
   const loadQuotes = useCallback(async () => {
-    if (!eventId || !vipUserId) return;
+    if (!eventId || !vipUserId) {
+      setQuotes([]);
+      return;
+    }
     const data = await getVipQuotes(eventId);
     setQuotes(data);
   }, [eventId, vipUserId]);

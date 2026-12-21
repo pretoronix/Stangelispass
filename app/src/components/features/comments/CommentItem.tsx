@@ -38,26 +38,27 @@ export function CommentItem({
             </View>
           )}
         </View>
-        <Text style={styles.timestamp}>
-          {formatDistanceToNow(new Date(comment.created_at), {
-            addSuffix: true,
-          })}
-        </Text>
+        <View style={styles.commentHeaderRight}>
+          <Text style={styles.timestamp}>
+            {formatDistanceToNow(new Date(comment.created_at), {
+              addSuffix: true,
+            })}
+          </Text>
+          {canDelete && (
+            <TouchableOpacity
+              onPress={() =>
+                onDelete(comment.id, comment.user?.name || "this user")
+              }
+              style={styles.deleteButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.error} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <Text style={styles.commentText}>{comment.text}</Text>
-
-      {canDelete && (
-        <TouchableOpacity
-          onPress={() =>
-            onDelete(comment.id, comment.user?.name || "this user")
-          }
-          style={styles.deleteButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="trash-outline" size={16} color={colors.error} />
-        </TouchableOpacity>
-      )}
 
       {onOpenActions && (
         <TouchableOpacity

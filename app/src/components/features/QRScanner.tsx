@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   StyleSheet,
   Text,
@@ -13,7 +13,7 @@ import { colors, spacing, typography } from "@/lib/theme";
 import * as Haptics from "expo-haptics";
 
 interface QRScannerProps {
-  onScan: (data: string) => void;
+  onScan: (data: string) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -21,6 +21,31 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [torch, setTorch] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  const scheduleScannerReset = useCallback((delayMs = 2000) => {
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current);
+    }
+    resetTimerRef.current = setTimeout(() => {
+      resetTimerRef.current = null;
+      if (isMountedRef.current) {
+        setScanned(false);
+      }
+    }, delayMs);
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const requestPermissionCallback = useCallback(() => {
     if (!permission) {
@@ -76,16 +101,24 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
   const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (scanned) return;
     setScanned(true);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => null,
+    );
 
     if (data && data.trim().length > 0) {
-      onScan(data);
+      Promise.resolve(onScan(data))
+        .catch(() => null)
+        .finally(() => {
+          if (isMountedRef.current) {
+            scheduleScannerReset(2000);
+          }
+        });
     } else {
       Alert.alert(
         "Invalid QR",
         "This code is not recognized by Stangelispass.",
       );
-      setTimeout(() => setScanned(false), 2000);
+      scheduleScannerReset(2000);
     }
   };
 

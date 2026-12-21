@@ -28,7 +28,6 @@ export const useStampQr = ({
   const [stampLoading, setStampLoading] = useState(false);
 
   const handleStampQr = useCallback(async () => {
-    setQrMode("stamp");
     if (!canIssueStamps) {
       showNotAuthorized("Only admins can issue stamp QR codes.");
       return;
@@ -38,6 +37,7 @@ export const useStampQr = ({
       return;
     }
     if (!selectedUser || !currentUser) return;
+    setQrMode("stamp");
     setStampLoading(true);
     try {
       const result = await createBeerStamp(

@@ -57,6 +57,7 @@ describe("useScanHandler", () => {
     await handleScan("x");
 
     expect(alertSpy).toHaveBeenCalledWith("Invalid QR", expect.any(String));
+    expect(setScanning).toHaveBeenCalledWith(false);
   });
 
   it("join_event prompts for name when user is missing", async () => {
@@ -116,17 +117,19 @@ describe("useScanHandler", () => {
       stampId: "s1",
     });
 
+    const setScanning = jest.fn();
     const { handleScan } = await renderScanHandler(
       null,
       null,
       { canManageLogs: false },
       jest.fn(),
-      jest.fn(),
+      setScanning,
       jest.fn(),
     );
     await handleScan("x");
 
     expect(alertSpy).toHaveBeenCalledWith("Select User", expect.any(String));
+    expect(setScanning).toHaveBeenCalledWith(false);
   });
 
   it("stamp_redeem alerts on invalid stamp and completes on success", async () => {
@@ -210,6 +213,7 @@ describe("useScanHandler", () => {
       "Not Authorized",
       expect.stringContaining("organizers"),
     );
+    expect(setScanning).toHaveBeenCalledWith(false);
     expect(addBeer).not.toHaveBeenCalled();
   });
 
@@ -220,12 +224,13 @@ describe("useScanHandler", () => {
       eventId: "e1",
     });
 
+    const setScanning = jest.fn();
     const { handleScan } = await renderScanHandler(
       { id: "u1" },
       null,
       { canManageLogs: true },
       jest.fn(),
-      jest.fn(),
+      setScanning,
       jest.fn(),
     );
 
@@ -235,6 +240,7 @@ describe("useScanHandler", () => {
       "No Active Round",
       expect.any(String),
     );
+    expect(setScanning).toHaveBeenCalledWith(false);
     expect(addBeer).not.toHaveBeenCalled();
   });
 
@@ -245,19 +251,86 @@ describe("useScanHandler", () => {
       eventId: "e2",
     });
 
+    const setScanning = jest.fn();
     const { handleScan } = await renderScanHandler(
       { id: "u1" },
       { id: "e1" },
       { canManageLogs: true },
       jest.fn(),
-      jest.fn(),
+      setScanning,
       jest.fn(),
     );
 
     await handleScan("x");
 
     expect(alertSpy).toHaveBeenCalledWith("Wrong Round", expect.any(String));
+    expect(setScanning).toHaveBeenCalledWith(false);
     expect(addBeer).not.toHaveBeenCalled();
+  });
+
+  it("closes scanner when beer_log fails authorization or misses user/event", async () => {
+    (parseScanPayload as jest.Mock)
+      .mockReturnValueOnce({ type: "beer_log", userId: "u2" })
+      .mockReturnValueOnce({ type: "beer_log", userId: "u2" })
+      .mockReturnValueOnce({ type: "beer_log", userId: "u2" });
+
+    const setScanning1 = jest.fn();
+    const handlerNoUser = await renderScanHandler(
+      null,
+      { id: "e1" },
+      { canManageLogs: false },
+      jest.fn(),
+      setScanning1,
+      jest.fn(),
+    );
+    await handlerNoUser.handleScan("no-user");
+    expect(setScanning1).toHaveBeenCalledWith(false);
+
+    const setScanning2 = jest.fn();
+    const handlerNoEvent = await renderScanHandler(
+      { id: "u1" },
+      null,
+      { canManageLogs: false },
+      jest.fn(),
+      setScanning2,
+      jest.fn(),
+    );
+    await handlerNoEvent.handleScan("no-event");
+    expect(setScanning2).toHaveBeenCalledWith(false);
+
+    const setScanning3 = jest.fn();
+    const handlerNotAdmin = await renderScanHandler(
+      { id: "u1" },
+      { id: "e1" },
+      { canManageLogs: false },
+      jest.fn(),
+      setScanning3,
+      jest.fn(),
+    );
+    await handlerNotAdmin.handleScan("not-admin");
+    expect(setScanning3).toHaveBeenCalledWith(false);
+    expect(addBeer).not.toHaveBeenCalled();
+  });
+
+  it("closes scanner when parseScanPayload throws unexpectedly", async () => {
+    (parseScanPayload as jest.Mock).mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+
+    const setScanning = jest.fn();
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      { id: "e1" },
+      { canManageLogs: true },
+      jest.fn(),
+      setScanning,
+      jest.fn(),
+    );
+
+    await handleScan("bad-data");
+
+    expect(alertSpy).toHaveBeenCalledWith("Error", "Failed to process scan.");
+    expect(setScanning).toHaveBeenCalledWith(false);
   });
 
   it("debounces duplicate scans within the window", async () => {

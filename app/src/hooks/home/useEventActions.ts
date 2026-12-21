@@ -7,11 +7,12 @@ import { reportError } from "@/utils/logger";
 type PendingAction = "start_round" | "join_event";
 
 export function useEventActions(
-  setCurrentUser: (user: User | null) => void,
+  setCurrentUser: (user: User | null) => void | Promise<void>,
   startEvent: (
     name: string,
     passType: string,
     beerPrice?: number,
+    userOverride?: User,
   ) => Promise<void>,
   refresh: () => void,
 ) {
@@ -51,7 +52,7 @@ export function useEventActions(
         return;
       }
 
-      setCurrentUser(user);
+      await setCurrentUser(user);
       if (pendingAction === "start_round") {
         if (!user.is_admin) {
           Alert.alert("Admin Required", "Only an admin can start a round.");
@@ -63,7 +64,7 @@ export function useEventActions(
           Alert.alert("Invalid Price", "Beer price must be greater than 0.");
           return;
         }
-        await startEvent("Night Out", "day", price);
+        await startEvent("Night Out", "day", price, user);
       } else {
         if (pendingJoinEventId) {
           await joinEventService(pendingJoinEventId, user.id).catch((e) => {

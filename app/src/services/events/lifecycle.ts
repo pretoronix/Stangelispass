@@ -72,31 +72,48 @@ export async function startEventInSupabase({
 }
 
 export async function closeEventInSupabase(activeEvent: Event): Promise<void> {
-  const { data: counts, error: countError } = await supabase
-    .from("users")
-    .select(
-      `
-            id,
-            name,
-            beers:beers!user_id(count)
-        `,
-    )
-    .filter("beers.event_id", "eq", activeEvent.id);
+  const { data: eventBeers, error: countError } = await (
+    supabase.from("beers") as any
+  )
+    .select("user_id")
+    .eq("event_id", activeEvent.id);
 
-  if (!countError && counts && counts.length > 0) {
-    const winner: any = (counts as any[]).reduce((prev: any, current: any) => {
-      const prevCount = prev.beers[0]?.count || 0;
-      const currentCount = current.beers[0]?.count || 0;
-      return currentCount > prevCount ? current : prev;
-    }, counts[0]);
+  if (countError) {
+    reportError(countError as Error, {
+      scope: "app_provider",
+      action: "close_event_count_beers",
+    });
+  } else if (Array.isArray(eventBeers) && eventBeers.length > 0) {
+    const beerCounts = new Map<string, number>();
+    for (const row of eventBeers) {
+      if (!row?.user_id) continue;
+      beerCounts.set(row.user_id, (beerCounts.get(row.user_id) || 0) + 1);
+    }
 
-    const winnerCount = winner.beers[0]?.count || 0;
-    if (winnerCount > 0) {
-      await (supabase.from("wall_of_fame") as any).insert({
+    let winnerId: string | null = null;
+    let winnerCount = 0;
+    for (const [userId, count] of beerCounts.entries()) {
+      if (count > winnerCount) {
+        winnerId = userId;
+        winnerCount = count;
+      }
+    }
+
+    if (winnerId && winnerCount > 0) {
+      const { error: wallError } = await (
+        supabase.from("wall_of_fame") as any
+      ).insert({
         event_id: activeEvent.id,
-        winner_id: winner.id,
+        winner_id: winnerId,
         total_stängeli: winnerCount,
       });
+
+      if (wallError && wallError.code !== "23505") {
+        reportError(wallError as Error, {
+          scope: "app_provider",
+          action: "wall_of_fame_insert",
+        });
+      }
     }
   }
 

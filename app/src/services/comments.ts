@@ -47,7 +47,7 @@ export const getCommentsByEvent = async (
       `
             *,
             user:users!user_id(id, name, is_admin),
-            beer:beers!beer_id(id, user_id, event_id)
+            beer:beers!beer_id!inner(id, user_id, event_id)
         `,
     )
     .eq("beer.event_id", eventId)
@@ -86,11 +86,12 @@ export const getCommentCount = async (beerId: string): Promise<number> => {
  */
 export const addComment = async (input: CommentInput): Promise<Comment> => {
   // Validate input
-  if (!input.beer_id || !input.user_id || !input.text?.trim()) {
+  const trimmedText = input.text?.trim();
+  if (!input.beer_id || !input.user_id || !trimmedText) {
     throw new Error("beer_id, user_id, and text are required");
   }
 
-  if (input.text.length > 500) {
+  if (trimmedText.length > 500) {
     throw new Error("Comment text must be 500 characters or less");
   }
 
@@ -98,7 +99,7 @@ export const addComment = async (input: CommentInput): Promise<Comment> => {
     .insert({
       beer_id: input.beer_id,
       user_id: input.user_id,
-      text: input.text.trim(),
+      text: trimmedText,
     })
     .select(
       `
@@ -119,16 +120,17 @@ export const updateComment = async (
   commentId: string,
   update: CommentUpdate,
 ): Promise<Comment> => {
-  if (!update.text?.trim()) {
+  const trimmedText = update.text?.trim();
+  if (!trimmedText) {
     throw new Error("Comment text cannot be empty");
   }
 
-  if (update.text.length > 500) {
+  if (trimmedText.length > 500) {
     throw new Error("Comment text must be 500 characters or less");
   }
 
   const { data, error } = await (supabase.from("comments") as any)
-    .update({ text: update.text.trim() })
+    .update({ text: trimmedText })
     .eq("id", commentId)
     .select(
       `

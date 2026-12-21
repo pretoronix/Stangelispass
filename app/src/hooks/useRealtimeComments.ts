@@ -13,7 +13,7 @@ export function useRealtimeComments(beerId: string, enabled = true) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!beerId || !enabled) return;
+    if (!beerId || beerId.startsWith("temp-") || !enabled) return;
 
     const channelName = `comments:${beerId}`;
 

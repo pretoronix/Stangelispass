@@ -181,4 +181,35 @@ describe("infinite beer list cache shape", () => {
 
     expect(isInfiniteShape(queryClient.getQueryData(INFINITE_KEY))).toBe(true);
   });
+
+  it("useInfiniteBeersQuery does not fetch when eventId is undefined", async () => {
+    const { result } = await renderHook(
+      () => useInfiniteBeersQuery(undefined, PAGE_SIZE),
+      { wrapper },
+    );
+
+    expect(result.current.isFetching).toBe(false);
+    expect(getBeers).not.toHaveBeenCalled();
+  });
+
+  it("useRemoveBeer optimistically decrements beer-counts safely", async () => {
+    removeBeer.mockResolvedValueOnce(true);
+    queryClient.setQueryData<InfiniteData<unknown, string | undefined>>(
+      INFINITE_KEY,
+      { pages: [[beer("b1"), beer("b2")]], pageParams: [undefined] },
+    );
+    queryClient.setQueryData(QUERY_KEYS.beerCounts(EVENT_ID), [
+      { userId: "u1", name: "Alice", count: 2, isAdmin: false },
+    ]);
+
+    const { result } = await renderHook(() => useRemoveBeer(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync("b1");
+    });
+
+    expect(queryClient.getQueryData(QUERY_KEYS.beerCounts(EVENT_ID))).toEqual([
+      { userId: "u1", name: "Alice", count: 1, isAdmin: false },
+    ]);
+  });
 });

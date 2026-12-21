@@ -64,6 +64,9 @@ export const useNotificationHandler = () => {
           router.push("/");
         } else if (data?.type === "new_round") {
           router.push("/");
+        } else if (data?.type === "event_poll") {
+          // Navigate to home screen where active event polls live
+          router.push("/");
         } else {
           // Default: navigate to home
           router.push("/");

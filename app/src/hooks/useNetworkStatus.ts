@@ -8,8 +8,20 @@ export function useNetworkStatus() {
   const wasOnlineRef = useRef(true);
 
   useEffect(() => {
+    let cancelled = false;
+    let receivedEvent = false;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const clearReconnectTimeout = () => {
+      if (reconnectTimeout !== null) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+    };
+
     // Initial check
     NetInfo.fetch().then((state) => {
+      if (cancelled || receivedEvent) return;
       const online =
         state.isConnected === true && state.isInternetReachable !== false;
       setIsOnline(online);
@@ -19,13 +31,23 @@ export function useNetworkStatus() {
 
     // Subscribe to changes
     const unsubscribe = NetInfo.addEventListener((state) => {
+      receivedEvent = true;
       const online =
         state.isConnected === true && state.isInternetReachable !== false;
 
-      // Detect reconnection
-      if (!wasOnlineRef.current && online) {
+      // Detect reconnection or connectivity flap
+      if (!online) {
+        clearReconnectTimeout();
+        setIsReconnecting(false);
+      } else if (!wasOnlineRef.current && online) {
+        clearReconnectTimeout();
         setIsReconnecting(true);
-        setTimeout(() => setIsReconnecting(false), 3000);
+        reconnectTimeout = setTimeout(() => {
+          reconnectTimeout = null;
+          if (!cancelled) {
+            setIsReconnecting(false);
+          }
+        }, 3000);
       }
 
       setIsOnline(online);
@@ -33,7 +55,11 @@ export function useNetworkStatus() {
       onlineManager.setOnline(online);
     });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      clearReconnectTimeout();
+      unsubscribe();
+    };
   }, []);
 
   return { isOnline, isReconnecting };

@@ -48,23 +48,18 @@ jest.mock("../../client", () => {
         };
       }
 
-      if (table === "users") {
+      if (table === "beers") {
         return {
           select: () => ({
-            filter: async () => ({
+            eq: async () => ({
               data: [
-                { id: "u1", beers: [{ count: 1 }] },
-                { id: "u2", beers: [{ count: 3 }] },
+                { user_id: "u1" },
+                { user_id: "u2" },
+                { user_id: "u2" },
+                { user_id: "u2" },
               ],
               error: null,
             }),
-          }),
-          filter: async () => ({
-            data: [
-              { id: "u1", beers: [{ count: 1 }] },
-              { id: "u2", beers: [{ count: 3 }] },
-            ],
-            error: null,
           }),
         };
       }
@@ -168,5 +163,39 @@ describe("services/events/lifecycle", () => {
       expect.objectContaining({ action: "leader_snapshot" }),
     );
     expect(mockEventsUpdate).toHaveBeenCalled();
+  });
+
+  it("closeEventInSupabase skips duplicate wall_of_fame error and reports other errors", async () => {
+    const { supabase } = require("../../client");
+    const baseImpl = (supabase.from as jest.Mock).getMockImplementation();
+
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "wall_of_fame") {
+        return {
+          insert: async () => ({ error: { code: "23505" } }),
+        };
+      }
+      return baseImpl?.(table);
+    });
+
+    const { closeEventInSupabase } = require("../lifecycle");
+    await closeEventInSupabase({ id: "e1" });
+    expect(mockReportError).not.toHaveBeenCalled();
+
+    const dbError = { code: "500", message: "boom" };
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "wall_of_fame") {
+        return {
+          insert: async () => ({ error: dbError }),
+        };
+      }
+      return baseImpl?.(table);
+    });
+
+    await closeEventInSupabase({ id: "e1" });
+    expect(mockReportError).toHaveBeenCalledWith(
+      dbError,
+      expect.objectContaining({ action: "wall_of_fame_insert" }),
+    );
   });
 });

@@ -87,21 +87,23 @@ export const useUserManagement = ({
         );
         return;
       }
-      await setCurrentUser(user);
-      try {
-        registerForPushNotificationsAsync(user.id).catch((e) =>
-          reportError(new Error("Push register failed"), {
+      if (!currentUser) {
+        await setCurrentUser(user);
+        try {
+          registerForPushNotificationsAsync(user.id).catch((e) =>
+            reportError(new Error("Push register failed"), {
+              scope: "useUserManagement",
+              action: "push_register",
+              metadata: { cause: e instanceof Error ? e.message : String(e) },
+            }),
+          );
+        } catch (e) {
+          reportError(new Error("Push registration error"), {
             scope: "useUserManagement",
             action: "push_register",
             metadata: { cause: e instanceof Error ? e.message : String(e) },
-          }),
-        );
-      } catch (e) {
-        reportError(new Error("Push registration error"), {
-          scope: "useUserManagement",
-          action: "push_register",
-          metadata: { cause: e instanceof Error ? e.message : String(e) },
-        });
+          });
+        }
       }
       playHapticSuccess();
       await refreshUsers();
@@ -118,7 +120,7 @@ export const useUserManagement = ({
     } finally {
       setLoading(false);
     }
-  }, [newUserName, isNewUserAdmin, setCurrentUser, refreshUsers]);
+  }, [currentUser, newUserName, isNewUserAdmin, setCurrentUser, refreshUsers]);
 
   const handleLogout = useCallback(() => {
     playHapticImpact();

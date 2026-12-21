@@ -26,6 +26,7 @@ interface HomeModalsProps {
   showMoments?: boolean;
   setShowMoments?: (val: boolean) => void;
   canManageEvent?: boolean;
+  recapEventName?: string;
   vipName?: string | null;
   vipTitle?: string | null;
   vipFeaturedQuote?: string | null;
@@ -49,6 +50,7 @@ export function HomeModals({
   showMoments = false,
   setShowMoments,
   canManageEvent = false,
+  recapEventName,
   vipName,
   vipTitle,
   vipFeaturedQuote,
@@ -59,7 +61,7 @@ export function HomeModals({
       <MVPModal
         visible={showRecap}
         onClose={() => setShowRecap(false)}
-        eventName={activeEvent?.name}
+        eventName={recapEventName ?? activeEvent?.name}
         vipName={vipName}
         vipTitle={vipTitle}
         featuredQuote={vipFeaturedQuote}

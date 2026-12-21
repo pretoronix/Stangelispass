@@ -137,6 +137,31 @@ describe("services/account deleteAccount", () => {
     expect(order).toEqual(["storage_remove", "rpc"]);
   });
 
+  test("logs storage remove errors and still deletes account", async () => {
+    const { reportError } = require("@/utils/logger");
+    const eq = jest.fn().mockResolvedValue({
+      data: [{ storage_path: "e1/fail.jpg" }],
+      error: null,
+    });
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({ eq })),
+    });
+    mockStorageRemove.mockResolvedValueOnce({
+      data: null,
+      error: { message: "remove failed" },
+    });
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        scope: "account",
+        action: "cleanup_moments",
+      }),
+    );
+  });
+
   test("still deletes account when moment storage cleanup throws", async () => {
     mockFrom.mockImplementationOnce(() => {
       throw new Error("missing table");

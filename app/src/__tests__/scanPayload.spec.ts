@@ -162,4 +162,48 @@ describe("parseScanPayload", () => {
       eventId: "22222222-2222-2222-2222-222222222222",
     });
   });
+
+  test("rejects expired JOIN_EVENT payloads and accepts valid future expire", () => {
+    expect(
+      parseScanPayload(
+        JSON.stringify({
+          type: "JOIN_EVENT",
+          eventId: "e1",
+          eventName: "Friday",
+          expire: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      ),
+    ).toEqual({
+      type: "join_event",
+      eventId: "e1",
+      eventName: "Friday",
+    });
+
+    expect(
+      parseScanPayload(
+        JSON.stringify({
+          type: "JOIN_EVENT",
+          eventId: "e1",
+          eventName: "Friday",
+          expire: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ),
+    ).toEqual({ type: "unknown" });
+  });
+
+  test("rejects local sentinel ID", () => {
+    expect(
+      parseScanPayload(
+        JSON.stringify({
+          type: "STAMP_BEER",
+          userId: "local",
+          eventId: "22222222-2222-2222-2222-222222222222",
+        }),
+      ),
+    ).toEqual({ type: "unknown" });
+
+    expect(
+      parseScanPayload("local|22222222-2222-2222-2222-222222222222"),
+    ).toEqual({ type: "unknown" });
+  });
 });

@@ -1,5 +1,5 @@
 import { Alert } from "react-native";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { reportError } from "@/utils/logger";
 
 const QR_BASE64_TIMEOUT_MS = 3000;
@@ -40,7 +40,7 @@ export const buildQrImageUriFromRef = async (
     return null;
   }
 
-  const cacheDirectory = (FileSystem as any).cacheDirectory;
+  const cacheDirectory = FileSystem.cacheDirectory;
   if (!cacheDirectory) {
     showUnavailable("File system is not available on this device.");
     return null;

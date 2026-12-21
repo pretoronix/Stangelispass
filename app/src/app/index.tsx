@@ -96,10 +96,45 @@ export default function HomeScreen() {
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
   const [showMoments, setShowMoments] = useState(false);
+  const [recapSnapshot, setRecapSnapshot] = useState<{
+    eventName?: string;
+    vipName?: string | null;
+    vipTitle?: string | null;
+  } | null>(null);
 
   const vipMemberName = activeEvent?.vip_user_id
     ? beerCounts.find((b) => b.userId === activeEvent.vip_user_id)?.name ?? null
     : null;
+
+  const handleSetShowRecap = (val: boolean) => {
+    setShowRecap(val);
+    if (!val) {
+      setRecapSnapshot(null);
+    }
+  };
+
+  const handleEndRound = () => {
+    if (!activeEvent) return;
+    Alert.alert(
+      "End Round?",
+      "This will close the current round for everyone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "End Round",
+          style: "destructive",
+          onPress: () => {
+            setRecapSnapshot({
+              eventName: activeEvent.name,
+              vipName: vipMemberName,
+              vipTitle: activeEvent.vip_title ?? null,
+            });
+            closeEvent();
+          },
+        },
+      ],
+    );
+  };
 
   const eventActions = useEventActions(
     setCurrentUser,
@@ -155,7 +190,7 @@ export default function HomeScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <HomeModals
         showRecap={showRecap}
-        setShowRecap={setShowRecap}
+        setShowRecap={handleSetShowRecap}
         scanning={scanning}
         setScanning={setScanning}
         handleScan={handleScan}
@@ -171,8 +206,11 @@ export default function HomeScreen() {
         showMoments={showMoments}
         setShowMoments={setShowMoments}
         canManageEvent={eventPermissions.canManageEvent}
-        vipName={vipMemberName}
-        vipTitle={activeEvent?.vip_title}
+        recapEventName={recapSnapshot?.eventName ?? activeEvent?.name}
+        vipName={recapSnapshot ? recapSnapshot.vipName : vipMemberName}
+        vipTitle={
+          recapSnapshot ? recapSnapshot.vipTitle : activeEvent?.vip_title
+        }
       />
 
       {/* iOS Style Translucent Header Background */}
@@ -231,7 +269,7 @@ export default function HomeScreen() {
                 onWhoPays={handleWhoPays}
                 onExport={() => activeEvent && handleExportData(activeEvent)}
                 onScan={() => setScanning(true)}
-                onEnd={closeEvent}
+                onEnd={handleEndRound}
                 onInvite={() => setShowInvite(true)}
                 onShareLeaderboard={handleShareLeaderboard}
                 onBroadcast={() => setShowBroadcast(true)}

@@ -1,5 +1,5 @@
 import { Alert, Platform } from "react-native";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Haptics from "expo-haptics";
 import { getBeers } from "@/services/supabase";
@@ -11,6 +11,23 @@ interface Event {
   name: string;
 }
 
+const EXPORT_PAGE_SIZE = 500;
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
+function escapeCsvCell(value: unknown): string {
+  const raw = value == null ? "" : String(value);
+  const neutralized = FORMULA_PREFIX_RE.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+function sanitizeFilenamePart(name: string): string {
+  const sanitized = name.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return sanitized || "round";
+}
+
 export function useExportData() {
   const handleExportData = async (activeEvent?: Event) => {
     if (!activeEvent) {
@@ -19,8 +36,36 @@ export function useExportData() {
     }
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => null);
-      const beers = await getBeers(activeEvent.id);
-      const eventBeers = beers.filter(
+
+      const allBeers: BeerType[] = [];
+      const seenIds = new Set<string>();
+      let cursor: string | undefined;
+
+      while (true) {
+        const page = await getBeers(activeEvent.id, {
+          limit: EXPORT_PAGE_SIZE,
+          cursor,
+        });
+        if (!page || page.length === 0) break;
+
+        const newBeers = page.filter((beer: BeerType) => {
+          if (!beer.id) return true;
+          if (seenIds.has(beer.id)) return false;
+          seenIds.add(beer.id);
+          return true;
+        });
+
+        if (newBeers.length === 0) break;
+        allBeers.push(...newBeers);
+
+        if (page.length < EXPORT_PAGE_SIZE) break;
+
+        const nextCursor = page[page.length - 1]?.created_at;
+        if (!nextCursor || nextCursor === cursor) break;
+        cursor = nextCursor;
+      }
+
+      const eventBeers = allBeers.filter(
         (b: BeerType) => b.event_id === activeEvent.id,
       );
 
@@ -31,18 +76,23 @@ export function useExportData() {
 
       const header = "User,Added By,Timestamp\n";
       const rows = eventBeers
-        .map(
-          (b: BeerType) =>
-            `${b.user?.name || "Unknown"},${b.added_by_user?.name || "Unknown"},${b.created_at}`,
+        .map((b: BeerType) =>
+          [
+            escapeCsvCell(b.user?.name || "Unknown"),
+            escapeCsvCell(b.added_by_user?.name || "Unknown"),
+            escapeCsvCell(b.created_at),
+          ].join(","),
         )
         .join("\n");
 
       const csv = header + rows;
-      const filename = `stangelispass_${activeEvent.name.replace(/\s+/g, "_")}.csv`;
+      const filename = `stangelispass_${sanitizeFilenamePart(activeEvent.name)}.csv`;
 
       if (Platform.OS === "web") {
         if (typeof window !== "undefined" && typeof document !== "undefined") {
-          const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+          const blob = new Blob([`\uFEFF${csv}`], {
+            type: "text/csv;charset=utf-8;",
+          });
           const url = window.URL.createObjectURL(blob);
           const link = document.createElement("a");
           link.href = url;
@@ -54,7 +104,7 @@ export function useExportData() {
           Alert.alert("Export", "CSV downloaded successfully!");
         }
       } else {
-        const cacheDirectory = (FileSystem as any).cacheDirectory;
+        const cacheDirectory = FileSystem.cacheDirectory;
         if (!cacheDirectory) {
           throw new Error("File system cache directory is unavailable");
         }
@@ -62,7 +112,10 @@ export function useExportData() {
         await FileSystem.writeAsStringAsync(fileUri, csv);
 
         if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri);
+          await Sharing.shareAsync(fileUri, {
+            mimeType: "text/csv",
+            UTI: "public.comma-separated-values-text",
+          });
         } else {
           Alert.alert("Export", "CSV saved to your device cache.");
         }

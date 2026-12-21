@@ -7,6 +7,7 @@ import {
   RefreshControl,
   Alert,
   ActivityIndicator,
+  TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, typography } from "@/lib/theme";
@@ -36,16 +37,21 @@ export default function HistoryScreen() {
   );
 
   useEffect(() => {
-    if (!liveBeerLogPreference.enabled) return;
+    if (!liveBeerLogPreference.enabled || !activeEvent?.id) return;
 
     const channel = supabase
-      .channel("beers_history_changes")
+      .channel(`beers_history_changes:${activeEvent.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "beers" },
+        {
+          event: "*",
+          schema: "public",
+          table: "beers",
+          filter: `event_id=eq.${activeEvent.id}`,
+        },
         () => {
           queryClient.invalidateQueries({
-            queryKey: BEER_QUERY_KEYS.beers(activeEvent?.id),
+            queryKey: BEER_QUERY_KEYS.beers(activeEvent.id),
           });
         },
       )
@@ -67,8 +73,10 @@ export default function HistoryScreen() {
   }, [beersQuery]);
 
   const handleRemove = async (beerId: string) => {
-    if (!eventPermissions.canManageLogs) {
-      Alert.alert("Not Authorized", "Only admins can remove beers.");
+    const beer = beers.find((b) => b.id === beerId);
+    const isOwnBeer = !!currentUser?.id && beer?.user_id === currentUser.id;
+    if (!isOwnBeer && !eventPermissions.canManageLogs) {
+      Alert.alert("Not Authorized", "You can only remove your own beers.");
       return;
     }
 
@@ -122,14 +130,31 @@ export default function HistoryScreen() {
             </View>
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons
-                name="time-outline"
-                size={64}
-                color={colors.surfaceLight}
-              />
-              <Text style={styles.emptyText}>History is empty.</Text>
-            </View>
+            beersQuery.isError ? (
+              <View style={styles.emptyContainer}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={64}
+                  color={colors.error}
+                />
+                <Text style={styles.emptyText}>Failed to load history.</Text>
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  onPress={onRefresh}
+                >
+                  <Text style={styles.retryText}>Try Again</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Ionicons
+                  name="time-outline"
+                  size={64}
+                  color={colors.surfaceLight}
+                />
+                <Text style={styles.emptyText}>History is empty.</Text>
+              </View>
+            )
           }
           onEndReached={() => {
             if (beersQuery.hasNextPage && !beersQuery.isFetchingNextPage) {
@@ -183,6 +208,18 @@ const styles = StyleSheet.create({
     ...typography.subtitle,
     marginTop: spacing.md,
     color: colors.textMuted,
+  },
+  retryButton: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  retryText: {
+    ...typography.callout,
+    color: colors.background,
+    fontWeight: "600",
   },
   loadingMore: {
     paddingVertical: spacing.md,

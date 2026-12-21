@@ -44,7 +44,12 @@ describe("useEventActions", () => {
     expect(setCurrentUser).toHaveBeenCalledWith(
       expect.objectContaining({ id: "u1" }),
     );
-    expect(startEvent).toHaveBeenCalledWith("Night Out", "day", 6.5);
+    expect(startEvent).toHaveBeenCalledWith(
+      "Night Out",
+      "day",
+      6.5,
+      expect.objectContaining({ id: "u1", is_admin: true }),
+    );
     expect(refresh).toHaveBeenCalled();
   });
 

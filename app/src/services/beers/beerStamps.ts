@@ -1,6 +1,7 @@
 import { supabase } from "../client";
 import { Beer, BeerStamp, BeerStampIssueResult } from "../types";
 import { isMissingTableError } from "../helpers";
+import { reportError } from "@/utils/logger";
 import { logMissingTable } from "./beerUtils";
 import { addBeer } from "./addBeer";
 import type { BadgeType } from "../achievements";
@@ -92,7 +93,19 @@ export const redeemBeerStamp = async (
     .select()
     .single();
 
-  if (claimError || !claimed) {
+  if (claimError) {
+    if (claimError.code === "PGRST116") {
+      return {
+        ok: false,
+        reason: "already_redeemed",
+        beer: null,
+        newBadges: [] as BadgeType[],
+      };
+    }
+    throw claimError;
+  }
+
+  if (!claimed) {
     return {
       ok: false,
       reason: "already_redeemed",
@@ -110,10 +123,38 @@ export const redeemBeerStamp = async (
     return { ok: true, reason: "redeemed", beer, newBadges };
   } catch (e) {
     // Best-effort rollback of redemption marker if beer insertion fails.
-    await (supabase.from("beer_stamps") as any)
-      .update({ consumed_at: null, consumed_by: null })
-      .eq("id", stampId)
-      .eq("consumed_by", addedBy);
+    try {
+      const rollbackResult = await (supabase.from("beer_stamps") as any)
+        .update({ consumed_at: null, consumed_by: null })
+        .eq("id", stampId)
+        .eq("consumed_by", addedBy);
+      const rollbackError = rollbackResult?.error;
+      if (rollbackError) {
+        reportError(new Error("Failed to roll back beer stamp redemption"), {
+          scope: "beerStamps",
+          action: "rollback_stamp",
+          metadata: {
+            stampId,
+            cause:
+              rollbackError instanceof Error
+                ? rollbackError.message
+                : rollbackError.message || String(rollbackError),
+          },
+        });
+      }
+    } catch (rollbackException) {
+      reportError(new Error("Failed to roll back beer stamp redemption"), {
+        scope: "beerStamps",
+        action: "rollback_stamp",
+        metadata: {
+          stampId,
+          cause:
+            rollbackException instanceof Error
+              ? rollbackException.message
+              : String(rollbackException),
+        },
+      });
+    }
     throw e;
   }
 };

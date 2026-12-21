@@ -173,6 +173,13 @@ jest.mock("@/hooks/home/useExportData", () => ({
 }));
 
 jest.mock("@/hooks/useWallOfFame", () => ({
+  useWallOfFame: jest.fn(() => ({
+    data: [],
+    isLoading: false,
+    isError: false,
+    isRefetching: false,
+    refetch: jest.fn(async () => ({})),
+  })),
   useUserToasts: jest.fn(() => ({ data: [] })),
   useBeerClink: jest.fn(() => ({ toggleToast: jest.fn(), isLoading: false })),
 }));

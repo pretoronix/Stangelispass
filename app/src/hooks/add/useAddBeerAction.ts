@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
+import { useQueryClient } from "@tanstack/react-query";
 import { addBeer, Event, User } from "@/services/supabase";
 import { BADGES } from "@/services/achievements";
 import { reportError } from "@/utils/logger";
@@ -37,9 +38,17 @@ export const useAddBeerAction = ({
   onUserCleared,
 }: UseAddBeerActionParams) => {
   const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
 
   const handleAddBeer = useCallback(async () => {
-    if (!selectedUser || !currentUser) return;
+    if (!selectedUser) return;
+    if (!currentUser) {
+      Alert.alert(
+        "Select Profile",
+        "Please select your profile in Settings before logging beers.",
+      );
+      return;
+    }
 
     if (!activeEvent) {
       showNoActiveRound(
@@ -68,6 +77,7 @@ export const useAddBeerAction = ({
           type: "addBeer",
           data: mutationPayload,
         });
+        onAnimationStop();
         Alert.alert("Queued", "Beer will be logged when you reconnect.");
         onUserCleared();
         return;
@@ -86,6 +96,20 @@ export const useAddBeerAction = ({
         return;
       }
 
+      // Immediately refresh leaderboard, history, and membership caches instead
+      // of relying solely on Realtime delivery.
+      queryClient.invalidateQueries({ queryKey: ["beers"] });
+      queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
+      queryClient.invalidateQueries({ queryKey: ["event-members"] });
+      queryClient.invalidateQueries({
+        queryKey: ["beers", "user", mutationPayload.userId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["achievements", mutationPayload.userId],
+      });
+
       if (newBadges.length > 0) {
         const badgeNames = newBadges.map((b) => BADGES[b].name).join(", ");
         setTimeout(() => {
@@ -98,13 +122,19 @@ export const useAddBeerAction = ({
       }
 
       onUserCleared();
-    } catch (e) {
+    } catch (e: any) {
       onAnimationStop();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => null,
       );
-      Alert.alert("Error", "Failed to add beer. Please try again.");
-      reportError(e as Error, { scope: "add", action: "replace_console" });
+      const isPermissionError = e?.code === "42501";
+      Alert.alert(
+        isPermissionError ? "Not Authorized" : "Error",
+        isPermissionError
+          ? "Your selected profile does not have permission to log this beer on this device."
+          : "Failed to add beer. Please try again.",
+      );
+      reportError(e as Error, { scope: "add", action: "add_beer" });
     } finally {
       setLoading(false);
     }
@@ -117,6 +147,7 @@ export const useAddBeerAction = ({
     onAnimationStart,
     onAnimationStop,
     onUserCleared,
+    queryClient,
     selectedUser,
   ]);
 

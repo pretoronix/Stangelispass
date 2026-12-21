@@ -7,10 +7,10 @@ import {
   showUnavailable,
 } from "@/utils/add/addHelpers";
 import { Alert } from "react-native";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { reportError } from "@/utils/logger";
 
-jest.mock("expo-file-system", () => ({
+jest.mock("expo-file-system/legacy", () => ({
   cacheDirectory: "file:///cache/",
   writeAsStringAsync: jest.fn(async () => null),
   deleteAsync: jest.fn(async () => null),
@@ -101,7 +101,7 @@ describe("addHelpers", () => {
 
   it("buildQrImageUriFromRef returns null when cacheDirectory is missing", async () => {
     jest.resetModules();
-    jest.doMock("expo-file-system", () => ({
+    jest.doMock("expo-file-system/legacy", () => ({
       cacheDirectory: null,
       writeAsStringAsync: jest.fn(async () => null),
       deleteAsync: jest.fn(async () => null),

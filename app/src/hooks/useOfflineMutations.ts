@@ -1,10 +1,22 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useNetworkStatus } from "./useNetworkStatus";
 import { reportError } from "@/utils/logger";
 
 const OFFLINE_QUEUE_KEY = "offline_mutations_queue";
 export const MAX_RETRIES = 5;
+
+const PERMANENT_ERROR_CODES = new Set(["42501", "22P02", "23503", "23505"]);
+
+export function isPermanentMutationError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && PERMANENT_ERROR_CODES.has(code)) {
+    return true;
+  }
+  const message =
+    error instanceof Error ? error.message : String(error ?? "");
+  return /invalid\s+.*payload/i.test(message);
+}
 
 export function getRetryDelayMs(retries: number): number {
   return Math.min(2000 * 2 ** Math.max(0, retries - 1), 60000);
@@ -20,21 +32,51 @@ export type OfflineMutation = {
 };
 
 export function useOfflineMutations() {
-  const { isOnline } = useNetworkStatus();
   const [queue, setQueue] = useState<OfflineMutation[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Load queue from storage on mount
-  useEffect(() => {
-    loadQueue();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const queueRef = useRef<OfflineMutation[]>([]);
+  const hasLoadedRef = useRef(false);
+  const dirtyBeforeLoadRef = useRef(false);
+  const mountedRef = useRef(true);
+  const persistChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  const enqueuePersist = useCallback((snapshot: OfflineMutation[]) => {
+    const serialized = JSON.stringify(snapshot);
+    persistChainRef.current = persistChainRef.current
+      .catch(() => undefined)
+      .then(() => AsyncStorage.setItem(OFFLINE_QUEUE_KEY, serialized))
+      .catch((error) => {
+        reportError(new Error("Failed to save offline queue"), {
+          scope: "useOfflineMutations",
+          action: "persist_queue",
+          metadata: {
+            cause: error instanceof Error ? error.message : String(error),
+          },
+        });
+      });
+    return persistChainRef.current;
   }, []);
 
   const loadQueue = useCallback(async () => {
     try {
       const stored = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-      if (stored) {
-        setQueue(JSON.parse(stored));
+      if (!mountedRef.current) return;
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      const storedQueue = Array.isArray(parsed)
+        ? (parsed as OfflineMutation[])
+        : [];
+      if (storedQueue.length > 0 || queueRef.current.length > 0) {
+        const seen = new Set<string>();
+        const merged: OfflineMutation[] = [];
+        for (const item of [...storedQueue, ...queueRef.current]) {
+          if (item && !seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        queueRef.current = merged;
+        setQueue(merged);
       }
     } catch (error) {
       reportError(new Error("Failed to load offline queue"), {
@@ -44,28 +86,40 @@ export function useOfflineMutations() {
           cause: error instanceof Error ? error.message : String(error),
         },
       });
+    } finally {
+      if (mountedRef.current) {
+        hasLoadedRef.current = true;
+        if (dirtyBeforeLoadRef.current) {
+          dirtyBeforeLoadRef.current = false;
+          void enqueuePersist(queueRef.current);
+        }
+      }
     }
-  }, []);
+  }, [enqueuePersist]);
+
+  // Load queue from storage on mount
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadQueue();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadQueue]);
 
   const persistQueue = useCallback(
     (updater: (prev: OfflineMutation[]) => OfflineMutation[]) => {
-      setQueue((prev) => {
-        const next = updater(prev);
-        AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(next)).catch(
-          (error) => {
-            reportError(new Error("Failed to save offline queue"), {
-              scope: "useOfflineMutations",
-              action: "persist_queue",
-              metadata: {
-                cause: error instanceof Error ? error.message : String(error),
-              },
-            });
-          },
-        );
-        return next;
-      });
+      const next = updater(queueRef.current);
+      queueRef.current = next;
+      if (mountedRef.current) {
+        setQueue(next);
+      }
+      if (hasLoadedRef.current) {
+        return enqueuePersist(next);
+      }
+      dirtyBeforeLoadRef.current = true;
+      return Promise.resolve();
     },
-    [],
+    [enqueuePersist],
   );
 
   const addToQueue = useCallback(
@@ -76,25 +130,25 @@ export function useOfflineMutations() {
         timestamp: Date.now(),
       };
 
-      persistQueue((prev) => [...prev, newMutation]);
+      await persistQueue((prev) => [...prev, newMutation]);
     },
     [persistQueue],
   );
 
   const removeFromQueue = useCallback(
     async (mutationId: string) => {
-      persistQueue((prev) => prev.filter((m) => m.id !== mutationId));
+      await persistQueue((prev) => prev.filter((m) => m.id !== mutationId));
     },
     [persistQueue],
   );
 
   const clearQueue = useCallback(async () => {
-    persistQueue(() => []);
+    await persistQueue(() => []);
   }, [persistQueue]);
 
   const updateMutation = useCallback(
     (mutationId: string, patch: Partial<OfflineMutation>) => {
-      persistQueue((prev) =>
+      void persistQueue((prev) =>
         prev.map((m) => (m.id === mutationId ? { ...m, ...patch } : m)),
       );
     },
@@ -103,10 +157,11 @@ export function useOfflineMutations() {
 
   const processQueue = useCallback(
     async (executor: (mutation: OfflineMutation) => Promise<void>) => {
-      if (queue.length === 0 || isProcessing) return;
+      const currentQueue = queueRef.current;
+      if (currentQueue.length === 0 || isProcessing) return;
 
       const now = Date.now();
-      const readyMutations = queue.filter(
+      const readyMutations = currentQueue.filter(
         (mutation) => !mutation.nextRetryAt || mutation.nextRetryAt <= now,
       );
       if (readyMutations.length === 0) return;
@@ -120,8 +175,9 @@ export function useOfflineMutations() {
             // Remove from queue on success
             await removeFromQueue(mutation.id);
           } catch (error) {
+            const permanent = isPermanentMutationError(error);
             const nextRetries = (mutation.retries ?? 0) + 1;
-            const shouldDrop = nextRetries >= MAX_RETRIES;
+            const shouldDrop = permanent || nextRetries >= MAX_RETRIES;
 
             reportError(new Error("Failed to process offline mutation"), {
               scope: "useOfflineMutations",
@@ -131,11 +187,18 @@ export function useOfflineMutations() {
                 mutationId: mutation.id,
                 retries: nextRetries,
                 dropped: shouldDrop,
+                permanent,
               },
             });
 
             if (shouldDrop) {
               await removeFromQueue(mutation.id);
+              const actionLabel =
+                mutation.type === "addBeer" ? "beer log" : "beer removal";
+              Alert.alert(
+                "Sync Failed",
+                `A queued ${actionLabel} could not be synced and was removed from the offline queue.`,
+              );
             } else {
               const nextRetryAt = Date.now() + getRetryDelayMs(nextRetries);
               updateMutation(mutation.id, {
@@ -146,10 +209,12 @@ export function useOfflineMutations() {
           }
         }
       } finally {
-        setIsProcessing(false);
+        if (mountedRef.current) {
+          setIsProcessing(false);
+        }
       }
     },
-    [queue, isProcessing, removeFromQueue, updateMutation],
+    [isProcessing, removeFromQueue, updateMutation],
   );
 
   return {

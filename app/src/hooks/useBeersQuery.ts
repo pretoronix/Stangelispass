@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   useQuery,
   useMutation,
@@ -103,23 +104,39 @@ export function beersInfiniteQueryOptions(
       return lastPage[lastPage.length - 1]?.created_at || undefined;
     },
     initialPageParam: undefined,
+    enabled: !!eventId,
     staleTime: 10 * 1000,
   });
 }
 
 export function useInfiniteBeersQuery(eventId?: string, pageSize: number = 50) {
   const queryClient = useQueryClient();
+  const [, setSanitizeTick] = useState(0);
   const options = beersInfiniteQueryOptions(eventId, pageSize);
 
   // A non-infinite value under this key (e.g. restored from an older persisted
-  // cache) makes query-core read `data.pages.length` and crash. Drop it so the
-  // query refetches cleanly instead.
+  // cache) makes query-core read `data.pages.length` and crash. Drop it in an
+  // effect and avoid observing the corrupt entry until it is removed.
   const cached = queryClient.getQueryData(options.queryKey);
-  if (cached !== undefined && !isInfiniteData(cached)) {
-    queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
-  }
+  const hasCorruptCache = cached !== undefined && !isInfiniteData(cached);
 
-  return useInfiniteQuery(options);
+  useEffect(() => {
+    if (hasCorruptCache) {
+      queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+      setSanitizeTick((tick) => tick + 1);
+    }
+  }, [hasCorruptCache, queryClient, eventId, pageSize]);
+
+  return useInfiniteQuery({
+    ...options,
+    queryKey: hasCorruptCache
+      ? ([
+          ...options.queryKey,
+          "__sanitizing__",
+        ] as unknown as typeof options.queryKey)
+      : options.queryKey,
+    enabled: options.enabled && !hasCorruptCache,
+  });
 }
 
 export function useBeersByUser(userId: string, enabled = true) {
@@ -276,11 +293,51 @@ export function useRemoveBeer() {
         queryKey: ["beer-counts"],
       });
 
+      // Locate the beer being removed so we can decrement its owner's count
+      let targetBeer: { user_id?: string; event_id?: string } | undefined;
+      for (const [, data] of previousBeers) {
+        if (Array.isArray(data)) {
+          const found = data.find((b: any) => b?.id === beerId);
+          if (found) {
+            targetBeer = found;
+            break;
+          }
+        } else if (isInfiniteData(data)) {
+          for (const page of data.pages) {
+            if (!Array.isArray(page)) continue;
+            const found = page.find((b: any) => b?.id === beerId);
+            if (found) {
+              targetBeer = found;
+              break;
+            }
+          }
+          if (targetBeer) break;
+        }
+      }
+
       // Optimistically remove from all beer lists. ["beers"] also matches the
       // infinite list key, so the updater must preserve each entry's shape.
       queryClient.setQueriesData({ queryKey: ["beers"] }, (old: unknown) =>
         removeBeerFromCachedData(old, beerId),
       );
+
+      // Optimistically decrement beer counts when the removed beer is known
+      if (targetBeer?.user_id) {
+        const countQueryKey = targetBeer.event_id
+          ? QUERY_KEYS.beerCounts(targetBeer.event_id)
+          : (["beer-counts"] as const);
+        queryClient.setQueriesData(
+          { queryKey: countQueryKey },
+          (old: unknown) => {
+            if (!Array.isArray(old)) return old;
+            return old.map((entry: any) =>
+              entry?.userId === targetBeer?.user_id
+                ? { ...entry, count: Math.max(0, (entry.count || 0) - 1) }
+                : entry,
+            );
+          },
+        );
+      }
 
       // Return context for rollback
       return { previousBeers, previousCounts };

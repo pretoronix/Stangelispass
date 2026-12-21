@@ -1,6 +1,9 @@
 import { useCallback, useEffect } from "react";
+import { Alert } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { OfflineMutation } from "@/hooks/useOfflineMutations";
+import { BADGES } from "@/services/achievements";
 import { addBeer, removeBeer } from "@/services/beers";
 
 type OfflineMutationsApi = {
@@ -17,26 +20,52 @@ type OfflineMutationsApi = {
  */
 export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
   const { isOnline } = useNetworkStatus();
+  const queryClient = useQueryClient();
   const { queue, processQueue, isProcessing } = offline;
 
-  const execute = useCallback(async (mutation: OfflineMutation) => {
-    if (mutation.type === "addBeer") {
-      const { userId, addedBy, eventId } = mutation.data || {};
-      if (!userId || !addedBy || !eventId) {
-        throw new Error("Invalid addBeer payload");
-      }
-      await addBeer(userId, addedBy, eventId);
-      return;
-    }
+  const invalidateBeerCaches = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["beers"] });
+    queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+    queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
+    queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
+    queryClient.invalidateQueries({ queryKey: ["event-members"] });
+    queryClient.invalidateQueries({ queryKey: ["achievements"] });
+  }, [queryClient]);
 
-    if (mutation.type === "removeBeer") {
-      const { beerId } = mutation.data || {};
-      if (!beerId) {
-        throw new Error("Invalid removeBeer payload");
+  const execute = useCallback(
+    async (mutation: OfflineMutation) => {
+      if (mutation.type === "addBeer") {
+        const { userId, addedBy, eventId } = mutation.data || {};
+        if (!userId || !addedBy || !eventId) {
+          throw new Error("Invalid addBeer payload");
+        }
+        const result = await addBeer(userId, addedBy, eventId);
+        invalidateBeerCaches();
+        const newBadges = result?.newBadges ?? [];
+        if (newBadges.length > 0) {
+          const badgeNames = newBadges
+            .map((b) => BADGES[b]?.name || b)
+            .join(", ");
+          Alert.alert(
+            "🏆 Achievement Unlocked!",
+            `You earned: ${badgeNames}\n\nYour queued beer has been synced!`,
+            [{ text: "Awesome!" }],
+          );
+        }
+        return;
       }
-      await removeBeer(beerId);
-    }
-  }, []);
+
+      if (mutation.type === "removeBeer") {
+        const { beerId } = mutation.data || {};
+        if (!beerId) {
+          throw new Error("Invalid removeBeer payload");
+        }
+        await removeBeer(beerId);
+        invalidateBeerCaches();
+      }
+    },
+    [invalidateBeerCaches],
+  );
 
   useEffect(() => {
     if (!isOnline || queue.length === 0 || isProcessing) return;

@@ -354,7 +354,6 @@ export async function sendAdminBroadcast(
 
 /**
  * Enqueue "new round started" notifications for opted-in users.
- * Uses admin_broadcasts preference for now (same opt-in surface).
  */
 export async function enqueueNewRoundNotifications(
   eventId: string,
@@ -368,7 +367,7 @@ export async function enqueueNewRoundNotifications(
     const optedInUsers = (users || []).filter((user: any) => {
       if (user.id === senderId) return false;
       const prefs = user.notification_prefs as any;
-      return prefs?.admin_broadcasts !== false;
+      return prefs?.new_round !== false;
     });
 
     if (optedInUsers.length === 0) {

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -31,7 +31,7 @@ export function BeerLogItemWithComments({
   onDelete,
 }: BeerLogItemWithCommentsProps) {
   const [commentsExpanded, setCommentsExpanded] = useState(false);
-  const [animation] = useState(new Animated.Value(0));
+  const animation = useRef(new Animated.Value(0)).current;
 
   const toggleComments = () => {
     const toValue = commentsExpanded ? 0 : 1;
@@ -48,11 +48,6 @@ export function BeerLogItemWithComments({
   const heightInterpolate = animation.interpolate({
     inputRange: [0, 1],
     outputRange: [0, 400], // Max height for comments section
-  });
-
-  const rotateInterpolate = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "180deg"],
   });
 
   const isOptimistic = beer.id.startsWith("temp-");
@@ -98,13 +93,15 @@ export function BeerLogItemWithComments({
 
       {/* Expandable Comments Section */}
       <Animated.View style={{ height: heightInterpolate, overflow: "hidden" }}>
-        <View style={styles.commentsContainer}>
-          <CommentsList
-            beerId={beer.id}
-            currentUserId={currentUserId}
-            currentUserIsAdmin={currentUserIsAdmin}
-          />
-        </View>
+        {commentsExpanded && (
+          <View style={styles.commentsContainer}>
+            <CommentsList
+              beerId={beer.id}
+              currentUserId={currentUserId}
+              currentUserIsAdmin={currentUserIsAdmin}
+            />
+          </View>
+        )}
       </Animated.View>
 
       {/* Optimistic Indicator */}

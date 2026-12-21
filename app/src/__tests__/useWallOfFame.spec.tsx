@@ -186,4 +186,44 @@ describe("useBeerClink", () => {
     expect(result.current.toggleToast).toBeDefined();
     expect(typeof result.current.toggleToast).toBe("function");
   });
+
+  it("optimistically updates user-toasts even when cache is undefined and rolls back on error", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    let rejectToast: (err: Error) => void;
+    (wallOfFameService.addToast as jest.Mock).mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectToast = reject;
+        }),
+    );
+
+    const { result } = await renderHook(() => useBeerClink("user123"), {
+      wrapper,
+    });
+
+    expect(queryClient.getQueryData(["user-toasts", "user123"])).toBeUndefined();
+
+    result.current.toggleToast({ wallId: "wall1", isToasted: false });
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(["user-toasts", "user123"])).toEqual([
+        "wall1",
+      ]);
+    });
+
+    rejectToast!(new Error("db error"));
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(["user-toasts", "user123"])).toBeUndefined();
+    });
+  });
 });

@@ -35,9 +35,9 @@ export const QRGenerator: React.FC<QRGeneratorProps> = ({
         }
       : mode === "log"
         ? {
-            type: QR_ACTIONS.JOIN_EVENT,
+            type: QR_ACTIONS.STAMP_BEER,
+            userId,
             eventId: eventId || "",
-            eventName: userName,
             v: QR_PAYLOAD_VERSION,
           }
         : stampId
@@ -57,13 +57,13 @@ export const QRGenerator: React.FC<QRGeneratorProps> = ({
     mode === "participant_log"
       ? `${displayName} — ${displayEventName}`
       : mode === "log"
-        ? `Scan to join ${userName}'s round`
+        ? `Log +1 beer for ${userName}`
         : `Stamp +1 beer for ${userName}`;
   const hintText =
     mode === "participant_log"
       ? "Organizer scans to log a beer"
       : mode === "log"
-        ? "Others scan this to participate in your round"
+        ? "Admin scans to log a beer"
         : "Show this to the participant to claim one beer";
 
   return (

@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from "react";
+import { Alert } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Event,
@@ -129,7 +130,8 @@ export const useAppProviderState = (): AppContextType => {
   const currentEventRole: EventRole | null = React.useMemo(() => {
     if (!currentUser || !effectiveActiveEvent?.id) return null;
     if (eventMembershipQuery.data?.missingTable) return null;
-    return eventMembershipQuery.data?.membership?.role || null;
+    const membership = eventMembershipQuery.data?.membership;
+    return membership?.status === "active" ? membership.role || null : null;
   }, [currentUser, effectiveActiveEvent?.id, eventMembershipQuery.data]);
 
   const eventPermissions: EventPermissions = React.useMemo(
@@ -155,16 +157,24 @@ export const useAppProviderState = (): AppContextType => {
 
   // Actions
   const startEvent = useCallback(
-    async (name: string, passType: Event["pass_type"], beerPrice?: number) => {
-      if (!currentUser) throw new Error("No current user selected");
-      if (!eventPermissions.canManageEvent)
-        throw new Error("Only admins can start a round");
+    async (
+      name: string,
+      passType: Event["pass_type"],
+      beerPrice?: number,
+      userOverride?: User,
+    ) => {
+      const actingUser = userOverride ?? currentUser;
+      if (!actingUser) throw new Error("No current user selected");
+      const canManage = userOverride
+        ? !!userOverride.is_admin
+        : eventPermissions.canManageEvent;
+      if (!canManage) throw new Error("Only admins can start a round");
 
       try {
-        if (!hasLifetimeAccess(currentUser as any)) {
+        if (!hasLifetimeAccess(actingUser as any)) {
           const pricingType = getEventPricingType(new Date());
           const consumeResult = await consumeEventCredit(
-            currentUser.id,
+            actingUser.id,
             pricingType,
           );
           if (
@@ -181,7 +191,7 @@ export const useAppProviderState = (): AppContextType => {
 
         await startEventMutation.mutateAsync({
           name,
-          userId: currentUser.id,
+          userId: actingUser.id,
           passType,
           beerPrice,
         });
@@ -220,6 +230,7 @@ export const useAppProviderState = (): AppContextType => {
       queryClient.invalidateQueries({ queryKey: ["active-event"] });
     } catch (e) {
       reportError(e, { scope: "app_provider", action: "close_event" });
+      Alert.alert("Error", "Could not close round. Please try again.");
     }
   }, [
     effectiveActiveEvent,

@@ -41,19 +41,21 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
         value={newUserName}
         onChangeText={setNewUserName}
       />
-      <View style={styles.adminToggle}>
-        <View>
-          <Text style={styles.toggleLabel}>Admin Privileges</Text>
-          <Text style={styles.toggleSublabel}>Can log beers for others</Text>
+      {isAdmin && (
+        <View style={styles.adminToggle}>
+          <View>
+            <Text style={styles.toggleLabel}>Admin Privileges</Text>
+            <Text style={styles.toggleSublabel}>Can log beers for others</Text>
+          </View>
+          <Switch
+            value={isNewUserAdmin}
+            onValueChange={setIsNewUserAdmin}
+            trackColor={{ false: colors.surfaceLight, true: colors.primary }}
+            thumbColor="#FFFFFF"
+            ios_backgroundColor={colors.surfaceLight}
+          />
         </View>
-        <Switch
-          value={isNewUserAdmin}
-          onValueChange={setIsNewUserAdmin}
-          trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={colors.surfaceLight}
-        />
-      </View>
+      )}
       <Button
         title={loading ? "Creating..." : "Add Member"}
         onPress={onAddUser}

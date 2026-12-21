@@ -98,6 +98,67 @@ describe("scanPayload (utils)", () => {
       expect(parseScanPayload(payload)).toEqual({ type: "unknown" });
     });
 
+    it("rejects local sentinel IDs", () => {
+      expect(
+        parseScanPayload(
+          JSON.stringify({
+            type: QR_ACTIONS.STAMP_BEER,
+            userId: "local",
+            eventId: "b12345678",
+          }),
+        ),
+      ).toEqual({ type: "unknown" });
+
+      expect(
+        parseScanPayload(
+          JSON.stringify({
+            type: QR_ACTIONS.PARTICIPANT_LOG,
+            userId: "a12345678",
+            eventId: "local",
+          }),
+        ),
+      ).toEqual({ type: "unknown" });
+
+      expect(parseScanPayload("local|b12345678")).toEqual({
+        type: "unknown",
+      });
+    });
+
+    it("enforces expire timestamp on JOIN_EVENT", () => {
+      const validPayload = JSON.stringify({
+        type: QR_ACTIONS.JOIN_EVENT,
+        eventId: "b12345678",
+        eventName: "Party",
+        expire: new Date(Date.now() + 60_000).toISOString(),
+        v: QR_PAYLOAD_VERSION,
+      });
+      expect(parseScanPayload(validPayload)).toEqual({
+        type: "join_event",
+        eventId: "b12345678",
+        eventName: "Party",
+        version: QR_PAYLOAD_VERSION,
+      });
+
+      const expiredPayload = JSON.stringify({
+        type: QR_ACTIONS.JOIN_EVENT,
+        eventId: "b12345678",
+        eventName: "Party",
+        expire: new Date(Date.now() - 60_000).toISOString(),
+        v: QR_PAYLOAD_VERSION,
+      });
+      expect(parseScanPayload(expiredPayload)).toEqual({ type: "unknown" });
+
+      const invalidExpirePayload = JSON.stringify({
+        type: QR_ACTIONS.JOIN_EVENT,
+        eventId: "b12345678",
+        eventName: "Party",
+        expire: "not-a-date",
+      });
+      expect(parseScanPayload(invalidExpirePayload)).toEqual({
+        type: "unknown",
+      });
+    });
+
     it("rejects PARTICIPANT_LOG payloads with missing ids", () => {
       expect(
         parseScanPayload(

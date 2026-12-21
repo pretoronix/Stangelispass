@@ -48,9 +48,9 @@ export default function ProfileScreen() {
   }
 
   const currentBAC = calculateBAC(
-    currentUser.weight_kg || 80,
+    currentUser.weight_kg || 75,
     currentUser.gender || "neutral",
-    beers.map((b) => b.created_at),
+    roundBeers.map((b) => b.created_at),
   );
 
   return (
@@ -92,7 +92,7 @@ export default function ProfileScreen() {
           {/* BAC Meter */}
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>Soberness Estimator</Text>
-            <ProfileBACCard bac={currentBAC} beerCount={beers.length} />
+            <ProfileBACCard bac={currentBAC} beerCount={roundBeers.length} />
           </View>
 
           {/* Achievements */}

@@ -72,19 +72,19 @@ describe("checkAchievements", () => {
     expect(badges).toContain("weekend_warrior");
   });
 
-  test("century_club when lifetime reaches 100", () => {
+  test("century_club when lifetime reaches 100 or more", () => {
     const user = "u5";
     const ts = new Date().toISOString();
     const newBeer = makeBeer(user, ts);
-    const badges = checkAchievements([], newBeer, 100);
-    expect(badges).toContain("century_club");
+    expect(checkAchievements([], newBeer, 100)).toContain("century_club");
+    expect(checkAchievements([], newBeer, 105)).toContain("century_club");
   });
 
-  test("first_blood when currentBeers empty", () => {
+  test("first_blood when currentBeers empty or only contains newBeer", () => {
     const user = "u6";
     const ts = new Date().toISOString();
-    const newBeer = makeBeer(user, ts);
-    const badges = checkAchievements([], newBeer, 1);
-    expect(badges).toContain("first_blood");
+    const newBeer = makeBeer(user, ts, "fb-1");
+    expect(checkAchievements([], newBeer, 1)).toContain("first_blood");
+    expect(checkAchievements([newBeer], newBeer, 1)).toContain("first_blood");
   });
 });

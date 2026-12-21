@@ -19,6 +19,7 @@ export interface AppContextType {
     name: string,
     passType: Event["pass_type"],
     beerPrice?: number,
+    userOverride?: User,
   ) => Promise<void>;
   closeEvent: () => Promise<void>;
   showRecap: boolean;

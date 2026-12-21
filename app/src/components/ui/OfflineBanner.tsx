@@ -1,27 +1,59 @@
 import React from "react";
-import { View, Text, StyleSheet, Animated } from "react-native";
+import { Text, StyleSheet, Animated } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { colors, spacing } from "@/lib/theme";
+import { spacing } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
+
+function useTopInset(): number {
+  try {
+    return useSafeAreaInsets()?.top ?? 0;
+  } catch {
+    return 0;
+  }
+}
 
 export function OfflineBanner() {
   const { isOnline, isReconnecting } = useNetworkStatus();
-  const [slideAnim] = React.useState(new Animated.Value(-50));
+  const topInset = useTopInset();
+  const visible = !isOnline || isReconnecting;
+  const hiddenTranslateY = -(50 + topInset);
+  const [rendered, setRendered] = React.useState(visible);
+  const [slideAnim] = React.useState(
+    () => new Animated.Value(visible ? 0 : hiddenTranslateY),
+  );
 
   React.useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+
+    if (!rendered) return;
+
     Animated.timing(slideAnim, {
-      toValue: !isOnline ? 0 : -50,
+      toValue: hiddenTranslateY,
       duration: 300,
       useNativeDriver: true,
-    }).start();
-  }, [isOnline, slideAnim]);
+    }).start(({ finished }) => {
+      if (finished) {
+        setRendered(false);
+      }
+    });
+  }, [visible, rendered, hiddenTranslateY, slideAnim]);
 
-  if (isOnline && !isReconnecting) return null;
+  if (!rendered) return null;
 
   return (
     <Animated.View
       style={[
         styles.banner,
+        { paddingTop: spacing.md + topInset },
         isReconnecting && styles.reconnecting,
         { transform: [{ translateY: slideAnim }] },
       ]}

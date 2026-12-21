@@ -1,5 +1,12 @@
 import React from "react";
-import { View, Text, StyleSheet, FlatList, Pressable } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  Pressable,
+  RefreshControl,
+} from "react-native";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { Card } from "../ui/Card";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,13 +30,19 @@ interface WallOfFameItem {
 
 interface WallOfFameProps {
   entries: any[];
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 /**
  * History of past rounds. Deliberately does not show who drank the most or
  * how many beers they had (App Store Guideline 1.4.3).
  */
-export function WallOfFame({ entries }: WallOfFameProps) {
+export function WallOfFame({
+  entries,
+  refreshing = false,
+  onRefresh,
+}: WallOfFameProps) {
   const { currentUser } = useApp();
   const { data: userToasts } = useUserToasts(currentUser?.id || null);
   const { toggleToast, isLoading } = useBeerClink(currentUser?.id || null);
@@ -44,21 +57,38 @@ export function WallOfFame({ entries }: WallOfFameProps) {
 
   const getToastCount = (item: any) => {
     if (Array.isArray(item.toasts)) {
-      return item.toasts.length;
+      return item.toasts[0]?.count ?? 0;
     }
-    return item.toast_count || 0;
+    return item.toast_count ?? 0;
   };
 
   if (entries.length === 0) {
     return (
-      <View style={styles.emptyContainer}>
-        <Ionicons
-          name="calendar-outline"
-          size={64}
-          color={colors.surfaceLight}
-        />
-        <Text style={styles.emptyText}>No past rounds yet.</Text>
-      </View>
+      <FlatList
+        data={[]}
+        keyExtractor={(item: any) => item.id}
+        renderItem={() => null}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
+        contentContainerStyle={styles.emptyContainer}
+        ListEmptyComponent={
+          <View style={styles.emptyInner}>
+            <Ionicons
+              name="calendar-outline"
+              size={64}
+              color={colors.surfaceLight}
+            />
+            <Text style={styles.emptyText}>No past rounds yet.</Text>
+          </View>
+        }
+      />
     );
   }
 
@@ -66,6 +96,15 @@ export function WallOfFame({ entries }: WallOfFameProps) {
     <FlatList
       data={entries}
       keyExtractor={(item) => item.id}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        ) : undefined
+      }
       renderItem={({ item }) => (
         <Card style={styles.legendCard}>
           <View style={styles.medalContainer}>
@@ -73,7 +112,9 @@ export function WallOfFame({ entries }: WallOfFameProps) {
           </View>
 
           <View style={styles.content}>
-            <Text style={styles.eventName}>{item.event?.name || "Round"}</Text>
+            <Text style={styles.eventName}>
+              {item.event?.name || item.event_name || "Round"}
+            </Text>
             <Text style={styles.dateText}>
               {format(new Date(item.created_at), "MMMM d, yyyy")}
             </Text>
@@ -143,10 +184,14 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   emptyContainer: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: spacing.xxl,
+  },
+  emptyInner: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyText: {
     ...typography.subtitle,

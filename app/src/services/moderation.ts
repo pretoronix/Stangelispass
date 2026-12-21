@@ -73,7 +73,23 @@ const removeMomentStorageObject = async (
   try {
     const storage = (supabase as any)?.storage;
     if (storage && typeof storage.from === "function") {
-      await storage.from("event-moments").remove([storagePath]);
+      const { error: removeError } =
+        (await storage.from("event-moments").remove([storagePath])) ?? {};
+      if (removeError) {
+        reportError(
+          removeError instanceof Error
+            ? removeError
+            : new Error(
+                (removeError as any)?.message ||
+                  "Failed to remove reported moment photo from storage",
+              ),
+          {
+            scope: "moderation",
+            action: "remove_moment_storage",
+            metadata: { storagePath },
+          },
+        );
+      }
     }
   } catch (e) {
     reportError(e as Error, {

@@ -3,6 +3,7 @@ import * as Sharing from "expo-sharing";
 import { supabase } from "@/services/client";
 import {
   buildMomentStoragePath,
+  deleteEventMoment,
   saveMomentToPhotos,
   shareMomentPhoto,
   uploadEventMoment,
@@ -11,7 +12,9 @@ import {
 jest.mock("expo-media-library");
 jest.mock("expo-sharing");
 const mockUpload = jest.fn(async () => ({ error: null }));
-const mockRemove = jest.fn(async () => ({ error: null }));
+const mockRemove = jest.fn(async (): Promise<{ error: { message: string } | null }> => ({
+  error: null,
+}));
 jest.mock("@/services/client", () => ({
   isSupabaseConfigured: true,
   supabase: {
@@ -110,6 +113,27 @@ describe("services/moments", () => {
     expect(res.error).toBe("Could not read photo from device.");
     expect(arrayBuffer).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it("logs storage remove errors during deleteEventMoment", async () => {
+    const { reportError } = require("@/utils/logger");
+    (supabase as any).rpc.mockResolvedValueOnce({
+      data: "e1/to-delete.jpg",
+      error: null,
+    });
+    mockRemove.mockResolvedValueOnce({
+      error: { message: "storage delete failed" },
+    });
+
+    const res = await deleteEventMoment("m1", "u1");
+    expect(res.success).toBe(true);
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        scope: "moments",
+        action: "delete_moment_storage",
+      }),
+    );
   });
 
   it("saves to iPhone Photos using write-only permission", async () => {

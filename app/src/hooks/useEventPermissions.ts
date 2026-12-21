@@ -37,7 +37,9 @@ export function useEventPermissions(
     }
 
     // Data from query
-    const role = data?.membership?.role || null;
+    const membership = data?.membership;
+    const role =
+      membership?.status === "active" ? membership.role || null : null;
     const missingTable = data?.missingTable || false;
 
     return {

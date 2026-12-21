@@ -96,6 +96,11 @@ describe("useNotificationHandler", () => {
           request: { content: { data: { type: "admin_broadcast" } } },
         },
       });
+      responseCb?.({
+        notification: {
+          request: { content: { data: { type: "event_poll" } } },
+        },
+      });
       // Retired milestone pushes (Guideline 1.4.3) that are still in a
       // notification centre fall back to Home like any unknown type.
       responseCb?.({
@@ -103,7 +108,7 @@ describe("useNotificationHandler", () => {
       });
     });
 
-    expect(mockPush).toHaveBeenCalledTimes(3);
+    expect(mockPush).toHaveBeenCalledTimes(4);
     expect(mockPush.mock.calls.every(([path]: [string]) => path === "/")).toBe(
       true,
     );

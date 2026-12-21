@@ -96,6 +96,12 @@ export function PollsModal({
     }
   };
 
+  const handleRemoveOption = (index: number) => {
+    setOptions((prev) =>
+      prev.length > 2 ? prev.filter((_, i) => i !== index) : prev,
+    );
+  };
+
   const handleCreate = async () => {
     setCreating(true);
     const res = await createEventPoll({
@@ -200,16 +206,33 @@ export function PollsModal({
                   testID="polls.question_input"
                 />
                 {options.map((opt, idx) => (
-                  <TextInput
-                    key={idx}
-                    style={styles.input}
-                    placeholder={`Option ${idx + 1}`}
-                    placeholderTextColor={colors.textMuted}
-                    value={opt}
-                    onChangeText={(val) => handleOptionChange(idx, val)}
-                    maxLength={60}
-                    testID={`polls.option_input.${idx}`}
-                  />
+                  <View key={idx} style={styles.optionInputRow}>
+                    <TextInput
+                      style={[styles.input, styles.optionInput]}
+                      placeholder={`Option ${idx + 1}`}
+                      placeholderTextColor={colors.textMuted}
+                      value={opt}
+                      onChangeText={(val) => handleOptionChange(idx, val)}
+                      maxLength={60}
+                      testID={`polls.option_input.${idx}`}
+                    />
+                    {options.length > 2 && (
+                      <Pressable
+                        onPress={() => handleRemoveOption(idx)}
+                        hitSlop={8}
+                        style={styles.removeOptionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove option ${idx + 1}`}
+                        testID={`polls.remove_option.${idx}`}
+                      >
+                        <Ionicons
+                          name="close-circle-outline"
+                          size={20}
+                          color={colors.textMuted}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
                 ))}
                 {options.length < 6 && (
                   <Pressable onPress={handleAddOption} style={styles.addOption}>
@@ -407,6 +430,17 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderWidth: 1,
     borderColor: colors.surfaceLight,
+  },
+  optionInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  optionInput: {
+    flex: 1,
+  },
+  removeOptionBtn: {
+    padding: 4,
   },
   addOption: {
     flexDirection: "row",

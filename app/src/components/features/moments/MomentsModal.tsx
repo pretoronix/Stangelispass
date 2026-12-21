@@ -157,7 +157,14 @@ export function MomentsModal({
     }
 
     if (saveToCameraRoll) {
-      await saveMomentToPhotos(draftUri);
+      const saveRes = await saveMomentToPhotos(draftUri);
+      if (!saveRes.success) {
+        Alert.alert(
+          "Posted, not saved to Photos",
+          saveRes.error ||
+            "Your moment was posted to the event strip, but could not be saved to your Photos app.",
+        );
+      }
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
@@ -170,19 +177,26 @@ export function MomentsModal({
     await loadMoments();
   };
 
-  const resolveLocalFile = async (uri: string): Promise<string> => {
-    if (!/^https?:/.test(uri)) return uri;
-    const target = `${FileSystem.cacheDirectory ?? ""}moment-${Date.now()}.jpg`;
+  const resolveLocalFile = async (
+    uri: string,
+  ): Promise<{ localUri: string; isTemp: boolean }> => {
+    if (!/^https?:/.test(uri)) return { localUri: uri, isTemp: false };
+    if (!FileSystem.cacheDirectory) {
+      throw new Error("Temporary cache directory is unavailable.");
+    }
+    const target = `${FileSystem.cacheDirectory}moment-${Date.now()}.jpg`;
     const downloaded = await FileSystem.downloadAsync(uri, target);
-    return downloaded.uri;
+    return { localUri: downloaded.uri, isTemp: true };
   };
 
   const handleSaveSelected = async () => {
     if (!selectedMoment?.signed_url || busyAction) return;
     setBusyAction(true);
+    let tempUri: string | null = null;
     try {
-      const localUri = await resolveLocalFile(selectedMoment.signed_url);
-      const res = await saveMomentToPhotos(localUri);
+      const resolved = await resolveLocalFile(selectedMoment.signed_url);
+      if (resolved.isTemp) tempUri = resolved.localUri;
+      const res = await saveMomentToPhotos(resolved.localUri);
       if (res.success) {
         Alert.alert("Saved!", "Photo saved to your iPhone Photos app.");
       } else {
@@ -191,6 +205,11 @@ export function MomentsModal({
     } catch {
       Alert.alert("Error", "Could not download photo to save.");
     } finally {
+      if (tempUri) {
+        await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(
+          () => {},
+        );
+      }
       setBusyAction(false);
     }
   };
@@ -198,15 +217,22 @@ export function MomentsModal({
   const handleShareSelected = async () => {
     if (!selectedMoment?.signed_url || busyAction) return;
     setBusyAction(true);
+    let tempUri: string | null = null;
     try {
-      const localUri = await resolveLocalFile(selectedMoment.signed_url);
-      const res = await shareMomentPhoto(localUri, eventName);
+      const resolved = await resolveLocalFile(selectedMoment.signed_url);
+      if (resolved.isTemp) tempUri = resolved.localUri;
+      const res = await shareMomentPhoto(resolved.localUri, eventName);
       if (!res.success) {
         Alert.alert("Could not share", res.error || "Please try again.");
       }
     } catch {
       Alert.alert("Error", "Could not share photo.");
     } finally {
+      if (tempUri) {
+        await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(
+          () => {},
+        );
+      }
       setBusyAction(false);
     }
   };

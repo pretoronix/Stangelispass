@@ -171,8 +171,8 @@ describe("Phase 3: QR Scanning & Real-Time (Host Perspective)", () => {
       expect(result.type).toBe("unknown");
     });
 
-    test('Special case: "local" userId (offline fallback)', () => {
-      // Given: Offline-generated ID with valid event ID
+    test('Rejects "local" sentinel userId (cannot write to UUID columns)', () => {
+      // Given: Offline sentinel ID with valid event ID
       const payload = JSON.stringify({
         userId: "local",
         eventId: "12345678abcd",
@@ -181,11 +181,8 @@ describe("Phase 3: QR Scanning & Real-Time (Host Perspective)", () => {
       // When: Parse the payload
       const result = parseScanPayload(payload);
 
-      // Then: Accepted (offline support)
-      expect(result.type).toBe("beer_log");
-      if (result.type === "beer_log") {
-        expect(result.userId).toBe("local");
-      }
+      // Then: Rejected as unknown so it cannot be passed to UUID columns
+      expect(result.type).toBe("unknown");
     });
   });
 

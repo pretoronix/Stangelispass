@@ -426,8 +426,8 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
       expect(badges).not.toContain("century_club");
     });
 
-    test("101st beer does NOT unlock Century Club again", () => {
-      // Given: User has 100 lifetime beers already
+    test("101st beer still qualifies for Century Club (deduped against owned badges on insert)", () => {
+      // Given: User has 100 lifetime beers already (e.g. skipped exact 100 during sync/batch)
       const user = createTestUser();
       db.addUser(user);
       const event = createTestEvent();
@@ -438,8 +438,8 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
       // When: User logs 101st beer
       const badges = checkAchievements([], beer as Beer, 101);
 
-      // Then: No Century Club (already unlocked at 100)
-      expect(badges).not.toContain("century_club");
+      // Then: Century Club is still eligible (>= 100); DB unique constraint prevents duplicate awards
+      expect(badges).toContain("century_club");
     });
   });
 
@@ -621,10 +621,10 @@ describe("Phase 2: Leaderboard & Achievements (Host Perspective)", () => {
       // Then: Century Club at 100th
       expect(badges100).toContain("century_club");
 
-      // And: Hat Trick at 102nd (with Weekend Warrior)
+      // And: Hat Trick at 102nd (with Weekend Warrior and Century Club eligibility)
       expect(badges102).toContain("hat_trick");
       expect(badges102).toContain("weekend_warrior");
-      expect(badges102).not.toContain("century_club"); // Only at 100
+      expect(badges102).toContain("century_club"); // >= 100; deduped on insert
 
       // And: No duplicates
       const uniqueBadges102 = Array.from(new Set(badges102));

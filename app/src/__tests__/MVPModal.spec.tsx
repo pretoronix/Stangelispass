@@ -40,4 +40,21 @@ describe("MVPModal (round recap)", () => {
     );
     expect(message).not.toMatch(QUANTITY_HYPE);
   });
+
+  it("only calls onClose when share completes with sharedAction", async () => {
+    const shareSpy = jest
+      .spyOn(Share, "share")
+      .mockResolvedValueOnce({ action: Share.dismissedAction } as any)
+      .mockResolvedValueOnce({ action: Share.sharedAction } as any);
+    const onClose = jest.fn();
+    const screen = await render(<MVPModal visible onClose={onClose} />);
+
+    await fireEvent.press(screen.getByText("Share & Close"));
+    expect(shareSpy).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText("Share & Close"));
+    expect(shareSpy).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

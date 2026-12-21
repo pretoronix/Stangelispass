@@ -1,4 +1,7 @@
+import React from "react";
+import { Alert } from "react-native";
 import { renderHook, waitFor } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
 import { addBeer, removeBeer } from "@/services/beers";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
@@ -13,15 +16,39 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: jest.fn(),
 }));
 
+jest.mock("@/services/achievements", () => ({
+  BADGES: {
+    first_blood: { name: "First Blood" },
+    early_bird: { name: "Early Bird" },
+  },
+}));
+
 const mockUseNetworkStatus = useNetworkStatus as jest.Mock;
 
+const createWrapper = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(QueryClientProvider, { client: queryClient }, children);
+  return { wrapper, queryClient, invalidateSpy };
+};
+
 describe("useOfflineQueueProcessor", () => {
+  const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it("processes queued mutations when online", async () => {
+  it("processes queued mutations when online and invalidates caches", async () => {
     mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+    (addBeer as jest.Mock).mockResolvedValueOnce({
+      beer: { id: "beer-new" },
+      newBadges: [],
+    });
+    (removeBeer as jest.Mock).mockResolvedValueOnce(undefined);
 
     const queue: OfflineMutation[] = [
       {
@@ -44,8 +71,11 @@ describe("useOfflineQueueProcessor", () => {
       }
     });
 
-    await renderHook(() =>
-      useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+    const { wrapper, invalidateSpy } = createWrapper();
+    await renderHook(
+      () =>
+        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      { wrapper },
     );
 
     await waitFor(() => {
@@ -55,6 +85,57 @@ describe("useOfflineQueueProcessor", () => {
     await waitFor(() => {
       expect(addBeer).toHaveBeenCalledWith("user-1", "user-2", "event-1");
       expect(removeBeer).toHaveBeenCalledWith("beer-1");
+    });
+
+    const expectedKeys = [
+      ["beers"],
+      ["beer-counts"],
+      ["event-game-stats"],
+      ["event-leader-state"],
+      ["event-members"],
+      ["achievements"],
+    ];
+    for (const queryKey of expectedKeys) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+    }
+    expect(invalidateSpy).toHaveBeenCalledTimes(expectedKeys.length * 2);
+  });
+
+  it("alerts newly unlocked badges returned by addBeer", async () => {
+    mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+    (addBeer as jest.Mock).mockResolvedValueOnce({
+      beer: { id: "beer-new" },
+      newBadges: ["first_blood", "early_bird"],
+    });
+
+    const queue: OfflineMutation[] = [
+      {
+        id: "mutation-badge",
+        type: "addBeer",
+        data: { userId: "user-1", addedBy: "user-2", eventId: "event-1" },
+        timestamp: Date.now(),
+      },
+    ];
+
+    const processQueue = jest.fn(async (executor) => {
+      for (const mutation of queue) {
+        await executor(mutation);
+      }
+    });
+
+    const { wrapper } = createWrapper();
+    await renderHook(
+      () =>
+        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith(
+        "🏆 Achievement Unlocked!",
+        expect.stringContaining("First Blood, Early Bird"),
+        [{ text: "Awesome!" }],
+      );
     });
   });
 
@@ -71,9 +152,12 @@ describe("useOfflineQueueProcessor", () => {
     ];
 
     const processQueue = jest.fn();
+    const { wrapper } = createWrapper();
 
-    await renderHook(() =>
-      useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+    await renderHook(
+      () =>
+        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      { wrapper },
     );
 
     await waitFor(() => {
@@ -94,9 +178,12 @@ describe("useOfflineQueueProcessor", () => {
     ];
 
     const processQueue = jest.fn();
+    const { wrapper } = createWrapper();
 
-    await renderHook(() =>
-      useOfflineQueueProcessor({ queue, processQueue, isProcessing: true }),
+    await renderHook(
+      () =>
+        useOfflineQueueProcessor({ queue, processQueue, isProcessing: true }),
+      { wrapper },
     );
 
     await waitFor(() => {
@@ -132,9 +219,12 @@ describe("useOfflineQueueProcessor", () => {
       ];
 
       const processQueue = jest.fn();
+      const { wrapper } = createWrapper();
 
-      await renderHook(() =>
-        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      await renderHook(
+        () =>
+          useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+        { wrapper },
       );
 
       // Should not fire immediately
@@ -172,9 +262,12 @@ describe("useOfflineQueueProcessor", () => {
       ];
 
       const processQueue = jest.fn();
+      const { wrapper } = createWrapper();
 
-      const { unmount } = await renderHook(() =>
-        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      const { unmount } = await renderHook(
+        () =>
+          useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+        { wrapper },
       );
 
       await unmount();
@@ -207,9 +300,12 @@ describe("useOfflineQueueProcessor", () => {
     ];
 
     const processQueue = jest.fn();
+    const { wrapper } = createWrapper();
 
-    await renderHook(() =>
-      useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+    await renderHook(
+      () =>
+        useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+      { wrapper },
     );
 
     await waitFor(() => {

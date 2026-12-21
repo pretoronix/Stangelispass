@@ -359,14 +359,20 @@ describe("services/notifications", () => {
     expect(logger.reportError).toHaveBeenCalled();
   });
 
-  it("enqueueNewRoundNotifications enqueues for opted-in users excluding sender", async () => {
+  it("enqueueNewRoundNotifications enqueues for users with new_round enabled excluding sender", async () => {
     const { mod, fromCalls, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       users: [
-        { id: "u1", notification_prefs: { admin_broadcasts: true } },
-        { id: "u2", notification_prefs: { admin_broadcasts: true } },
-        { id: "u3", notification_prefs: { admin_broadcasts: false } },
+        { id: "u1", notification_prefs: { new_round: true } },
+        {
+          id: "u2",
+          notification_prefs: { admin_broadcasts: false, new_round: true },
+        },
+        {
+          id: "u3",
+          notification_prefs: { admin_broadcasts: true, new_round: false },
+        },
       ],
     });
 
@@ -392,7 +398,7 @@ describe("services/notifications", () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
-      users: [{ id: "u2", notification_prefs: { admin_broadcasts: true } }],
+      users: [{ id: "u2", notification_prefs: { new_round: true } }],
       insertError: { code: "PGRST202", message: "missing function" },
     });
 

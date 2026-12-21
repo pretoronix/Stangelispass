@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
 import { Alert } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   User,
   EventMembership,
@@ -23,6 +24,16 @@ interface UseEventManagementProps {
   users: User[];
 }
 
+const RESET_QUERY_KEYS = [
+  ["active-event"],
+  ["beers"],
+  ["beer-counts"],
+  ["event-game-stats"],
+  ["event-leader-state"],
+  ["event-members"],
+  ["wall-of-fame"],
+] as const;
+
 export const useEventManagement = ({
   currentUser,
   isAdmin,
@@ -33,6 +44,7 @@ export const useEventManagement = ({
   refreshEventMembers,
   users,
 }: UseEventManagementProps) => {
+  const queryClient = useQueryClient();
   const [showEventModal, setShowEventModal] = useState(false);
   const [newEventName, setNewEventName] = useState("");
   const [newEventPassType, setNewEventPassType] = useState<PassType>("day");
@@ -107,9 +119,21 @@ export const useEventManagement = ({
               const results = await resetEventData();
               const failed = results.filter((r) => !r.ok);
               if (failed.length > 0) {
+                const firstError = failed[0]?.error;
+                const errorDetail =
+                  firstError instanceof Error
+                    ? firstError.message
+                    : typeof firstError?.message === "string"
+                      ? firstError.message
+                      : typeof firstError === "string"
+                        ? firstError
+                        : null;
+                const isTotalFailure =
+                  failed.length === 1 && failed[0]?.table === "all";
                 Alert.alert(
-                  "Partial Reset",
-                  "Some tables could not be cleared. Check logs.",
+                  isTotalFailure ? "Reset Failed" : "Partial Reset",
+                  errorDetail ||
+                    "Some tables could not be cleared. Check logs.",
                 );
                 reportError(new Error("Partial reset failure"), {
                   scope: "useEventManagement",
@@ -118,10 +142,20 @@ export const useEventManagement = ({
                   metadata: { results },
                 });
               } else {
+                await Promise.all([
+                  ...RESET_QUERY_KEYS.map((queryKey) =>
+                    queryClient.invalidateQueries({ queryKey }),
+                  ),
+                  refreshEventMembers(),
+                ]);
                 Alert.alert("Reset Complete", "Event data has been cleared.");
               }
             } catch (e) {
-              Alert.alert("Error", "Failed to reset event data.");
+              const message =
+                e instanceof Error && e.message
+                  ? e.message
+                  : "Failed to reset event data.";
+              Alert.alert("Error", message);
               reportError(e as Error, {
                 scope: "useEventManagement",
                 action: "handleResetEventData",
@@ -132,7 +166,7 @@ export const useEventManagement = ({
         },
       ],
     );
-  }, [isAdmin, currentUser?.id]);
+  }, [isAdmin, currentUser?.id, queryClient, refreshEventMembers]);
 
   const handleEventRoleChange = useCallback(
     async (member: EventMembership, role: EventRole) => {

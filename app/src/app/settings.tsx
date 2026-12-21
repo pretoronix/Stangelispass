@@ -1,4 +1,5 @@
 import React from "react";
+import { Alert } from "react-native";
 import { colors } from "@/lib/theme";
 import { normalizeNotificationPrefs } from "@/services/supabase";
 import { useApp } from "@/providers/AppProvider";
@@ -70,7 +71,15 @@ export default function SettingsScreen() {
     refreshUsers,
   });
 
-  const [showUserModal, setShowUserModal] = React.useState(false);
+  const handleManageUsers = React.useCallback(() => {
+    const ownedNote = currentUser
+      ? `Signed in as "${currentUser.name}".`
+      : "No profile currently selected.";
+    Alert.alert(
+      "Manage Users",
+      `${users.length} ${users.length === 1 ? "profile" : "profiles"} available.\n\n${ownedNote}\n\nEach profile is owned by the device that claimed it. Tap a profile below to switch, use Add Member to create a new profile, or use Delete Account to permanently remove the active profile.`,
+    );
+  }, [currentUser, users.length]);
 
   const handleUpdateWeight = async (weight: number) => {
     try {
@@ -118,7 +127,7 @@ export default function SettingsScreen() {
         eventManagement={eventManagement}
         lifetimePasses={lifetimePasses}
         eventPasses={eventPasses}
-        onManageUsers={() => setShowUserModal(true)}
+        onManageUsers={handleManageUsers}
         onUpdateWeight={handleUpdateWeight}
         onUpdateGender={handleUpdateGender}
       />

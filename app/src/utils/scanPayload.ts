@@ -15,8 +15,7 @@ const MAX_QR_PAYLOAD_LENGTH = 2048;
 
 const isLikelyId = (value: string | undefined) => {
   if (!value) return false;
-  // Accept UUIDs and local sentinel IDs used by offline fallback.
-  return /^[0-9a-fA-F-]{8,}$/.test(value) || value === "local";
+  return /^[0-9a-fA-F-]{8,}$/.test(value);
 };
 
 const isLikelyStampId = (value: string | undefined) => {
@@ -39,6 +38,17 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
     const version = typeof parsed.v === "number" ? parsed.v : undefined;
 
     if (parsed.type === QR_ACTIONS.JOIN_EVENT) {
+      if (parsed.expire !== undefined && parsed.expire !== null) {
+        const expireMs =
+          typeof parsed.expire === "number"
+            ? parsed.expire
+            : typeof parsed.expire === "string"
+              ? Date.parse(parsed.expire)
+              : NaN;
+        if (!Number.isFinite(expireMs) || expireMs < Date.now()) {
+          return { type: "unknown" };
+        }
+      }
       return {
         type: "join_event",
         eventId:

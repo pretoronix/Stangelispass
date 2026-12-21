@@ -58,7 +58,23 @@ export const deleteAccount = async (
             .filter((p): p is string => typeof p === "string" && p.length > 0);
           const storage = (supabase as any)?.storage;
           if (paths.length > 0 && storage && typeof storage.from === "function") {
-            await storage.from("event-moments").remove(paths);
+            const { error: removeError } =
+              (await storage.from("event-moments").remove(paths)) ?? {};
+            if (removeError) {
+              reportError(
+                removeError instanceof Error
+                  ? removeError
+                  : new Error(
+                      (removeError as any)?.message ||
+                        "Failed to remove user moment photos from storage",
+                    ),
+                {
+                  scope: "account",
+                  action: "cleanup_moments",
+                  metadata: { count: paths.length },
+                },
+              );
+            }
           }
         }
       }

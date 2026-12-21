@@ -25,6 +25,12 @@ export const commentsStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
+    flexShrink: 1,
+  },
+  commentHeaderRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
   },
   userName: {
     ...typography.headline,
@@ -50,11 +56,9 @@ export const commentsStyles = StyleSheet.create({
     ...typography.body,
     fontSize: 15,
     lineHeight: 20,
+    paddingRight: spacing.xl,
   },
   deleteButton: {
-    position: "absolute",
-    top: spacing.md,
-    right: spacing.md,
     padding: spacing.xs,
   },
   moreButton: {

@@ -1,41 +1,55 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
+import React, { useEffect, useCallback } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  TouchableOpacity,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, typography } from "@/lib/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getWallOfFame, supabase } from "@/services/supabase";
+import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/services/supabase";
+import { useWallOfFame } from "@/hooks/useWallOfFame";
 import { WallOfFame } from "@/components/features/WallOfFame";
 import { reportError } from "@/utils/logger";
 
 export default function LegendsScreen() {
-  const [entries, setEntries] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const {
+    data: entries = [],
+    isLoading,
+    isError,
+    isRefetching,
+    refetch,
+  } = useWallOfFame();
 
-  const fetchData = useCallback(async () => {
-    try {
-      const data = await getWallOfFame();
-      setEntries(data || []);
-    } catch (e) {
-      reportError(new Error("Failed to fetch Wall of Fame"), {
+  const onRefresh = useCallback(() => {
+    refetch().catch((e) => {
+      reportError(new Error("Failed to refresh Wall of Fame"), {
         scope: "legends",
-        action: "fetch_wall_of_fame",
+        action: "refresh_wall_of_fame",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    });
+  }, [refetch]);
 
   useEffect(() => {
-    fetchData();
-
-    // Subscribe to wall changes
     const channel = supabase
       .channel("wall_changes")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "wall_of_fame" },
         () => {
-          fetchData();
+          queryClient.invalidateQueries({ queryKey: ["wall-of-fame"] });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "toasts" },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["wall-of-fame"] });
         },
       )
       .subscribe();
@@ -43,7 +57,7 @@ export default function LegendsScreen() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [fetchData]);
+  }, [queryClient]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
@@ -53,12 +67,28 @@ export default function LegendsScreen() {
           <Text style={styles.subtitle}>Past rounds with your crew</Text>
         </View>
 
-        {loading ? (
+        {isLoading && !isRefetching ? (
           <View style={styles.centered}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
+        ) : isError ? (
+          <View style={styles.centered}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={64}
+              color={colors.error}
+            />
+            <Text style={styles.errorText}>Failed to load round history.</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
+              <Text style={styles.retryText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
-          <WallOfFame entries={entries} />
+          <WallOfFame
+            entries={entries}
+            refreshing={isRefetching}
+            onRefresh={onRefresh}
+          />
         )}
       </View>
     </SafeAreaView>
@@ -89,5 +119,24 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    padding: spacing.xl,
+  },
+  errorText: {
+    ...typography.subtitle,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginTop: spacing.md,
+  },
+  retryButton: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  retryText: {
+    ...typography.callout,
+    color: colors.background,
+    fontWeight: "600",
   },
 });

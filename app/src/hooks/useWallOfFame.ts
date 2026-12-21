@@ -57,6 +57,10 @@ export function useBeerClink(userId: string | null) {
       // Haptic feedback
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => null);
 
+      if (!userId) {
+        return { previousToasts: undefined, previousCount: undefined };
+      }
+
       // Cancel outgoing refetches
       await queryClient.cancelQueries({ queryKey: ["user-toasts", userId] });
       await queryClient.cancelQueries({ queryKey: ["toast-count", wallId] });
@@ -71,13 +75,14 @@ export function useBeerClink(userId: string | null) {
         wallId,
       ]);
 
-      // Optimistically update
-      if (previousToasts) {
-        const newToasts = isToasted
-          ? previousToasts.filter((id) => id !== wallId)
-          : [...previousToasts, wallId];
-        queryClient.setQueryData(["user-toasts", userId], newToasts);
-      }
+      // Optimistically update even when previousToasts is undefined
+      const baseToasts = previousToasts ?? [];
+      const newToasts = isToasted
+        ? baseToasts.filter((id) => id !== wallId)
+        : baseToasts.includes(wallId)
+          ? baseToasts
+          : [...baseToasts, wallId];
+      queryClient.setQueryData(["user-toasts", userId], newToasts);
 
       if (typeof previousCount === "number") {
         const newCount = isToasted ? previousCount - 1 : previousCount + 1;
@@ -91,11 +96,18 @@ export function useBeerClink(userId: string | null) {
     },
     onError: (error, { wallId }, context) => {
       // Revert on error
-      if (context?.previousToasts) {
-        queryClient.setQueryData(
-          ["user-toasts", userId],
-          context.previousToasts,
-        );
+      if (userId) {
+        if (context?.previousToasts !== undefined) {
+          queryClient.setQueryData(
+            ["user-toasts", userId],
+            context.previousToasts,
+          );
+        } else {
+          queryClient.removeQueries({
+            queryKey: ["user-toasts", userId],
+            exact: true,
+          });
+        }
       }
       if (typeof context?.previousCount === "number") {
         queryClient.setQueryData(

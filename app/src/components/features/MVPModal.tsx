@@ -43,7 +43,7 @@ export function MVPModal({
   const resolvedTitle = vipTitle || "Groom";
 
   const handleShare = async () => {
-    Haptics.selectionAsync();
+    Haptics.selectionAsync().catch(() => null);
     try {
       const message = isVipRecap
         ? [
@@ -55,8 +55,10 @@ export function MVPModal({
             .join("\n")
         : "🍻 We just wrapped up a round on Stängelispass. Cheers, and get home safe! #Stängelispass";
 
-      await Share.share({ message });
-      onClose();
+      const result = await Share.share({ message });
+      if (result.action === Share.sharedAction) {
+        onClose();
+      }
     } catch (error) {
       reportError(error as Error, {
         scope: "MVPModal",
@@ -66,7 +68,12 @@ export function MVPModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
         <View style={styles.container}>
           <View style={styles.card}>

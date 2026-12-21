@@ -1,5 +1,5 @@
 import { Alert, Platform } from "react-native";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useExportData } from "@/hooks/home/useExportData";
 import { getBeers } from "@/services/supabase";
@@ -9,7 +9,7 @@ jest.mock("@/services/supabase", () => ({
   getBeers: jest.fn(),
 }));
 
-jest.mock("expo-file-system", () => ({
+jest.mock("expo-file-system/legacy", () => ({
   cacheDirectory: "file:///cache/",
   writeAsStringAsync: jest.fn(() => Promise.resolve()),
 }));
@@ -90,10 +90,22 @@ describe("useExportData", () => {
       },
     ]);
 
+    let capturedBlobParts: any[] = [];
+    const OriginalBlob = global.Blob;
+    (global as any).Blob = function MockBlob(parts: any[], options?: any) {
+      capturedBlobParts = parts;
+      return new OriginalBlob(parts, options);
+    };
+
     const { handleExportData } = useExportData();
-    await handleExportData({ id: "e1", name: "Round 1" });
+    try {
+      await handleExportData({ id: "e1", name: "Round 1" });
+    } finally {
+      (global as any).Blob = OriginalBlob;
+    }
 
     expect(click).toHaveBeenCalled();
+    expect(capturedBlobParts[0]).toMatch(/^\uFEFFUser,Added By,Timestamp\n/);
     expect(alertSpy).toHaveBeenCalledWith(
       "Export",
       "CSV downloaded successfully!",
@@ -116,8 +128,113 @@ describe("useExportData", () => {
     const { handleExportData } = useExportData();
     await handleExportData({ id: "e1", name: "Round 1" });
 
-    expect(FileSystem.writeAsStringAsync).toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalled();
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+      "file:///cache/stangelispass_Round_1.csv",
+      "User,Added By,Timestamp\nAlice,Bob,2026-01-01T00:00:00.000Z",
+    );
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      "file:///cache/stangelispass_Round_1.csv",
+      {
+        mimeType: "text/csv",
+        UTI: "public.comma-separated-values-text",
+      },
+    );
+  });
+
+  it("escapes CSV cells, neutralizes formula injection, and sanitizes filename", async () => {
+    setPlatformOS("ios");
+    (getBeers as jest.Mock).mockResolvedValueOnce([
+      {
+        id: "b1",
+        event_id: "e1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        user: { name: '=CMD("calc")' },
+        added_by_user: { name: 'Bob, "Admin"\nLead' },
+      },
+      {
+        id: "b2",
+        event_id: "e1",
+        created_at: "2026-01-01T00:01:00.000Z",
+        user: { name: "+123" },
+        added_by_user: { name: "@mention" },
+      },
+      {
+        id: "b3",
+        event_id: "e1",
+        created_at: "2026-01-01T00:02:00.000Z",
+        user: { name: "-dash" },
+        added_by_user: { name: "\ttab" },
+      },
+      {
+        id: "b4",
+        event_id: "other-event",
+        created_at: "2026-01-01T00:03:00.000Z",
+        user: { name: "WrongEvent" },
+        added_by_user: { name: "Other" },
+      },
+    ]);
+    (Sharing.isAvailableAsync as jest.Mock).mockResolvedValueOnce(true);
+
+    const { handleExportData } = useExportData();
+    await handleExportData({ id: "e1", name: "../Round #1 / Night!" });
+
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+      "file:///cache/stangelispass____Round__1___Night_.csv",
+      [
+        "User,Added By,Timestamp",
+        `"'=CMD(""calc"")","Bob, ""Admin""\nLead",2026-01-01T00:00:00.000Z`,
+        `'+123,'@mention,2026-01-01T00:01:00.000Z`,
+        `'-dash,'\ttab,2026-01-01T00:02:00.000Z`,
+      ].join("\n"),
+    );
+  });
+
+  it("paginates getBeers across multiple pages and guards repeated pages", async () => {
+    setPlatformOS("ios");
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      id: `b-${i}`,
+      event_id: "e1",
+      created_at: `2026-01-01T00:00:${String(i).padStart(3, "0")}Z`,
+      user: { name: `User ${i}` },
+      added_by_user: { name: "Bob" },
+    }));
+    const page2 = [
+      {
+        id: "b-500",
+        event_id: "e1",
+        created_at: "2026-01-01T00:01:00.000Z",
+        user: { name: "User 500" },
+        added_by_user: { name: "Bob" },
+      },
+    ];
+
+    (getBeers as jest.Mock)
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(page2);
+
+    const { handleExportData } = useExportData();
+    await handleExportData({ id: "e1", name: "Big Round" });
+
+    expect(getBeers).toHaveBeenNthCalledWith(1, "e1", {
+      limit: 500,
+      cursor: undefined,
+    });
+    expect(getBeers).toHaveBeenNthCalledWith(2, "e1", {
+      limit: 500,
+      cursor: page1[499]!.created_at,
+    });
+    const writtenCsv = (FileSystem.writeAsStringAsync as jest.Mock).mock
+      .calls[0][1] as string;
+    expect(writtenCsv.split("\n")).toHaveLength(502);
+
+    jest.clearAllMocks();
+    // Guard when mocked getBeers ignores cursor/limit and returns the same 500 items
+    (getBeers as jest.Mock).mockResolvedValue(page1);
+    await handleExportData({ id: "e1", name: "Loop Guard" });
+    expect(getBeers).toHaveBeenCalledTimes(2);
+    const guardedCsv = (FileSystem.writeAsStringAsync as jest.Mock).mock
+      .calls[0][1] as string;
+    expect(guardedCsv.split("\n")).toHaveLength(501);
   });
 
   it("reports and alerts on native filesystem failures", async () => {

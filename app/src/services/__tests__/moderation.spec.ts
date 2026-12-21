@@ -297,6 +297,30 @@ describe("admin moderation", () => {
     });
   });
 
+  test("resolveReport logs storage cleanup errors returned by remove()", async () => {
+    const { reportError } = require("@/utils/logger");
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, status: "actioned", storage_path: "e1/m3.jpg" },
+      error: null,
+    });
+    mockStorageRemove.mockResolvedValueOnce({
+      data: null,
+      error: { message: "bucket denied" },
+    });
+    await expect(resolveReport("r3", "delete_content")).resolves.toEqual({
+      ok: true,
+      status: "actioned",
+      storagePath: "e1/m3.jpg",
+    });
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        scope: "moderation",
+        action: "remove_moment_storage",
+      }),
+    );
+  });
+
   test("adminDeleteComment calls the admin RPC", async () => {
     mockRpc.mockResolvedValueOnce({
       data: { ok: true, deleted: true },

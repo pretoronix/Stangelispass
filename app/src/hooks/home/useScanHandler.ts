@@ -95,6 +95,7 @@ export function useScanHandler(
   const handleUnknownPayload = (data: string) => {
     addBreadcrumb("handleScan_unknown_payload", { data });
     Alert.alert("Invalid QR", "This code is not recognized by Stangelispass.");
+    setScanning(false);
   };
 
   const handleJoinEvent = async (payload: {
@@ -136,6 +137,7 @@ export function useScanHandler(
         "Select User",
         "Please select a user in Settings before redeeming stamps.",
       );
+      setScanning(false);
       return;
     }
 
@@ -194,6 +196,7 @@ export function useScanHandler(
         "Select User",
         "Please select a user in Settings before scanning beer QR codes.",
       );
+      setScanning(false);
       return;
     }
     if (
@@ -203,6 +206,7 @@ export function useScanHandler(
         eventPermissions.canManageLogs,
       )
     ) {
+      setScanning(false);
       return;
     }
 
@@ -212,6 +216,7 @@ export function useScanHandler(
         "No Active Round",
         "This QR code is not linked to an active round.",
       );
+      setScanning(false);
       return;
     }
 
@@ -220,6 +225,7 @@ export function useScanHandler(
         "Not Authorized",
         "Only admins can log beers for other users.",
       );
+      setScanning(false);
       return;
     }
 
@@ -292,6 +298,7 @@ export function useScanHandler(
         action: "handleScan_outer_catch",
       });
       Alert.alert("Error", "Failed to process scan.");
+      setScanning(false);
     } finally {
       addBreadcrumb("handleScan_complete");
     }

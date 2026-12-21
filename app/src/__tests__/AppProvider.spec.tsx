@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 import { act, render, waitFor } from "@testing-library/react-native";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -66,7 +66,7 @@ jest.mock("@/services/supabase", () => {
     })),
     getEventMembership: jest.fn(async () => ({
       missingTable: false,
-      membership: { role: "owner" },
+      membership: { role: "owner", status: "active" },
     })),
     getEventMembers: jest.fn(async () => []),
     consumeEventCredit: jest.fn(async () => ({ ok: true, used: "free" })),
@@ -178,7 +178,7 @@ describe("AppProvider", () => {
       refetch: jest.fn(async () => null),
     });
     mockUseEventMembership.mockReturnValue({
-      data: { missingTable: false, membership: { role: "owner" } },
+      data: { missingTable: false, membership: { role: "owner", status: "active" } },
       refetch: jest.fn(async () => null),
     });
     mockStartEventMutateAsync.mockResolvedValue(null);
@@ -289,7 +289,8 @@ describe("AppProvider", () => {
     );
   });
 
-  test("reports error when closeEvent fails", async () => {
+  test("reports error and alerts when closeEvent fails", async () => {
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mockCloseEventMutateAsync.mockRejectedValueOnce(new Error("Close aborted"));
 
     const { AppProvider, useApp } = require("@/providers/AppProvider");
@@ -321,5 +322,10 @@ describe("AppProvider", () => {
       expect.any(Error),
       expect.objectContaining({ scope: "app_provider", action: "close_event" }),
     );
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Error",
+      "Could not close round. Please try again.",
+    );
+    alertSpy.mockRestore();
   });
 });

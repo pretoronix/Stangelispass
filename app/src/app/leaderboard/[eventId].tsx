@@ -145,7 +145,11 @@ export default function PublicLeaderboardScreen() {
           data={leaderboard}
           keyExtractor={(item) => item.userId}
           renderItem={({ item, index }) => (
-            <LeaderboardItem item={item} index={index} isLeader={index === 0} />
+            <LeaderboardItem
+              item={item}
+              index={index}
+              isLeader={index === 0 && (item.points ?? item.count) > 0}
+            />
           )}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
         />

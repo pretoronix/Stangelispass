@@ -36,7 +36,7 @@ describe("wallOfFame (services)", () => {
                 created_at: "2026-01-01T00:00:00.000Z",
                 winner: { name: "Alice" },
                 event: { name: "Round 1" },
-                toasts: [{}, {}, {}],
+                toasts: [{ count: 3 }],
               },
             ],
             error: null,
@@ -121,22 +121,23 @@ describe("wallOfFame (services)", () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 
-  it("addToast returns true on success and false on other errors", async () => {
+  it("addToast returns true on success and throws on non-duplicate errors", async () => {
+    const dbError = { code: "999", message: "boom" };
     mockFrom
       .mockReturnValueOnce({
         insert: () => Promise.resolve({ error: null }),
       })
       .mockReturnValueOnce({
-        insert: () =>
-          Promise.resolve({ error: { code: "999", message: "boom" } }),
+        insert: () => Promise.resolve({ error: dbError }),
       });
 
     await expect(addToast("w1", "u1")).resolves.toBe(true);
-    await expect(addToast("w2", "u2")).resolves.toBe(false);
+    await expect(addToast("w2", "u2")).rejects.toEqual(dbError);
     expect(reportError).toHaveBeenCalled();
   });
 
-  it("removeToast returns true on success and false on error", async () => {
+  it("removeToast returns true on success and throws on error", async () => {
+    const dbError = new Error("nope");
     mockFrom
       .mockReturnValueOnce({
         delete: () => ({
@@ -148,13 +149,13 @@ describe("wallOfFame (services)", () => {
       .mockReturnValueOnce({
         delete: () => ({
           eq: () => ({
-            eq: () => Promise.resolve({ error: new Error("nope") }),
+            eq: () => Promise.resolve({ error: dbError }),
           }),
         }),
       });
 
     await expect(removeToast("w1", "u1")).resolves.toBe(true);
-    await expect(removeToast("w2", "u2")).resolves.toBe(false);
+    await expect(removeToast("w2", "u2")).rejects.toBe(dbError);
   });
 
   it("getUserToasts returns ids and [] on error", async () => {

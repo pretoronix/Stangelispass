@@ -43,4 +43,18 @@ describe("WallOfFame (round history)", () => {
     expect(screen.getByText("No past rounds yet.")).toBeTruthy();
     expect(screen.queryByText(/legend/i)).toBeNull();
   });
+
+  it("reads PostgREST aggregate toast count", async () => {
+    const screen = await render(
+      <WallOfFame
+        entries={[
+          {
+            ...entries[0],
+            toasts: [{ count: 4 }],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("4")).toBeTruthy();
+  });
 });

@@ -8,7 +8,8 @@ export const getWallOfFame = async (): Promise<any[]> => {
       `
             *,
             winner:users!winner_id(*),
-            event:events!event_id(*)
+            event:events!event_id(*),
+            toasts:toasts(count)
         `,
     )
     .order("created_at", { ascending: false });

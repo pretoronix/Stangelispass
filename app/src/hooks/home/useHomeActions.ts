@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Platform, Alert, Share } from "react-native";
 import { getLeaderboardLinks } from "@/utils/links";
+import { reportError } from "@/utils/logger";
 
 interface UseHomeActionsProps {
   currentUser: any;
@@ -43,18 +44,33 @@ export function useHomeActions({
 
     if (Platform.OS === "web") {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(webUrl);
-        Alert.alert("Link Copied", "Leaderboard link copied to clipboard.");
-        return;
+        try {
+          await navigator.clipboard.writeText(webUrl);
+          Alert.alert("Link Copied", "Leaderboard link copied to clipboard.");
+          return;
+        } catch (error) {
+          reportError(error as Error, {
+            scope: "useHomeActions",
+            action: "copy_leaderboard_link",
+          });
+        }
       }
       Alert.alert("Leaderboard Link", webUrl);
       return;
     }
 
-    await Share.share({
-      message: webUrl,
-      url: nativeUrl,
-    });
+    try {
+      await Share.share({
+        message: webUrl,
+        url: nativeUrl,
+      });
+    } catch (error) {
+      reportError(error as Error, {
+        scope: "useHomeActions",
+        action: "share_leaderboard",
+      });
+      Alert.alert("Error", "Failed to share leaderboard link.");
+    }
   }, [activeEvent?.id, showNoActiveRound]);
 
   const handleStartRound = useCallback(async (): Promise<void> => {

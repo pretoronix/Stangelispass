@@ -140,7 +140,7 @@ export function CommentsList({
 
   const canDeleteComment = useCallback(
     (comment: Comment) => {
-      if (!currentUserId) return false;
+      if (!currentUserId || comment.id.startsWith("temp-")) return false;
       return comment.user_id === currentUserId || currentUserIsAdmin;
     },
     [currentUserId, currentUserIsAdmin],

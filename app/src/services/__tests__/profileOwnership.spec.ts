@@ -1,4 +1,4 @@
-import { claimProfile } from "@/services/profileOwnership";
+import { claimProfile, releaseProfile } from "@/services/profileOwnership";
 
 /**
  * Profiles are owned by the installation's anonymous auth identity
@@ -75,6 +75,55 @@ describe("claimProfile", () => {
 
     mockRpc.mockRejectedValueOnce(new TypeError("Network request failed"));
     await expect(claimProfile("p1")).resolves.toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+  });
+});
+
+describe("releaseProfile", () => {
+  test("releases the profile via RPC after ensuring a session", async () => {
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+
+    await expect(releaseProfile("p1")).resolves.toEqual({ ok: true });
+    expect(mockEnsure).toHaveBeenCalled();
+    expect(mockRpc).toHaveBeenCalledWith("release_profile", { p_user_id: "p1" });
+  });
+
+  test("reports not_owner when caller is not authorized", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "42501", message: "not authorized for this profile" },
+    });
+
+    await expect(releaseProfile("p1")).resolves.toEqual({
+      ok: false,
+      reason: "not_owner",
+    });
+  });
+
+  test("reports invalid_user when profile does not exist", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: false },
+      error: null,
+    });
+
+    await expect(releaseProfile("gone")).resolves.toEqual({
+      ok: false,
+      reason: "invalid_user",
+    });
+  });
+
+  test("reports unavailable when session fails or RPC errors", async () => {
+    mockEnsure.mockResolvedValueOnce({ ok: false, reason: "failed" });
+    await expect(releaseProfile("p1")).resolves.toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    mockRpc.mockRejectedValueOnce(new Error("offline"));
+    await expect(releaseProfile("p1")).resolves.toEqual({
       ok: false,
       reason: "unavailable",
     });
