@@ -10,10 +10,9 @@ export const labels = {
     scan: { testID: "home.scan", accessibilityLabel: "Scan QR" },
     endRound: { testID: "home.end_round", accessibilityLabel: "End round" },
     invite: { testID: "home.invite", accessibilityLabel: "Invite friends" },
-    shareLeaderboard: {
-      testID: "home.share_leaderboard",
-      accessibilityLabel: "Share leaderboard",
-    },
+  },
+  ranking: {
+    share: { testID: "ranking.share", accessibilityLabel: "Share leaderboard" },
   },
   add: {
     addBeer: { testID: "add.add_beer", accessibilityLabel: "Add beer" },

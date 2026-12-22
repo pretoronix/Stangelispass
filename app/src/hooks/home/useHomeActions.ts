@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { Platform, Alert, Share } from "react-native";
-import { getLeaderboardLinks } from "@/utils/links";
 import { reportError } from "@/utils/logger";
 import { buildRoundBillText } from "@/utils/roundBill";
 
@@ -34,45 +33,6 @@ export function useHomeActions({
     () => selectRandomPayer(beerCounts),
     [beerCounts, selectRandomPayer],
   );
-
-  const handleShareLeaderboard = useCallback(async () => {
-    if (!activeEvent?.id) {
-      showNoActiveRound("Start a round before sharing the leaderboard.");
-      return;
-    }
-
-    const { nativeUrl, webUrl } = getLeaderboardLinks(activeEvent.id);
-
-    if (Platform.OS === "web") {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(webUrl);
-          Alert.alert("Link Copied", "Leaderboard link copied to clipboard.");
-          return;
-        } catch (error) {
-          reportError(error as Error, {
-            scope: "useHomeActions",
-            action: "copy_leaderboard_link",
-          });
-        }
-      }
-      Alert.alert("Leaderboard Link", webUrl);
-      return;
-    }
-
-    try {
-      await Share.share({
-        message: webUrl,
-        url: nativeUrl,
-      });
-    } catch (error) {
-      reportError(error as Error, {
-        scope: "useHomeActions",
-        action: "share_leaderboard",
-      });
-      Alert.alert("Error", "Failed to share leaderboard link.");
-    }
-  }, [activeEvent?.id, showNoActiveRound]);
 
   const handleShareBill = useCallback(async () => {
     if (!activeEvent) {
@@ -148,7 +108,6 @@ export function useHomeActions({
 
   return {
     handleWhoPays,
-    handleShareLeaderboard,
     handleShareBill,
     handleStartRound,
   };

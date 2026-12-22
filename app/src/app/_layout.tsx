@@ -140,6 +140,15 @@ function RootLayoutContent() {
           }}
         />
         <Tabs.Screen
+          name="ranking"
+          options={{
+            title: "Ranking",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="trophy" color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="history"
           options={{
             title: "History",

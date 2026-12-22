@@ -305,6 +305,7 @@ jest.mock("@/hooks/settings", () => ({
 
 // Mock specific screens to test rendering
 import HomeScreen from "@/app/index";
+import RankingScreen from "@/app/ranking";
 import AddBeerScreen from "@/app/add";
 import HistoryScreen from "@/app/history";
 import SettingsScreen from "@/app/settings";
@@ -365,21 +366,6 @@ describe("GUI Integrity Tests", () => {
       expect(getByText("Friday Beers")).toBeTruthy();
     });
 
-    it("renders leaderboard with multiple users", async () => {
-      mockAppContext.activeEvent = { id: "e1", name: "Friday Beers" };
-      mockBeerCountsData = [
-        { userId: "u1", name: "Alice", count: 5 },
-        { userId: "u2", name: "Bob", count: 3 },
-      ];
-      const { getByText } = await render(<HomeScreen />, {
-        wrapper: AllProviders,
-      });
-      expect(getByText("Alice")).toBeTruthy();
-      expect(getByText("Bob")).toBeTruthy();
-      expect(getByText("5")).toBeTruthy();
-      expect(getByText("3")).toBeTruthy();
-    });
-
     it('disables "End" button for non-admins', async () => {
       mockAppContext.activeEvent = { id: "e1", name: "Friday Beers" };
       mockAppContext.eventPermissions.canCloseEvent = false;
@@ -389,6 +375,23 @@ describe("GUI Integrity Tests", () => {
 
       const endButton = getByText(/End/i);
       expect(endButton).toBeTruthy();
+    });
+  });
+
+  describe("Ranking Screen", () => {
+    it("renders leaderboard with multiple users", async () => {
+      mockAppContext.activeEvent = { id: "e1", name: "Friday Beers" };
+      mockBeerCountsData = [
+        { userId: "u1", name: "Alice", count: 5 },
+        { userId: "u2", name: "Bob", count: 3 },
+      ];
+      const { getByText } = await render(<RankingScreen />, {
+        wrapper: AllProviders,
+      });
+      expect(getByText("Alice")).toBeTruthy();
+      expect(getByText("Bob")).toBeTruthy();
+      expect(getByText("5")).toBeTruthy();
+      expect(getByText("3")).toBeTruthy();
     });
   });
 
@@ -588,6 +591,7 @@ describe("GUI Integrity Tests", () => {
 
     it.each([
       ["home", HomeScreen],
+      ["ranking", RankingScreen],
       ["add", AddBeerScreen],
       ["history", HistoryScreen],
       ["legends", LegendsScreen],

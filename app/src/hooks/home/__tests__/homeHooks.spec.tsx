@@ -40,13 +40,6 @@ jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),
   shareAsync: jest.fn(async () => undefined),
 }));
-jest.mock("@/utils/links", () => ({
-  getLeaderboardLinks: (id: string) => ({
-    nativeUrl: `app://leaderboard/${id}`,
-    webUrl: `https://web.test/leaderboard/${id}`,
-  }),
-}));
-
 const createWrapper = () => {
   const client = new QueryClient({
     defaultOptions: {
@@ -155,51 +148,6 @@ describe("useHomeActions", () => {
     await result.current.handleStartRound();
     expect(alertSpy).toHaveBeenCalledWith("Error", expect.stringContaining("start round"));
     expect(props.showPassRequired).not.toHaveBeenCalled();
-  });
-
-  it("shares the leaderboard of the active round", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as any);
-    const { result } = await setup();
-    await result.current.handleShareLeaderboard();
-    expect(share).toHaveBeenCalledWith({
-      message: "https://web.test/leaderboard/e1",
-      url: "app://leaderboard/e1",
-    });
-    share.mockRejectedValueOnce(new Error("busy"));
-    await result.current.handleShareLeaderboard();
-    expect(alertSpy).toHaveBeenCalledWith("Error", "Failed to share leaderboard link.");
-
-    const none = await setup({ activeEvent: null });
-    await none.result.current.handleShareLeaderboard();
-    expect(none.props.showNoActiveRound).toHaveBeenCalled();
-    expect(share).toHaveBeenCalledTimes(2);
-    share.mockRestore();
-  });
-
-  it("copies the link on web and shows it when the clipboard is blocked", async () => {
-    const originalOS = Platform.OS;
-    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-    const writeText = jest.fn().mockResolvedValue(undefined);
-    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
-    Object.defineProperty(globalThis, "navigator", {
-      value: { clipboard: { writeText } },
-      configurable: true,
-    });
-    try {
-      const { result } = await setup();
-      await result.current.handleShareLeaderboard();
-      expect(writeText).toHaveBeenCalledWith("https://web.test/leaderboard/e1");
-      expect(alertSpy).toHaveBeenLastCalledWith("Link Copied", expect.any(String));
-      writeText.mockRejectedValueOnce(new Error("blocked"));
-      await result.current.handleShareLeaderboard();
-      expect(alertSpy).toHaveBeenLastCalledWith(
-        "Leaderboard Link",
-        "https://web.test/leaderboard/e1",
-      );
-    } finally {
-      Object.defineProperty(Platform, "OS", { value: originalOS, configurable: true });
-      if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
-    }
   });
 
   describe("round bill", () => {

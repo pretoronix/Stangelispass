@@ -1,5 +1,5 @@
 /**
- * Tab bar integrity: only the five main tabs are visible. Every other route
+ * Tab bar integrity: only the six main tabs are visible. Every other route
  * under src/app must be registered with `href: null` so expo-router does not
  * auto-add it to the tab bar (e.g. the stray "leaderboar…" tab).
  */
@@ -63,7 +63,14 @@ jest.mock("@/hooks/prefetchEventQueries", () => ({
 
 import RootLayout from "@/app/_layout";
 
-const VISIBLE_TABS = ["index", "add", "history", "legends", "settings"];
+const VISIBLE_TABS = [
+  "index",
+  "add",
+  "ranking",
+  "history",
+  "legends",
+  "settings",
+];
 
 /** Route names expo-router derives from files under src/app. */
 function listRoutes(dir: string, prefix = ""): string[] {

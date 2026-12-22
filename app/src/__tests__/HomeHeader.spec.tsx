@@ -40,7 +40,6 @@ describe("HomeHeader (responsible drinking)", () => {
     onScan: jest.fn(),
     onEnd: jest.fn(),
     onInvite: jest.fn(),
-    onShareLeaderboard: jest.fn(),
     onBroadcast: jest.fn(),
     startRoundPriceLabel: "Free",
     activeEventDurationLabel: "24h",
