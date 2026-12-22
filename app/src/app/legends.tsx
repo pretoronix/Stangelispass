@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from "react";
+import React, { useEffect, useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { useWallOfFame } from "@/hooks/useWallOfFame";
 import { WallOfFame } from "@/components/features/WallOfFame";
+import { RoundHistoryFilter } from "@/components/features/RoundHistoryFilter";
+import { filterRounds, getRoundYears } from "@/utils/roundHistoryFilter";
 import { reportError } from "@/utils/logger";
 
 export default function LegendsScreen() {
@@ -24,6 +26,18 @@ export default function LegendsScreen() {
     isRefetching,
     refetch,
   } = useWallOfFame();
+
+  const [query, setQuery] = useState("");
+  const [year, setYear] = useState<number | null>(null);
+  const years = getRoundYears(entries);
+  // A filter only counts while its control is on screen, so a refresh can
+  // never leave rounds hidden without a way to get them back.
+  const canFilter = entries.length > 1;
+  const activeYear =
+    years.length > 1 && year !== null && years.includes(year) ? year : null;
+  const visibleEntries = canFilter
+    ? filterRounds(entries, { query, year: activeYear })
+    : entries;
 
   const onRefresh = useCallback(() => {
     refetch().catch((e) => {
@@ -84,11 +98,40 @@ export default function LegendsScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <WallOfFame
-            entries={entries}
-            refreshing={isRefetching}
-            onRefresh={onRefresh}
-          />
+          <>
+            {canFilter && (
+              <RoundHistoryFilter
+                query={query}
+                onQueryChange={setQuery}
+                years={years}
+                year={activeYear}
+                onYearChange={setYear}
+              />
+            )}
+            {entries.length > 0 && visibleEntries.length === 0 ? (
+              <View style={styles.centered}>
+                <Text style={styles.errorText}>
+                  No rounds match your search.
+                </Text>
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setQuery("");
+                    setYear(null);
+                  }}
+                >
+                  <Text style={styles.retryText}>Clear filters</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <WallOfFame
+                entries={visibleEntries}
+                refreshing={isRefetching}
+                onRefresh={onRefresh}
+              />
+            )}
+          </>
         )}
       </View>
     </SafeAreaView>
