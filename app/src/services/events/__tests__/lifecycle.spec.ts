@@ -12,6 +12,10 @@ const mockEventsInsert = jest.fn();
 const mockEventsUpdate = jest.fn();
 
 const mockWallInsert = jest.fn();
+const mockRpc = jest.fn();
+let mockUiOnly = false;
+
+jest.mock("@/config/payments", () => ({ isPaymentsUiOnly: () => mockUiOnly }));
 
 jest.mock("@/utils/logger", () => ({
   reportError: (...args: any[]) => mockReportError(...args),
@@ -76,7 +80,7 @@ jest.mock("../../client", () => {
       return {};
     }),
   };
-  return { supabase };
+  return { supabase: { ...supabase, rpc: (...args: any[]) => mockRpc(...args) } };
 });
 
 jest.mock("../../helpers", () => ({
@@ -92,9 +96,76 @@ describe("services/events/lifecycle", () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    mockUiOnly = false;
+    mockRpc.mockReset();
   });
 
-  it("startEventInSupabase resolves pass_type to free if events table is empty", async () => {
+  describe("startEventInSupabase", () => {
+    const input = { name: "Round", userId: "u1", passType: "week", requestId: "r1" };
+    const start = (overrides = {}) =>
+      require("../lifecycle").startEventInSupabase({ ...input, ...overrides });
+
+    it("starts the round with one server call and returns the event", async () => {
+      const event = { id: "e1", name: "Round" };
+      mockRpc.mockResolvedValue({ data: { ok: true, created: true, event }, error: null });
+      await expect(start({ beerPrice: 7 })).resolves.toEqual(event);
+      expect(mockRpc.mock.calls).toEqual([
+        [
+          "start_round",
+          {
+            p_user_id: "u1",
+            p_name: "Round",
+            p_pass_type: "week",
+            p_request_id: "r1",
+            p_beer_price: 7,
+          },
+        ],
+      ]);
+      expect(mockEventsInsert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no_credits", "NO_EVENT_CREDITS"],
+      ["not_allowed", "Only admins can start a round"],
+      ["request_used", "This round was already closed"],
+      ["something_new", "Round start rejected"],
+    ])("maps the rejection %s", async (reason, message) => {
+      mockRpc.mockResolvedValue({ data: { ok: false, reason }, error: null });
+      await expect(start()).rejects.toMatchObject({ message, startRejection: reason });
+    });
+
+    it("rejects an objectionable name without a server call", async () => {
+      await expect(start({ name: "fuck night" })).rejects.toThrow();
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    it("a server without start_round is a clear error, not an unsafe start", async () => {
+      mockRpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
+      await expect(start()).rejects.toMatchObject({ startRejection: "unavailable" });
+      expect(mockRpc).toHaveBeenCalledTimes(1);
+      expect(mockEventsInsert).not.toHaveBeenCalled();
+    });
+
+    it("passes on other server errors and an empty answer", async () => {
+      const error = { code: "42501", message: "denied" };
+      mockRpc.mockResolvedValueOnce({ data: null, error });
+      await expect(start()).rejects.toBe(error);
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+      await expect(start()).rejects.toThrow("Supabase returned no data");
+    });
+
+    it("creates distinct UUIDs as request ids", () => {
+      const { createStartRequestId } = require("../lifecycle");
+      const ids = Array.from({ length: 100 }, () => createStartRequestId());
+      expect(new Set(ids).size).toBe(100);
+      ids.forEach((id) =>
+        expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/),
+      );
+    });
+  });
+
+  it("ui_only: startEventInSupabase resolves pass_type to free if events table is empty", async () => {
+    mockUiOnly = true;
     const { startEventInSupabase } = require("../lifecycle");
 
     await startEventInSupabase({
@@ -112,7 +183,8 @@ describe("services/events/lifecycle", () => {
     expect(insertArg.beer_price).toBe(7);
   });
 
-  it("startEventInSupabase tolerates missing events table during pass_type resolve", async () => {
+  it("ui_only: startEventInSupabase tolerates missing events table during pass_type resolve", async () => {
+    mockUiOnly = true;
     const { supabase } = require("../../client");
     (supabase.from as jest.Mock).mockImplementationOnce(() => ({
       select: async () => ({ count: null, error: { code: "42P01" } }),

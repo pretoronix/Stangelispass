@@ -13,7 +13,7 @@ const loadModule = async (opts: {
   senderIsAdmin?: boolean;
   members?: { user_id: string }[];
   beerRows?: { user_id: string }[];
-  users?: { id: string; notification_prefs?: any }[];
+  queued?: number;
   insertError?: any;
 }) => {
   jest.resetModules();
@@ -80,7 +80,6 @@ const loadModule = async (opts: {
       }
 
       if (table === "users") {
-        const usersResult = { data: opts.users ?? [], error: null };
         const builder: any = {
           select: jest.fn(() => builder),
           eq: jest.fn(() => builder),
@@ -90,10 +89,6 @@ const loadModule = async (opts: {
               : null,
             error: null,
           })),
-          in: jest.fn(async () => usersResult),
-          // Allow `await supabase.from('users').select(...)` to resolve like a promise.
-          then: (resolve: any, reject: any) =>
-            Promise.resolve(usersResult).then(resolve, reject),
         };
         return builder;
       }
@@ -135,7 +130,7 @@ const loadModule = async (opts: {
       // broadcasts/new-round notices go through an RPC that checks the sender.
       if (name === "enqueue_event_notifications") {
         if (opts.insertError) return { data: null, error: opts.insertError };
-        return { data: (params?.p_target_user_ids ?? []).length, error: null };
+        return { data: opts.queued ?? 0, error: null };
       }
       return { data: null, error: null };
     }),
@@ -253,6 +248,55 @@ describe("services/notifications", () => {
     expect(logger.reportError).toHaveBeenCalled();
   });
 
+  it("unregisterDeviceForProfile removes this device's token for that profile", async () => {
+    const { mod, rpcCalls } = await loadModule({
+      platformOS: "ios",
+      isDevice: true,
+      token: "ExponentPushToken[abc]",
+    });
+
+    await expect(mod.unregisterDeviceForProfile("u1")).resolves.toBe(true);
+    expect(rpcCalls).toEqual([
+      {
+        name: "unregister_device_token",
+        params: { p_user_id: "u1", p_token: "ExponentPushToken[abc]" },
+      },
+    ]);
+  });
+
+  it.each([
+    ["on web", { platformOS: "web" as const, isDevice: true }],
+    ["on a simulator", { platformOS: "ios" as const, isDevice: false }],
+    [
+      "without permission",
+      {
+        platformOS: "ios" as const,
+        isDevice: true,
+        permissions: { existing: "denied", requested: "granted" },
+      },
+    ],
+  ])("unregisterDeviceForProfile does nothing %s", async (_name, opts) => {
+    const { mod, rpcCalls } = await loadModule(opts);
+
+    await expect(mod.unregisterDeviceForProfile("u1")).resolves.toBe(false);
+    expect(rpcCalls).toEqual([]);
+  });
+
+  it("unregisterDeviceForProfile reports a failure instead of throwing", async () => {
+    const { mod, logger } = await loadModule({
+      platformOS: "ios",
+      isDevice: true,
+    });
+    jest.doMock("expo-notifications", () => ({
+      getPermissionsAsync: jest.fn(async () => {
+        throw new Error("native");
+      }),
+    }));
+
+    await expect(mod.unregisterDeviceForProfile("u1")).resolves.toBe(false);
+    expect(logger.reportError).toHaveBeenCalled();
+  });
+
   it("sendAdminBroadcast rejects empty message", async () => {
     const { mod } = await loadModule({
       platformOS: "ios",
@@ -289,17 +333,14 @@ describe("services/notifications", () => {
     expect(logger.reportError).toHaveBeenCalled();
   });
 
-  it("sendAdminBroadcast enqueues notifications for opted-in members only", async () => {
+  it("sendAdminBroadcast names the members and reports what the server queued", async () => {
     const { mod, fromCalls, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
       membershipRole: "admin",
       senderName: "Alice",
       members: [{ user_id: "u1" }, { user_id: "u2" }, { user_id: "u3" }],
-      users: [
-        { id: "u2", notification_prefs: { admin_broadcasts: true } },
-        { id: "u3", notification_prefs: { admin_broadcasts: false } },
-      ],
+      queued: 1, // u3 opted out, which only the server knows
     });
 
     const res = await mod.sendAdminBroadcast("evt1", "Hello", "u1");
@@ -312,7 +353,7 @@ describe("services/notifications", () => {
       p_sender_id: "u1",
       p_event_id: "evt1",
       p_type: "admin_broadcast",
-      p_target_user_ids: ["u2"],
+      p_target_user_ids: ["u2", "u3"],
     });
     expect(call?.params.p_payload).toMatchObject({ type: "admin_broadcast" });
   });
@@ -326,7 +367,7 @@ describe("services/notifications", () => {
       senderIsAdmin: true,
       members: [{ user_id: "u1" }],
       beerRows: [{ user_id: "u4" }, { user_id: "u4" }, { user_id: "u1" }],
-      users: [{ id: "u4", notification_prefs: { admin_broadcasts: true } }],
+      queued: 1,
     });
 
     const res = await mod.sendAdminBroadcast("evt1", "Last call!", "u1");
@@ -349,7 +390,6 @@ describe("services/notifications", () => {
       membershipRole: "admin",
       senderName: "Alice",
       members: [{ user_id: "u1" }, { user_id: "u2" }],
-      users: [{ id: "u2", notification_prefs: { admin_broadcasts: true } }],
       insertError: { code: "PGRST202", message: "missing function" },
     });
 
@@ -359,21 +399,11 @@ describe("services/notifications", () => {
     expect(logger.reportError).toHaveBeenCalled();
   });
 
-  it("enqueueNewRoundNotifications enqueues for users with new_round enabled excluding sender", async () => {
+  it("enqueueNewRoundNotifications leaves the choice of recipients to the server", async () => {
     const { mod, fromCalls, rpcCalls } = await loadModule({
       platformOS: "ios",
       isDevice: true,
-      users: [
-        { id: "u1", notification_prefs: { new_round: true } },
-        {
-          id: "u2",
-          notification_prefs: { admin_broadcasts: false, new_round: true },
-        },
-        {
-          id: "u3",
-          notification_prefs: { admin_broadcasts: true, new_round: false },
-        },
-      ],
+      queued: 2,
     });
 
     const res = await mod.enqueueNewRoundNotifications(
@@ -381,16 +411,15 @@ describe("services/notifications", () => {
       "Event Name",
       "u1",
     );
-    expect(res.success).toBe(true);
-    expect(res.count).toBe(1);
+    expect(res).toEqual({ success: true, count: 2 });
 
-    expect(fromCalls.find((c) => c.table === "notifications")).toBeUndefined();
+    expect(fromCalls).toEqual([]);
     const call = rpcCalls.find((c) => c.name === "enqueue_event_notifications");
     expect(call?.params).toMatchObject({
       p_sender_id: "u1",
       p_event_id: "evt1",
       p_type: "new_round",
-      p_target_user_ids: ["u2"],
+      p_target_user_ids: null,
     });
   });
 
@@ -398,7 +427,6 @@ describe("services/notifications", () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
-      users: [{ id: "u2", notification_prefs: { new_round: true } }],
       insertError: { code: "PGRST202", message: "missing function" },
     });
 

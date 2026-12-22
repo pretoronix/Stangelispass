@@ -7,7 +7,7 @@
  * Scenarios covered:
  * 1. Achievement Edge Cases - Hat Trick timing precision (59 min vs 61 min)
  * 2. Leader Changes - Announcement timing and correctness
- * 3. Streak Milestones - Bonus point calculation (3x, 5x, 7x)
+ * 3. Points - No bonus for drinking speed (ADR 0010; tested in pgTAP suite 13)
  * 4. Badge Uniqueness - No duplicate achievement unlocks
  * 5. Leaderboard Stress - 20+ users, 100+ beers, complex scenarios
  */

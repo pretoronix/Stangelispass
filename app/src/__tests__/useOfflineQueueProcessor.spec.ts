@@ -6,10 +6,15 @@ import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
 import { addBeer, removeBeer } from "@/services/beers";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
+import { findRoundRunningAt } from "@/services/events/activeRound";
 
 jest.mock("@/services/beers", () => ({
   addBeer: jest.fn(),
   removeBeer: jest.fn(),
+}));
+
+jest.mock("@/services/events/activeRound", () => ({
+  findRoundRunningAt: jest.fn(),
 }));
 
 jest.mock("@/hooks/useNetworkStatus", () => ({
@@ -99,6 +104,61 @@ describe("useOfflineQueueProcessor", () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
     expect(invalidateSpy).toHaveBeenCalledTimes(expectedKeys.length * 2);
+  });
+
+  describe("beers logged in the offline placeholder round", () => {
+    const loggedAt = Date.parse("2026-12-20T21:00:00.000Z");
+    const syncLocalBeer = async () => {
+      mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+      const mutation: OfflineMutation = {
+        id: "mutation-local",
+        type: "addBeer",
+        data: { userId: "user-1", addedBy: "user-1", eventId: "local" },
+        timestamp: loggedAt,
+      };
+      let outcome: Promise<void> | undefined;
+      const processQueue = jest.fn(async (executor) => {
+        outcome = executor(mutation);
+        await outcome?.catch(() => undefined);
+      });
+      const { wrapper } = createWrapper();
+      await renderHook(
+        () =>
+          useOfflineQueueProcessor({
+            queue: [mutation],
+            processQueue,
+            isProcessing: false,
+          }),
+        { wrapper },
+      );
+      await waitFor(() => expect(outcome).toBeDefined());
+      return outcome;
+    };
+
+    it("go to the real round that was running at the time", async () => {
+      (findRoundRunningAt as jest.Mock).mockResolvedValueOnce("event-9");
+      (addBeer as jest.Mock).mockResolvedValueOnce({
+        beer: { id: "b" },
+        newBadges: [],
+      });
+      await syncLocalBeer();
+      expect(findRoundRunningAt).toHaveBeenCalledWith(loggedAt);
+      expect(addBeer).toHaveBeenCalledWith("user-1", "user-1", "event-9");
+    });
+
+    it("are given up when no round was running", async () => {
+      (findRoundRunningAt as jest.Mock).mockResolvedValueOnce(null);
+      await expect(syncLocalBeer()).rejects.toThrow("Invalid addBeer payload");
+      expect(addBeer).not.toHaveBeenCalled();
+    });
+
+    it("stay queued when the round cannot be looked up", async () => {
+      (findRoundRunningAt as jest.Mock).mockRejectedValueOnce(
+        new Error("Network request failed"),
+      );
+      await expect(syncLocalBeer()).rejects.toThrow("Network request failed");
+      expect(addBeer).not.toHaveBeenCalled();
+    });
   });
 
   it("alerts newly unlocked badges returned by addBeer", async () => {
@@ -223,7 +283,11 @@ describe("useOfflineQueueProcessor", () => {
 
       await renderHook(
         () =>
-          useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+          useOfflineQueueProcessor({
+            queue,
+            processQueue,
+            isProcessing: false,
+          }),
         { wrapper },
       );
 
@@ -266,7 +330,11 @@ describe("useOfflineQueueProcessor", () => {
 
       const { unmount } = await renderHook(
         () =>
-          useOfflineQueueProcessor({ queue, processQueue, isProcessing: false }),
+          useOfflineQueueProcessor({
+            queue,
+            processQueue,
+            isProcessing: false,
+          }),
         { wrapper },
       );
 

@@ -2,44 +2,34 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { colors, spacing, typography } from "@/lib/theme";
-import { formatBAC, getBACEffect } from "@/utils/bacCalculator";
+import type { BACStats } from "@/services/safety";
+import { formatBAC } from "@/utils/bacCalculator";
 
 interface ProfileBACCardProps {
-  bac: number;
-  beerCount: number;
+  stats: BACStats;
 }
 
-const getBACColor = (bac: number) => {
-  if (bac <= 0.02) return colors.success;
-  if (bac <= 0.05) return "#FFCC00"; // Yellow
-  if (bac <= 0.08) return "#FF9500"; // Orange
-  return colors.error;
-};
+export function ProfileBACCard({ stats }: ProfileBACCardProps) {
+  const bac = stats.bac * 0.1; // 1‰ = 0.1%
 
-export function ProfileBACCard({ bac, beerCount }: ProfileBACCardProps) {
   return (
     <Card style={styles.bacCard}>
       <View style={styles.bacHeader}>
         <Text style={styles.bacValue}>{formatBAC(bac)}</Text>
-        <Text style={styles.bacState}>{getBACEffect(bac)}</Text>
+        {bac > 0 && <Text style={styles.bacState}>Rough estimate</Text>}
       </View>
 
+      {/* One neutral color: green would read as "fit to drive" (ADR 0004). */}
       <View style={styles.meterContainer}>
         <View
-          style={[
-            styles.meterFill,
-            {
-              width: `${Math.min(100, bac * 500)}%`,
-              backgroundColor: getBACColor(bac),
-            },
-          ]}
+          style={[styles.meterFill, { width: `${Math.min(100, bac * 500)}%` }]}
         />
       </View>
 
       <View style={styles.bacFooter}>
         <Text style={styles.bacDisclaimer}>
-          Estimation based on {beerCount} beers. Strictly for entertainment.
-          Never drive after drinking.
+          Rough estimate based on the beers you logged. Strictly for
+          entertainment. Never drive after drinking.
         </Text>
       </View>
     </Card>
@@ -73,6 +63,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   meterFill: {
+    backgroundColor: colors.primary,
     height: "100%",
     borderRadius: 6,
   },

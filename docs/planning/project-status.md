@@ -16,7 +16,7 @@ Stängelispass is a social beer tracking app that has evolved from MVP to a feat
 |----------|--------|---------|
 | MVP Features | ✅ Complete | Beer logging, cost tracking, randomizer |
 | Analytics | ✅ Complete | Velocity stats, peak hour heatmaps |
-| Gamification | ✅ Complete | Achievements, badges, streaks |
+| Gamification | ✅ Complete | Achievements, badges |
 | Social Features | ✅ Complete | Comments with real-time updates |
 | Architecture | ✅ Complete | Modular services, React Query |
 | UX Polish | ✅ Complete | Pour animation, optimistic updates |
@@ -186,7 +186,6 @@ Coverage strategy: global gate is a baseline (anti-regression), strict enforceme
 
 ### Gamification
 - ✅ Achievement system (6+ badge types)
-- ✅ Streak bonuses
 - ✅ Leader announcements
 - ✅ Event MVP recap
 - ✅ Beer stamps (loyalty program)

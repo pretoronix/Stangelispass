@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import { addUser, joinEvent as joinEventService } from "@/services/supabase";
 import type { User } from "@/services/types";
 import { reportError } from "@/utils/logger";
+import { parsePriceInput } from "@/utils/parsePriceInput";
 
 type PendingAction = "start_round" | "join_event";
 
@@ -58,9 +59,8 @@ export function useEventActions(
           Alert.alert("Admin Required", "Only an admin can start a round.");
           return;
         }
-        const parsedPrice = parseFloat(beerPrice);
-        const price = Number.isFinite(parsedPrice) ? parsedPrice : 5.0;
-        if (price <= 0) {
+        const price = beerPrice.trim() ? parsePriceInput(beerPrice) : 5.0;
+        if (price === null || price <= 0) {
           Alert.alert("Invalid Price", "Beer price must be greater than 0.");
           return;
         }

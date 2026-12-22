@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Platform,
   Alert,
+  Pressable,
   Modal,
   Dimensions,
 } from "react-native";
@@ -21,6 +22,10 @@ import { BlurView } from "expo-blur";
 import { MVPModal } from "@/components/features/MVPModal";
 import { QRScanner } from "@/components/features/QRScanner";
 import { InviteModal } from "@/components/features/InviteModal";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { HomeModals } from "@/components/home/HomeModals";
 import { HomeEmptyState } from "@/components/home/HomeEmptyState";
@@ -50,7 +55,6 @@ import { getLeaderboardLinks } from "@/utils/links";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 
 // Safety & spotlight features
-import { estimateBAC } from "@/services/safety";
 import { SafeRideCard } from "@/components/features/SafeRideCard";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { VipSpotlightCard } from "@/components/features/vip/VipSpotlightCard";
@@ -93,6 +97,8 @@ export default function HomeScreen() {
 
   const [scanning, setScanning] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
   const [showMoments, setShowMoments] = useState(false);
@@ -103,7 +109,8 @@ export default function HomeScreen() {
   } | null>(null);
 
   const vipMemberName = activeEvent?.vip_user_id
-    ? beerCounts.find((b) => b.userId === activeEvent.vip_user_id)?.name ?? null
+    ? (beerCounts.find((b) => b.userId === activeEvent.vip_user_id)?.name ??
+      null)
     : null;
 
   const handleSetShowRecap = (val: boolean) => {
@@ -157,12 +164,25 @@ export default function HomeScreen() {
     startRoundPriceLabel,
     activeEventDurationLabel,
     bacStats,
+    roundHasBeers,
   } = useHomeStats({
     activeEvent,
     currentUser,
     totalBeers,
     beerCounts,
   });
+
+  const handleInvite = () => {
+    // The offline placeholder round exists only on this device.
+    if (activeEvent?.id === "local") {
+      Alert.alert(
+        "You're Offline",
+        "This round only exists on your phone. Invites need a connection.",
+      );
+      return;
+    }
+    setShowInvite(true);
+  };
 
   const { handleWhoPays, handleShareLeaderboard, handleStartRound } =
     useHomeActions({
@@ -213,6 +233,12 @@ export default function HomeScreen() {
         }
       />
 
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUser?.id}
+        onClose={() => setModerationTarget(null)}
+      />
+
       {/* iOS Style Translucent Header Background */}
       {Platform.OS === "ios" && (
         <BlurView
@@ -234,7 +260,23 @@ export default function HomeScreen() {
         data={beerCounts}
         keyExtractor={(item) => item.userId}
         renderItem={({ item, index }) => (
-          <View
+          <Pressable
+            testID={`leaderboard.member.${item.userId}`}
+            onLongPress={
+              item.userId !== currentUser?.id
+                ? () =>
+                    setModerationTarget({
+                      userId: item.userId,
+                      userName: item.name,
+                    })
+                : undefined
+            }
+            delayLongPress={350}
+            accessibilityHint={
+              item.userId !== currentUser?.id
+                ? "Long press to report or block"
+                : undefined
+            }
             style={[
               styles.itemWrapper,
               currentUser?.id === item.userId && styles.currentUserHighlight,
@@ -247,7 +289,7 @@ export default function HomeScreen() {
                 isLeader={item.userId === leaderInfo?.userId}
               />
             </ErrorBoundary>
-          </View>
+          </Pressable>
         )}
         contentContainerStyle={styles.listContent as any}
         refreshControl={
@@ -270,7 +312,7 @@ export default function HomeScreen() {
                 onExport={() => activeEvent && handleExportData(activeEvent)}
                 onScan={() => setScanning(true)}
                 onEnd={handleEndRound}
-                onInvite={() => setShowInvite(true)}
+                onInvite={handleInvite}
                 onShareLeaderboard={handleShareLeaderboard}
                 onBroadcast={() => setShowBroadcast(true)}
                 onPolls={() => setShowPolls(true)}
@@ -302,7 +344,7 @@ export default function HomeScreen() {
             )}
             {!!activeEvent && (
               <ErrorBoundary name="safe_ride">
-                <SafeRideCard stats={bacStats} />
+                <SafeRideCard stats={bacStats} roundHasBeers={roundHasBeers} />
               </ErrorBoundary>
             )}
           </View>

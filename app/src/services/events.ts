@@ -28,4 +28,9 @@ export { getWallOfFame, addToWallOfFame } from "./events/wallOfFame";
 export { createLeaderEventSnapshot } from "./events/leaderSnapshots";
 
 export { resetEventData } from "./events/reset";
-export { startEventInSupabase, closeEventInSupabase } from "./events/lifecycle";
+export {
+  startEventInSupabase,
+  closeEventInSupabase,
+  createStartRequestId,
+  getStartRejection,
+} from "./events/lifecycle";

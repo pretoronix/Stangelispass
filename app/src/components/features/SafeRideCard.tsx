@@ -10,26 +10,26 @@ import {
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors, spacing, typography } from "@/lib/theme";
 import { BACStats } from "@/services/safety";
+import { NO_BAC_ESTIMATE } from "@/utils/bacCalculator";
 
 interface SafeRideCardProps {
   stats: BACStats;
+  roundHasBeers: boolean;
 }
 
-export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
+export const SafeRideCard: React.FC<SafeRideCardProps> = ({
+  stats,
+  roundHasBeers,
+}) => {
   const openUber = () => {
-    const url = Platform.select({
-      ios: "uber://?action=setPickup&pickup=my_location",
-      android: "uber://?action=setPickup&pickup=my_location",
-    });
-    if (url) {
-      Linking.canOpenURL(url).then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Linking.openURL("https://m.uber.com");
-        }
+    const url = "uber://?action=setPickup&pickup=my_location";
+    const webUrl = "https://m.uber.com";
+
+    Linking.canOpenURL(url)
+      .then((supported) => Linking.openURL(supported ? url : webUrl))
+      .catch(() => {
+        Linking.openURL(webUrl).catch(() => {});
       });
-    }
   };
 
   // Vorher stand hier eine Beispiel-Nummer (`tel:0800800800`). Ein Platzhalter
@@ -57,7 +57,8 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
       });
   };
 
-  if (stats.bac === 0) return null;
+  const hasEstimate = stats.bac > 0;
+  if (!hasEstimate && !roundHasBeers) return null;
 
   return (
     <View style={styles.card}>
@@ -80,14 +81,20 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({ stats }) => {
 
       <View style={styles.statsRow}>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{stats.bac}‰</Text>
+          <Text style={styles.statValue}>
+            {hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE}
+          </Text>
           <Text style={styles.statLabel}>Est. BAC</Text>
         </View>
-        <View style={styles.divider} />
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>{stats.clearInHours}h</Text>
-          <Text style={styles.statLabel}>Until 0‰</Text>
-        </View>
+        {hasEstimate && (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.stat}>
+              <Text style={styles.statValue}>{stats.clearInHours}h</Text>
+              <Text style={styles.statLabel}>Until 0‰</Text>
+            </View>
+          </>
+        )}
       </View>
 
       <View style={styles.warningBox}>

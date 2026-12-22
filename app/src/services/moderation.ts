@@ -66,6 +66,8 @@ const EMPTY_REPORTED_CONTENT: MyReportedContent = {
   vipQuoteIds: [],
 };
 
+const MOMENTS_BUCKET = "event-moments";
+
 const removeMomentStorageObject = async (
   storagePath: string | null | undefined,
 ): Promise<void> => {
@@ -74,7 +76,7 @@ const removeMomentStorageObject = async (
     const storage = (supabase as any)?.storage;
     if (storage && typeof storage.from === "function") {
       const { error: removeError } =
-        (await storage.from("event-moments").remove([storagePath])) ?? {};
+        (await storage.from(MOMENTS_BUCKET).remove([storagePath])) ?? {};
       if (removeError) {
         reportError(
           removeError instanceof Error
@@ -234,6 +236,25 @@ export const adminListReports = async (
     status: r.status,
     reporterName: r.reporter_name ?? null,
   }));
+};
+
+/**
+ * Short-lived URL of a reported moment photo, or null when the moment or its
+ * file no longer exists. RLS lets admin identities read every moment.
+ */
+export const getReportedPhotoUrl = async (
+  momentId: string,
+): Promise<string | null> => {
+  const { data, error } = await (supabase.from("event_moments" as any) as any)
+    .select("storage_path")
+    .eq("id", momentId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.storage_path) return null;
+  const { data: signed } = await (supabase as any).storage
+    .from(MOMENTS_BUCKET)
+    .createSignedUrls([data.storage_path], 3600);
+  return signed?.[0]?.signedUrl || null;
 };
 
 export const resolveReport = async (

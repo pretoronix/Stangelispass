@@ -17,7 +17,12 @@ export const BadgeIcon: React.FC<BadgeIconProps> = ({
   size = 60,
   showLabel = true,
 }) => {
-  const badge = BADGES[type];
+  // Badge types are awarded server-side and may be newer than this app version.
+  const badge = BADGES[type] ?? {
+    name: "Badge",
+    icon: "ribbon",
+    color: colors.primary,
+  };
 
   return (
     <View style={[styles.container, locked && styles.lockedContainer]}>

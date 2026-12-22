@@ -40,11 +40,13 @@ export function useExportData() {
       const allBeers: BeerType[] = [];
       const seenIds = new Set<string>();
       let cursor: string | undefined;
+      let cursorId: string | undefined;
 
       while (true) {
         const page = await getBeers(activeEvent.id, {
           limit: EXPORT_PAGE_SIZE,
           cursor,
+          cursorId,
         });
         if (!page || page.length === 0) break;
 
@@ -60,9 +62,13 @@ export function useExportData() {
 
         if (page.length < EXPORT_PAGE_SIZE) break;
 
-        const nextCursor = page[page.length - 1]?.created_at;
-        if (!nextCursor || nextCursor === cursor) break;
+        const last = page[page.length - 1];
+        const nextCursor = last?.created_at;
+        if (!nextCursor || (nextCursor === cursor && last?.id === cursorId)) {
+          break;
+        }
         cursor = nextCursor;
+        cursorId = last?.id;
       }
 
       const eventBeers = allBeers.filter(

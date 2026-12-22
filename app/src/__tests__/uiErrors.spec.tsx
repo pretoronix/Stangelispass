@@ -152,6 +152,7 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
 }));
 
 jest.mock("@/hooks/query", () => ({
+  useBeersByUser: () => ({ data: [], isError: false, refetch: jest.fn() }),
   useBeersQuery: () => ({
     data: [],
     isLoading: false,

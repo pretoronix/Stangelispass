@@ -5,7 +5,7 @@
 -- pc. Everything is rolled back.
 
 BEGIN;
-SELECT plan(37);
+SELECT plan(58);
 
 INSERT INTO auth.users (id, is_anonymous) VALUES
   ('aaaaaaaa-0000-4000-8000-000000000001', true),
@@ -146,6 +146,24 @@ SELECT set_config('request.jwt.claims',
 SELECT is((SELECT count(*)::int FROM public.user_blocks), 1, 'B cannot delete A''s blocks');
 DELETE FROM public.user_blocks WHERE blocked_user_id = 'b0000000-0000-4000-8000-0000000000b1';
 SELECT is((SELECT count(*)::int FROM public.user_blocks), 0, 'A can unblock');
+
+-- ---------------------------------------------------------------------------
+-- comment filter (same rules as src/services/contentFilter.ts)
+-- ---------------------------------------------------------------------------
+RESET ROLE;
+SELECT is(public.contains_objectionable_text(t), false, 'accepted: ' || quote_nullable(t))
+  FROM unnest(ARRAY[NULL, '', 'Prost!', 'Scunthorpe', 'Spass', 'shit, Scheisse', 'class assessment',
+                    'Öfick', 'schöne Grüsse 🍻', 'a b c']) AS t;
+SELECT is(public.contains_objectionable_text(t), true, 'rejected: ' || t)
+  FROM unnest(ARRAY['fuck you', 'FUUUUCK', 'f u c k', 'f*u*c*k', '$hit b1tch', 'ARSCHLÖCHER', 'abgefuckt']) AS t;
+SET LOCAL ROLE authenticated;
+SELECT throws_ok($$SELECT public.contains_objectionable_text('x')$$, '42501', NULL, 'the filter function is internal');
+SELECT throws_ok($$INSERT INTO public.comments (beer_id, user_id, text) VALUES ('f0000000-0000-4000-8000-0000000000f1', 'a0000000-0000-4000-8000-0000000000a1', 'fuck you')$$,
+  '22023', NULL, 'an objectionable comment is rejected');
+SELECT lives_ok($$INSERT INTO public.comments (id, beer_id, user_id, text) VALUES ('90000000-0000-4000-8000-000000000093', 'f0000000-0000-4000-8000-0000000000f1', 'a0000000-0000-4000-8000-0000000000a1', 'Prost!')$$,
+  'a friendly comment is accepted');
+SELECT throws_ok($$UPDATE public.comments SET text = 'fuck you' WHERE id = '90000000-0000-4000-8000-000000000093'$$,
+  '22023', NULL, 'a comment cannot be edited into an objectionable one');
 
 RESET ROLE;
 SELECT * FROM finish();

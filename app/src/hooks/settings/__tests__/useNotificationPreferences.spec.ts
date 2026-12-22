@@ -129,4 +129,44 @@ describe("useNotificationPreferences", () => {
       notification_prefs: { admin_broadcasts: true, new_round: false },
     });
   });
+
+  it("does not save over settings that were never loaded", async () => {
+    const setCurrentUser = jest.fn();
+    const { result } = await renderHook(() =>
+      useNotificationPreferences({
+        currentUser: { id: "u1", name: "A" } as any,
+        setCurrentUser,
+        notificationPrefs: { admin_broadcasts: true, new_round: true },
+      }),
+    );
+    await act(async () => result.current.toggleAdminBroadcasts(false));
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(setCurrentUser).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Settings Not Loaded",
+      expect.any(String),
+    );
+  });
+
+  it("does not bring back the old profile when a late save fails", async () => {
+    let fail: (e: Error) => void = () => undefined;
+    (updateUser as jest.Mock).mockReturnValueOnce(
+      new Promise((_, reject) => (fail = reject)),
+    );
+    const setCurrentUser = jest.fn();
+    const { result, rerender } = await renderHook(
+      ({ id }: { id: string }) =>
+        useNotificationPreferences({
+          currentUser: { id, name: id, notification_prefs: null } as any,
+          setCurrentUser,
+          notificationPrefs: { admin_broadcasts: true, new_round: true },
+        }),
+      { initialProps: { id: "u1" } },
+    );
+    await act(async () => result.current.toggleNewRound(false));
+    await rerender({ id: "u2" });
+    setCurrentUser.mockClear();
+    await act(async () => fail(new Error("offline")));
+    expect(setCurrentUser).not.toHaveBeenCalled();
+  });
 });

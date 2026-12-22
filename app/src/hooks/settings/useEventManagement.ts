@@ -32,6 +32,8 @@ const RESET_QUERY_KEYS = [
   ["event-leader-state"],
   ["event-members"],
   ["wall-of-fame"],
+  ["achievements"],
+  ["comments"],
 ] as const;
 
 export const useEventManagement = ({
@@ -243,7 +245,16 @@ export const useEventManagement = ({
             onPress: async () => {
               try {
                 await removeEventMember(activeEvent.id, member.user_id);
-                await refreshEventMembers();
+                await Promise.all([
+                  queryClient.invalidateQueries({
+                    queryKey: [
+                      "event-membership",
+                      activeEvent.id,
+                      member.user_id,
+                    ],
+                  }),
+                  refreshEventMembers(),
+                ]);
               } catch (e) {
                 reportError(e as Error, {
                   scope: "useEventManagement",
@@ -260,7 +271,7 @@ export const useEventManagement = ({
         ],
       );
     },
-    [activeEvent, refreshEventMembers],
+    [activeEvent, queryClient, refreshEventMembers],
   );
 
   return {

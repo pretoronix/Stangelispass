@@ -186,6 +186,13 @@ export function MomentsModal({
     }
     const target = `${FileSystem.cacheDirectory}moment-${Date.now()}.jpg`;
     const downloaded = await FileSystem.downloadAsync(uri, target);
+    // HTTP errors resolve too; the file then holds the error body, not a photo.
+    if (downloaded.status >= 400) {
+      await FileSystem.deleteAsync(downloaded.uri, { idempotent: true }).catch(
+        () => {},
+      );
+      throw new Error(`Download failed with status ${downloaded.status}.`);
+    }
     return { localUri: downloaded.uri, isTemp: true };
   };
 
@@ -406,7 +413,7 @@ export function MomentsModal({
                     title={busyAction ? "Working..." : "Save to Photos"}
                     icon="download-outline"
                     onPress={handleSaveSelected}
-                    disabled={busyAction}
+                    disabled={busyAction || !selectedMoment.signed_url}
                     testID="moments.save_to_photos"
                   />
                   <Button
@@ -414,7 +421,7 @@ export function MomentsModal({
                     icon="share-social-outline"
                     variant="ghost"
                     onPress={handleShareSelected}
-                    disabled={busyAction}
+                    disabled={busyAction || !selectedMoment.signed_url}
                     testID="moments.share"
                   />
                   {canReportSelected && selectedMoment && (

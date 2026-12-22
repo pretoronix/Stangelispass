@@ -7,6 +7,10 @@
  * Mild swearing ("shit", "Scheisse") is allowed on purpose — this is a casual
  * group app. Everything the list misses is covered by Report / Block and the
  * admin moderation queue.
+ *
+ * For comments the server applies the same rules in
+ * `contains_objectionable_text()`. A change here needs a migration there, and
+ * the server must never reject text that this filter accepts.
  */
 
 export const OBJECTIONABLE_CONTENT_MESSAGE =

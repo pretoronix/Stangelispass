@@ -1,5 +1,6 @@
 import { supabase } from "../client";
 import { isMissingTableError } from "../helpers";
+import { USER_REF_COLUMNS } from "../userColumns";
 import { logExpected, reportError } from "@/utils/logger";
 
 export const getWallOfFame = async (): Promise<any[]> => {
@@ -7,7 +8,7 @@ export const getWallOfFame = async (): Promise<any[]> => {
     .select(
       `
             *,
-            winner:users!winner_id(*),
+            winner:users!winner_id(${USER_REF_COLUMNS}),
             event:events!event_id(*),
             toasts:toasts(count)
         `,

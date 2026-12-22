@@ -97,17 +97,6 @@ const fetchBeerParticipantIds = async (eventId: string): Promise<string[]> => {
   }
 };
 
-const fetchOptedInUsers = async (recipientIds: string[]) => {
-  if (recipientIds.length === 0) return [];
-  const { data: users } = await (supabase.from("users") as any)
-    .select("id, notification_prefs")
-    .in("id", recipientIds);
-  return (users || []).filter((user: any) => {
-    const prefs = user.notification_prefs as any;
-    return prefs?.admin_broadcasts !== false;
-  });
-};
-
 const MISSING_FUNCTION_CODES = new Set(["PGRST202", "42883"]);
 
 const isMissingBackendError = (error: any) =>
@@ -116,22 +105,27 @@ const isMissingBackendError = (error: any) =>
 
 // `notifications` is locked for clients (20261219000600_rls_owner_policies.sql),
 // like `device_tokens`. The RPC verifies that this device owns the sender
-// profile and that the sender may broadcast in this event.
+// profile and that the sender may broadcast in this event. It also leaves out
+// people who opted out or were removed from the event, and picks the recipients
+// of a new round itself. `count` is the number of queued pushes.
 const enqueueNotifications = async (
   type: "admin_broadcast" | "new_round",
   eventId: string,
   senderId: string,
-  targetUserIds: string[],
+  targetUserIds: string[] | null,
   payload: Record<string, unknown>,
 ) => {
-  const { error } = await (supabase as any).rpc("enqueue_event_notifications", {
-    p_sender_id: senderId,
-    p_event_id: eventId,
-    p_type: type,
-    p_target_user_ids: targetUserIds,
-    p_payload: payload,
-  });
-  return error ?? null;
+  const { data, error } = await (supabase as any).rpc(
+    "enqueue_event_notifications",
+    {
+      p_sender_id: senderId,
+      p_event_id: eventId,
+      p_type: type,
+      p_target_user_ids: targetUserIds,
+      p_payload: payload,
+    },
+  );
+  return { count: Number(data ?? 0), error: error ?? null };
 };
 
 // Register the device for Expo push notifications and store the token in Supabase
@@ -229,6 +223,33 @@ export async function unregisterPushToken(userId: string, token: string) {
 }
 
 /**
+ * Stop this device receiving a profile's pushes, e.g. after switching away from
+ * it. Never prompts for permission and never throws.
+ */
+export async function unregisterDeviceForProfile(
+  userId: string,
+): Promise<boolean> {
+  try {
+    if (Platform.OS === "web" || !Device.isDevice) return false;
+    const Notifications: any = loadExpoNotificationsModule();
+    const { status } = await Notifications.getPermissionsAsync();
+    // Without permission there is no token to read, and no push arrives.
+    if (status !== "granted") return false;
+    const token = await getExpoPushToken(Notifications, resolveExpoProjectId());
+    if (!token) return false;
+    return await unregisterPushToken(userId, token);
+  } catch (err) {
+    reportError(new Error("Error removing push token"), {
+      scope: "notifications",
+      action: "unregister_push_token",
+      userId,
+      metadata: { cause: err instanceof Error ? err.message : String(err) },
+    });
+    return false;
+  }
+}
+
+/**
  * Send an admin broadcast notification to all active event members
  * @param eventId - The event to broadcast to
  * @param message - The message to send (1-100 characters)
@@ -289,21 +310,14 @@ export async function sendAdminBroadcast(
       return { success: true, count: 0 };
     }
 
-    // 5. Filter by opt-in preference
-    const optedInUsers = await fetchOptedInUsers(recipientIds);
-
-    if (optedInUsers.length === 0) {
-      return { success: true, count: 0 };
-    }
-
-    // 6. Create notification template
+    // 5. Create notification template
     const template = NotificationTemplates.adminBroadcast(
       trimmedMessage,
       senderName,
       eventId,
     );
 
-    // 7. Enqueue notifications
+    // 6. Enqueue notifications
     const payload = {
       type: "admin_broadcast",
       title: template.title,
@@ -312,11 +326,11 @@ export async function sendAdminBroadcast(
       priority: template.priority || "normal",
       sender_id: senderId,
     };
-    const insertError = await enqueueNotifications(
+    const { count, error: insertError } = await enqueueNotifications(
       "admin_broadcast",
       eventId,
       senderId,
-      optedInUsers.map((user: any) => user.id),
+      recipientIds,
       payload,
     );
     if (insertError) {
@@ -336,7 +350,7 @@ export async function sendAdminBroadcast(
       throw insertError;
     }
 
-    return { success: true, count: optedInUsers.length };
+    return { success: true, count };
   } catch (err: any) {
     reportError(err, {
       scope: "notifications",
@@ -353,7 +367,8 @@ export async function sendAdminBroadcast(
 }
 
 /**
- * Enqueue "new round started" notifications for opted-in users.
+ * Enqueue "new round started" notifications. The server picks the recipients:
+ * opted-in people who shared an earlier event with the host.
  */
 export async function enqueueNewRoundNotifications(
   eventId: string,
@@ -361,19 +376,6 @@ export async function enqueueNewRoundNotifications(
   senderId: string,
 ): Promise<{ success: boolean; count: number; error?: string }> {
   try {
-    const { data: users } = await (supabase.from("users") as any).select(
-      "id, notification_prefs",
-    );
-    const optedInUsers = (users || []).filter((user: any) => {
-      if (user.id === senderId) return false;
-      const prefs = user.notification_prefs as any;
-      return prefs?.new_round !== false;
-    });
-
-    if (optedInUsers.length === 0) {
-      return { success: true, count: 0 };
-    }
-
     const template = NotificationTemplates.newRound(eventName, eventId);
     const payload = {
       type: "new_round",
@@ -385,11 +387,11 @@ export async function enqueueNewRoundNotifications(
       sender_id: senderId,
     };
 
-    const insertError = await enqueueNotifications(
+    const { count, error: insertError } = await enqueueNotifications(
       "new_round",
       eventId,
       senderId,
-      optedInUsers.map((user: any) => user.id),
+      null,
       payload,
     );
 
@@ -413,7 +415,7 @@ export async function enqueueNewRoundNotifications(
       throw insertError;
     }
 
-    return { success: true, count: optedInUsers.length };
+    return { success: true, count };
   } catch (err: any) {
     reportError(err, {
       scope: "notifications",

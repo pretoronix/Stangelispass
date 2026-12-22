@@ -17,6 +17,23 @@
 - **Manual:** `npm run agent:manual` - All analysis actions
 - **Dry-run:** `npm run agent:dry-run` - Preview without changes
 
+### Database Tests
+- Run: `cd app && scripts/db-test-local.sh` (needs Docker). Applies every migration to a throwaway local Postgres and runs all pgTAP suites; no contact with staging or production (ADR 0009).
+- Never edit a migration that has shipped. Add a new one with a later timestamp and start from the newest definition of the function or policy.
+
+## Working With Subagents
+
+Rules that proved themselves when several agents share one working tree:
+
+- **File ownership:** every agent gets a list of files it may edit. It reports anything it needs elsewhere instead of editing it. At most four agents at once; packages with migrations run one after another, each with its own timestamp.
+- **Test first:** a known bug is an `it.failing` test (pgTAP: a TODO block). Fix it, then change `it.failing` to `it`. Never weaken an assertion; if a test asserts the bug itself, change it and say so in the report.
+- **Code graph:** use the `codebase-memory-mcp` tools where they help: `search_graph` to find symbols, `trace_path` for callers before changing a function, `get_code_snippet` for source. The index can lag behind uncommitted edits, so confirm in the file before editing. Use grep for SQL, config and plain text.
+- **Uncommitted work:** no `git stash`, `checkout` or `reset`, and no separate git worktree while the tree holds uncommitted changes; a worktree would not contain them.
+- **Never without the user's explicit go:** commit, push, deploy, `db push`, production access, real push notifications.
+- **Compatibility:** installed app versions keep running against the new database. State for every migration how they behave, and which must ship first, migration or app build.
+- **Public repo:** describe rules in code, SQL comments and test titles, not open security holes.
+- **Report:** files changed, tests flipped, actual results, and what was found but not fixed. The coordinating session reads every diff and runs the full checks after each round: Jest, `npx tsc --noEmit`, `npx eslint .` and the database tests, in parallel.
+
 ## Local Codex Skills
 
 ### Install

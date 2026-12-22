@@ -1,4 +1,8 @@
-import { claimProfile, releaseProfile } from "@/services/profileOwnership";
+import {
+  claimProfile,
+  getOwnPrivateFields,
+  releaseProfile,
+} from "@/services/profileOwnership";
 
 /**
  * Profiles are owned by the installation's anonymous auth identity
@@ -127,5 +131,34 @@ describe("releaseProfile", () => {
       ok: false,
       reason: "unavailable",
     });
+  });
+});
+
+describe("getOwnPrivateFields", () => {
+  const fields = { weight_kg: 62, gender: "female", notification_prefs: null };
+
+  test("returns the private fields of the own profile", async () => {
+    mockRpc.mockResolvedValueOnce({ data: fields, error: null });
+    await expect(getOwnPrivateFields("p1")).resolves.toEqual(fields);
+    expect(mockEnsure).toHaveBeenCalled();
+    expect(mockRpc).toHaveBeenCalledWith("get_own_profile_private", {
+      p_user_id: "p1",
+    });
+  });
+
+  test.each([
+    ["an older backend", { code: "PGRST202" }],
+    ["a profile of another device", { code: "42501" }],
+  ])("returns null for %s", async (_case, error) => {
+    mockRpc.mockResolvedValueOnce({ data: null, error });
+    await expect(getOwnPrivateFields("p1")).resolves.toBeNull();
+  });
+
+  test("returns null without a session or a connection", async () => {
+    mockEnsure.mockResolvedValueOnce({ ok: false, reason: "failed" });
+    await expect(getOwnPrivateFields("p1")).resolves.toBeNull();
+    expect(mockRpc).not.toHaveBeenCalled();
+    mockRpc.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await expect(getOwnPrivateFields("p1")).resolves.toBeNull();
   });
 });

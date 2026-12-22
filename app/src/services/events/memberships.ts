@@ -85,12 +85,17 @@ export const upsertEventMemberRole = async (
   return (data as EventMembership) || null;
 };
 
+/**
+ * Takes a member out of the round. The row is kept as "removed" so that only an
+ * event manager can admit them again; for the caller's own profile the server
+ * treats it as leaving and deletes the row (migration 20261221000800).
+ */
 export const removeEventMember = async (
   eventId: string,
   userId: string,
 ): Promise<boolean> => {
   const { error } = await (supabase.from("event_memberships") as any)
-    .delete()
+    .update({ status: "removed" })
     .eq("event_id", eventId)
     .eq("user_id", userId);
 
@@ -107,15 +112,22 @@ export const joinEvent = async (
   userId: string,
   invitedBy?: string | null,
 ): Promise<{ ok: boolean; fallbackLegacy: boolean }> => {
-  const membership = await upsertEventMemberRole(
-    eventId,
-    userId,
-    "member",
-    invitedBy || null,
+  // Joining again must not touch an existing membership or its role.
+  const { error } = await (supabase.from("event_memberships") as any).upsert(
+    {
+      event_id: eventId,
+      user_id: userId,
+      role: "member",
+      status: "active",
+      invited_by: invitedBy || null,
+      joined_at: new Date().toISOString(),
+    },
+    { onConflict: "event_id,user_id", ignoreDuplicates: true },
   );
-  if (!membership) {
+  if (error) {
     // Legacy fallback when table doesn't exist yet.
-    return { ok: true, fallbackLegacy: true };
+    if (isMissingTableError(error)) return { ok: true, fallbackLegacy: true };
+    throw error;
   }
   return { ok: true, fallbackLegacy: false };
 };

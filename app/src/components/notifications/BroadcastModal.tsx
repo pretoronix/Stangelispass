@@ -53,7 +53,7 @@ export function BroadcastModal({
     }
 
     try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
       const result = await sendBroadcast.mutateAsync({
         eventId,
@@ -62,9 +62,9 @@ export function BroadcastModal({
       });
 
       if (result.success) {
-        await Haptics.notificationAsync(
+        Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Success,
-        );
+        ).catch(() => {});
         Alert.alert(
           "Broadcast Sent! 📢",
           `Your message was sent to ${result.count} member${result.count !== 1 ? "s" : ""}.`,
@@ -73,7 +73,9 @@ export function BroadcastModal({
         setMessage("");
         onClose();
       } else {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+          () => {},
+        );
         Alert.alert(
           "Failed to Send",
           result.error || "Could not send broadcast. Please try again.",
@@ -81,7 +83,9 @@ export function BroadcastModal({
         );
       }
     } catch (error: any) {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => {},
+      );
       Alert.alert("Error", error.message || "An unexpected error occurred.", [
         { text: "OK" },
       ]);
@@ -125,6 +129,8 @@ export function BroadcastModal({
               onPress={handleClose}
               disabled={sendBroadcast.isPending}
               style={styles.closeButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
             >
               <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>

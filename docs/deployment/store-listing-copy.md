@@ -452,7 +452,7 @@ optionale DE-Lokalisierung.
 - **Testdaten:** `Lena` aktiv, 2 freigeschaltete Abzeichen (Hat Trick, Early Bird)
 - **Caption:** `Keep the tab straight.` (`Der Deckel stimmt.`)
 - **Subcaption:** `Everyone sees their own total. You settle up yourselves.` (`Alle sehen ihre Summe. Abgerechnet wird unter euch.`)
-- ⚠️ Promille-Karte („Soberness Estimator", `ProfileBACCard`) **nicht** im Frame.
+- ⚠️ Promille-Karte („Alcohol Estimate", `ProfileBACCard`) **nicht** im Frame.
 
 #### Screenshot 5 — Verlauf mit Kommentaren
 - **App-Screen:** `app/src/app/history.tsx` (`components/features/BeerLogItemWithComments.tsx` / `CommentsList.tsx`)

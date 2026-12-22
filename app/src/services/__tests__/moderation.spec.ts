@@ -5,6 +5,7 @@ import {
   blockUser,
   unblockUser,
   adminListReports,
+  getReportedPhotoUrl,
   resolveReport,
   adminDeleteComment,
   adminDeleteMoment,
@@ -405,5 +406,42 @@ describe("filterVisibleComments", () => {
         reportedCommentIds: [],
       }),
     ).toBe(comments);
+  });
+});
+
+describe("getReportedPhotoUrl", () => {
+  const moment = (result: any) => {
+    const query: any = {
+      select: jest.fn(() => query),
+      eq: jest.fn(() => query),
+      maybeSingle: jest.fn().mockResolvedValue(result),
+    };
+    mockFrom.mockReturnValueOnce(query);
+    return query;
+  };
+  const signing = (result: any) => {
+    const createSignedUrls = jest.fn().mockResolvedValue(result);
+    mockStorageFrom.mockReturnValueOnce({ createSignedUrls } as any);
+    return createSignedUrls;
+  };
+
+  test("signs the file of the reported moment", async () => {
+    const query = moment({ data: { storage_path: "e1/m1.jpg" }, error: null });
+    const sign = signing({ data: [{ signedUrl: "https://signed" }], error: null });
+    await expect(getReportedPhotoUrl("m1")).resolves.toBe("https://signed");
+    expect(query.eq).toHaveBeenCalledWith("id", "m1");
+    expect(mockStorageFrom).toHaveBeenCalledWith("event-moments");
+    expect(sign).toHaveBeenCalledWith(["e1/m1.jpg"], 3600);
+  });
+
+  test("is null without the moment or its file, and throws other errors", async () => {
+    moment({ data: null, error: null });
+    await expect(getReportedPhotoUrl("m1")).resolves.toBeNull();
+    moment({ data: { storage_path: "e1/m1.jpg" }, error: null });
+    signing({ data: [{ signedUrl: "", error: "not found" }], error: null });
+    await expect(getReportedPhotoUrl("m1")).resolves.toBeNull();
+    const denied = { code: "42501" };
+    moment({ data: null, error: denied });
+    await expect(getReportedPhotoUrl("m1")).rejects.toBe(denied);
   });
 });

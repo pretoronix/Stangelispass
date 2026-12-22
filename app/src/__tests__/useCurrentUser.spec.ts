@@ -7,6 +7,11 @@ import { User } from "@/services/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
+const mockPrivateFields = jest.fn();
+jest.mock("@/services/profileOwnership", () => ({
+  getOwnPrivateFields: (...args: any[]) => mockPrivateFields(...args),
+}));
+
 let queryClient: QueryClient;
 
 const CURRENT_USER_KEY = "stangelispass_current_user";
@@ -228,5 +233,77 @@ describe("useCurrentUser (Basic)", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.currentUser).toEqual(mockUser);
     expect(result.current.isAdmin).toBe(true);
+  });
+});
+
+describe("useCurrentUser (server changes)", () => {
+  const stored = {
+    ...mockUser,
+    weight_kg: 62,
+    gender: "female",
+    notification_prefs: { admin_broadcasts: true, new_round: false },
+  };
+
+  /** Renders with the stored profile, then the user list arrives. */
+  const syncWith = async (row: object) => {
+    const { result } = await renderHook(() => useCurrentUser(), { wrapper });
+    await waitFor(() => expect(result.current.currentUser).toEqual(stored));
+    await act(async () => {
+      queryClient.setQueryData(["users"], [{ id: "u2", name: "Bob" }, row]);
+    });
+    return result;
+  };
+  const lastSaved = () =>
+    JSON.parse((SecureStore.setItemAsync as jest.Mock).mock.calls.at(-1)[1]);
+
+  beforeEach(() => {
+    queryClient = createTestQueryClient();
+    jest.clearAllMocks();
+    setPlatformOS("ios");
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(
+      JSON.stringify(stored),
+    );
+    (SecureStore.setItemAsync as jest.Mock).mockResolvedValue(undefined);
+    mockPrivateFields.mockReset().mockResolvedValue(null);
+  });
+  afterEach(() => queryClient.clear());
+
+  it("keeps stored values of columns the list does not have", async () => {
+    const result = await syncWith({ ...mockUser, name: "Alicia" });
+    expect(mockPrivateFields).toHaveBeenCalledWith("u1");
+    expect(result.current.currentUser).toEqual({ ...stored, name: "Alicia" });
+    expect(lastSaved()).toEqual({ ...stored, name: "Alicia" });
+  });
+
+  it("applies private fields changed on another device", async () => {
+    mockPrivateFields.mockResolvedValue({ weight_kg: 70, gender: undefined });
+    const result = await syncWith(mockUser);
+    expect(result.current.currentUser).toEqual({ ...stored, weight_kg: 70 });
+    expect(lastSaved()).toEqual({ ...stored, weight_kg: 70 });
+  });
+
+  it("does not overwrite an edit made while the answer was on its way", async () => {
+    let answer: (fields: object) => void = () => undefined;
+    mockPrivateFields.mockReturnValue(new Promise((ok) => (answer = ok)));
+    const result = await syncWith(mockUser);
+    await act(async () => {
+      await result.current.setCurrentUser({ ...stored, weight_kg: 65 } as any);
+    });
+    await act(async () => answer({ weight_kg: 62, gender: "neutral" }));
+    expect(result.current.currentUser).toMatchObject({
+      weight_kg: 65,
+      gender: "neutral",
+    });
+  });
+
+  it("ignores an answer for a profile that is no longer selected", async () => {
+    let answer: (fields: object) => void = () => undefined;
+    mockPrivateFields.mockReturnValueOnce(new Promise((ok) => (answer = ok)));
+    const result = await syncWith(mockUser);
+    await act(async () => {
+      await result.current.setCurrentUser({ id: "u2", name: "Bob" } as any);
+    });
+    await act(async () => answer({ weight_kg: 70 }));
+    expect(result.current.currentUser).toEqual({ id: "u2", name: "Bob" });
   });
 });

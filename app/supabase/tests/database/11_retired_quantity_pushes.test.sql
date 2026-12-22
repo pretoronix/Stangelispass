@@ -1,6 +1,6 @@
 -- Quantity / lead-change push triggers are retired (App Store Guideline 1.4.3,
 -- migration 20261219002100_retire_quantity_pushes.sql). The leader itself is
--- still maintained (on_beer_update_leader), only the pushes are gone.
+-- still maintained (trigger_update_event_game_stats), only the pushes are gone.
 -- Everything is rolled back.
 
 BEGIN;
@@ -19,8 +19,8 @@ SELECT ok(to_regprocedure('public.enqueue_beer_milestone()') IS NULL
           AND to_regprocedure('public.check_milestone_notification()') IS NULL,
   'milestone push functions are dropped');
 SELECT ok(EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.beers'::regclass
-                   AND tgname = 'on_beer_update_leader'),
-  'on_beer_update_leader (maintains events.current_leader) is kept');
+                   AND tgname = 'trigger_update_event_game_stats'),
+  'trigger_update_event_game_stats (maintains events.current_leader) is kept');
 
 -- Behaviour: beers still move the leader, but nothing is enqueued.
 INSERT INTO auth.users (id, is_anonymous) VALUES

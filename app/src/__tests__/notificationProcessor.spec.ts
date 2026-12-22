@@ -1,5 +1,13 @@
 import { processNotificationsBatch } from "@/services/notificationProcessor";
 
+/** A readable profile without stored preferences, i.e. the defaults apply. */
+const noPrefsRow = {
+  ok: true,
+  status: 200,
+  json: async (): Promise<any> => [{}],
+  text: async (): Promise<string> => "[{}]",
+};
+
 describe("processNotificationsBatch", () => {
   test("no notifications -> processed 0", async () => {
     const calls: any[] = [];
@@ -13,6 +21,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "[]",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -67,6 +76,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "db error",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -135,6 +145,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -293,6 +304,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -347,6 +359,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -397,6 +410,7 @@ describe("processNotificationsBatch", () => {
       ) {
         throw new Error("patch failed");
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -415,7 +429,7 @@ describe("processNotificationsBatch", () => {
     expect(res.results[0].reason).toBe("missing recipient");
   });
 
-  test("prefs fetch failure -> uses defaults and can still mark processed", async () => {
+  test("prefs fetch failure -> nothing sent, left queued for retry", async () => {
     const notif = [{
         id: "n7",
         target_user: "u7",
@@ -464,6 +478,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -478,8 +493,13 @@ describe("processNotificationsBatch", () => {
       serviceKey: "key",
     });
     expect(res.processed).toBe(1);
-    expect(res.results[0].success).toBe(true);
-    expect(res.results[0].reason).toBe("no tokens");
+    expect(res.results[0].success).toBe(false);
+    expect(res.results[0].reason).toBe("failed to fetch preferences");
+    expect(calls.some((c) => c.url.includes("/rest/v1/device_tokens"))).toBe(
+      false,
+    );
+    const patch = calls.find((c) => c.init?.method === "PATCH");
+    expect(JSON.parse(patch.init.body)).toEqual({ attempts: 1 });
   });
 
   test("new_round disabled by new_round pref -> skip send and mark processed", async () => {
@@ -532,6 +552,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -603,6 +624,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -673,6 +695,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -816,6 +839,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -957,6 +981,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,
@@ -1007,6 +1032,7 @@ describe("processNotificationsBatch", () => {
             text: async (): Promise<string> => JSON.stringify(notif),
           };
         }
+        if (url.includes("/rest/v1/users?")) return noPrefsRow;
         if (url.includes("/rest/v1/device_tokens")) {
           return {
             ok: true,
@@ -1096,6 +1122,7 @@ describe("processNotificationsBatch", () => {
           text: async (): Promise<string> => "{}",
         };
       }
+      if (url.includes("/rest/v1/users?")) return noPrefsRow;
       return {
         ok: false,
         status: 404,

@@ -12,6 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { ReportedPhotoPreview } from "./ReportedPhotoPreview";
 import { useContentReports, useResolveReport } from "@/hooks/useModeration";
 import {
   REPORT_REASONS,
@@ -116,6 +117,14 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
         </Text>
         {item.targetType !== "profile" && !!item.targetText && (
           <Text style={styles.itemText}>“{item.targetText}”</Text>
+        )}
+        {item.targetType === "profile" &&
+          !!item.targetText &&
+          item.targetText !== item.targetUserName && (
+            <Text style={styles.itemText}>Reported name: “{item.targetText}”</Text>
+          )}
+        {item.targetType === "moment" && item.targetExists && (
+          <ReportedPhotoPreview momentId={item.targetId} />
         )}
         {!item.targetExists && (
           <Text style={styles.itemMuted}>Already deleted.</Text>

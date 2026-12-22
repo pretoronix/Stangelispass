@@ -27,20 +27,29 @@ import { prefetchEventQueries } from "@/hooks/prefetchEventQueries";
 import { logInfo, reportError } from "@/utils/logger";
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
+  const [loaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
   });
 
+  // A failed font load must not trap the user on the splash screen.
+  const ready = loaded || Boolean(fontError);
+
   useEffect(() => {
-    if (loaded) {
+    if (ready) {
       SplashScreen.hideAsync();
     }
-  }, [loaded]);
+  }, [ready]);
 
-  if (!loaded) {
+  useEffect(() => {
+    if (fontError) {
+      reportError(fontError, { scope: "root_layout", action: "load_fonts" });
+    }
+  }, [fontError]);
+
+  if (!ready) {
     return null;
   }
 

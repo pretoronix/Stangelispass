@@ -4,17 +4,26 @@ import { reportError } from "@/utils/logger";
 
 let productsPromise: Promise<IapProducts> | null = null;
 
-/** Loads the StoreKit products once per app session (retried after a failure). */
+/**
+ * Loads the StoreKit products once per app session (retried after a failure or
+ * an empty answer).
+ */
 export const loadIapProductsOnce = (): Promise<IapProducts> => {
   if (!productsPromise) {
-    productsPromise = iapService.loadProducts().catch((e) => {
-      productsPromise = null;
-      reportError(e instanceof Error ? e : new Error(String(e)), {
-        scope: "iap",
-        action: "load_products",
-      });
-      return {};
-    });
+    productsPromise = iapService.loadProducts().then(
+      (products) => {
+        if (Object.keys(products).length === 0) productsPromise = null;
+        return products;
+      },
+      (e) => {
+        productsPromise = null;
+        reportError(e instanceof Error ? e : new Error(String(e)), {
+          scope: "iap",
+          action: "load_products",
+        });
+        return {};
+      },
+    );
   }
   return productsPromise;
 };

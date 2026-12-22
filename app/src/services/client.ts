@@ -56,6 +56,9 @@ function createNoopClient() {
       eq: (..._args: any[]) => builder,
       neq: (..._args: any[]) => builder,
       is: (..._args: any[]) => builder,
+      in: (..._args: any[]) => builder,
+      or: (..._args: any[]) => builder,
+      lt: (..._args: any[]) => builder,
       match: (..._args: any[]) => builder,
       filter: (..._args: any[]) => builder,
       order: (..._args: any[]) => builder,
@@ -75,13 +78,14 @@ function createNoopClient() {
     },
     from: (_: string) => makeBuilder(),
     rpc: (..._args: any[]) => makeBuilder(),
-    channel: (_: string) => ({
-      on: () => ({
-        subscribe: () => ({
-          unsubscribe: () => {},
-        }),
-      }),
-    }),
+    channel: (_: string) => {
+      const channel: any = {
+        on: () => channel,
+        subscribe: () => channel,
+        unsubscribe: () => {},
+      };
+      return channel;
+    },
     removeChannel: () => {},
   } as any;
 }

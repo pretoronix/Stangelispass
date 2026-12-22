@@ -111,7 +111,9 @@ export const useAddBeerAction = ({
       });
 
       if (newBadges.length > 0) {
-        const badgeNames = newBadges.map((b) => BADGES[b].name).join(", ");
+        const badgeNames = newBadges
+          .map((b) => BADGES[b]?.name || "Unknown")
+          .join(", ");
         setTimeout(() => {
           Alert.alert(
             "🏆 Achievement Unlocked!",

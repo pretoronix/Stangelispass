@@ -1,6 +1,7 @@
 import { supabase } from "./client";
 import { ensureAnonymousSession } from "./authSession";
 import { logWarn } from "@/utils/logger";
+import type { OwnPrivateFields } from "./types";
 
 /**
  * Profile ownership (users.owner_auth_id = this installation's anonymous auth
@@ -91,5 +92,32 @@ export const releaseProfile = async (
       metadata: { error: e instanceof Error ? e.message : String(e) },
     });
     return { ok: false, reason: "unavailable" };
+  }
+};
+
+/**
+ * Weight, gender and notification settings of a profile this device owns. Null
+ * if the server does not answer or does not know the function yet (older
+ * backend): callers keep the values they have.
+ */
+export const getOwnPrivateFields = async (
+  userId: string,
+): Promise<OwnPrivateFields | null> => {
+  try {
+    const session = await ensureAnonymousSession();
+    if (!session.ok) return null;
+    const { data, error } = await (supabase as any).rpc(
+      "get_own_profile_private",
+      { p_user_id: userId },
+    );
+    if (error) throw error;
+    return data ?? null;
+  } catch (e: any) {
+    logWarn("get_own_profile_private failed", {
+      scope: "profile_ownership",
+      action: "get_own_private_fields",
+      metadata: { code: e?.code, message: e?.message ?? String(e) },
+    });
+    return null;
   }
 };

@@ -1,56 +1,63 @@
 /**
- * BAC Calculation using the Widmark Formula, expressed as a percentage (%).
- *
- * The formula and physiological constants live in `./bacCore` (which works in
- * per mille); this module is a thin percent-facing wrapper. 1‰ = 0.1%.
+ * Blood alcohol estimate from beer timestamps (Widmark, see `./bacCore`).
+ * Both BAC cards use it; one shows per mille (‰), the other percent (%).
  */
 
-import { ALCOHOL_GRAMS_PER_STANDARD_BEER, bacPerMille } from "./bacCore";
+import {
+  ALCOHOL_GRAMS_PER_STANDARD_BEER,
+  ELIMINATION_PER_MILLE_PER_HOUR,
+  bacPerMille,
+} from "./bacCore";
+import { resolveWeightKg } from "./parseWeightKg";
 
-export type Gender = "male" | "female" | "neutral";
+const MS_PER_HOUR = 60 * 60 * 1000;
 
 /**
- * Calculates current BAC
- * @param weightKg Body weight in kg
- * @param gender Gender for distribution ratio
- * @param beerTimestamps List of beer timestamps (assumes 0.33l / 5% per beer)
- * @returns Estimated BAC percentage
+ * Current estimate in per mille (‰). Walks from beer to beer: elimination stops
+ * at 0, so a break never counts against beers drunk after it (ADR 0012).
+ * Unclear input errs on the high side: an unreadable or future timestamp counts
+ * as a beer drunk just now, and equal timestamps are separate beers.
  */
-export const calculateBAC = (
-  weightKg: number,
-  gender: Gender,
+export const estimateBacFromTimestamps = (
   beerTimestamps: string[],
+  weightKg: number | null | undefined,
+  gender: string | null | undefined,
+  now: number = Date.now(),
 ): number => {
-  if (!beerTimestamps.length || weightKg <= 0) return 0;
+  const times = beerTimestamps
+    .map((timestamp) => {
+      const time = Date.parse(timestamp);
+      return Number.isNaN(time) ? now : Math.min(time, now);
+    })
+    .sort((a, b) => a - b);
 
-  const now = new Date();
-  const sortedBeers = [...beerTimestamps].sort();
-  const firstBeerTime = new Date(sortedBeers[0] || now.toISOString());
-  const hoursSinceStart =
-    (now.getTime() - firstBeerTime.getTime()) / (1000 * 60 * 60);
+  const perBeer = bacPerMille(
+    ALCOHOL_GRAMS_PER_STANDARD_BEER,
+    resolveWeightKg(weightKg),
+    gender,
+    0,
+  );
+  const eliminate = (bac: number, from: number, to: number) =>
+    Math.max(
+      0,
+      bac - (ELIMINATION_PER_MILLE_PER_HOUR * (to - from)) / MS_PER_HOUR,
+    );
 
-  const totalAlcoholG = beerTimestamps.length * ALCOHOL_GRAMS_PER_STANDARD_BEER;
-
-  // Core returns per mille (‰); convert to percent (1‰ = 0.1%).
-  return bacPerMille(totalAlcoholG, weightKg, gender, hoursSinceStart) * 0.1;
+  let bac = 0;
+  let last = times[0] ?? now;
+  for (const time of times) {
+    bac = eliminate(bac, last, time) + perBeer;
+    last = time;
+  }
+  return eliminate(bac, last, now);
 };
 
+/** Shown instead of a value of 0, which could be read as "sober" (ADR 0012). */
+export const NO_BAC_ESTIMATE = "No estimate";
+
 /**
- * Formats BAC as a percentage string (e.g. "0.05%")
+ * Formats BAC as a percentage string (e.g. "0.050%")
  */
 export const formatBAC = (bac: number): string => {
-  return bac.toFixed(3) + "%";
-};
-
-/**
- * Provides a text-based "Effect" description for a given BAC level
- */
-export const getBACEffect = (bac: number): string => {
-  if (bac <= 0) return "Sober";
-  if (bac < 0.03) return "Slight mood lift";
-  if (bac < 0.06) return "Feeling buzzed";
-  if (bac < 0.09) return "Talkative & relaxed";
-  if (bac < 0.12) return "Significant impairment";
-  if (bac < 0.15) return "Very drunk";
-  return "Blackout territory";
+  return bac > 0 ? bac.toFixed(3) + "%" : NO_BAC_ESTIMATE;
 };

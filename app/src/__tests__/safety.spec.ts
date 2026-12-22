@@ -1,6 +1,10 @@
 import { estimateBAC } from "../services/safety";
 import { User } from "../services/types";
 
+const HOUR = 60 * 60 * 1000;
+const beers = (count: number, at = Date.now()) =>
+  Array.from({ length: count }, () => new Date(at).toISOString());
+
 describe("Safe Ride: BAC Estimation", () => {
   const mockUser: User = {
     id: "user-1",
@@ -12,7 +16,7 @@ describe("Safe Ride: BAC Estimation", () => {
   } as any;
 
   test("returns 0 BAC when no beers are consumed", () => {
-    const stats = estimateBAC(0, new Date(), mockUser);
+    const stats = estimateBAC([], mockUser);
     expect(stats.bac).toBe(0);
     expect(stats.canDrive).toBe(true);
   });
@@ -22,28 +26,27 @@ describe("Safe Ride: BAC Estimation", () => {
     // Weight 80kg, r 0.68 -> 54.4
     // 52 / 54.4 = ~0.95 ‰
     // Instantaneous (0 hours since start)
-    const stats = estimateBAC(4, new Date(), mockUser);
+    const stats = estimateBAC(beers(4), mockUser);
     expect(stats.bac).toBeCloseTo(0.96, 1);
     expect(stats.canDrive).toBe(false);
   });
 
   test("accounts for metabolism over time", () => {
-    const startTime = new Date(Date.now() - 2 * 60 * 60 * 1000); // 2 hours ago
-    const stats = estimateBAC(4, startTime, mockUser);
+    const stats = estimateBAC(beers(4, Date.now() - 2 * HOUR), mockUser);
     // ~0.96 - (0.15 * 2) = 0.66
     expect(stats.bac).toBeLessThan(0.96);
     expect(stats.bac).toBeCloseTo(0.66, 1);
   });
 
   test("returns accurate clearInHours", () => {
-    const stats = estimateBAC(4, new Date(), mockUser);
+    const stats = estimateBAC(beers(4), mockUser);
     // 0.96 / 0.15 = ~6.4 hours
     expect(stats.clearInHours).toBeGreaterThan(6);
   });
 
   test("uses the user's stored weight_kg and gender columns", () => {
     // Female, 50kg: r 0.55 -> 27.5; 52g / 27.5 = ~1.89 per mille.
-    const light = estimateBAC(4, new Date(), {
+    const light = estimateBAC(beers(4), {
       ...mockUser,
       weight_kg: 50,
       gender: "female",
@@ -54,11 +57,22 @@ describe("Safe Ride: BAC Estimation", () => {
   });
 
   test("falls back to defaults when weight/gender are missing", () => {
-    const stats = estimateBAC(4, new Date(), {
+    const stats = estimateBAC(beers(4), {
       ...mockUser,
-      weight_kg: undefined,
-      gender: undefined,
+      weight_kg: null,
+      gender: null,
     } as any);
-    expect(stats.bac).toBeGreaterThan(0);
+    // 75kg, r 0.55 -> 41.25; 52g / 41.25 = ~1.26 per mille.
+    expect(stats.bac).toBe(1.26);
+  });
+
+  test("never clears anyone to drive while the beers are unknown", () => {
+    const unknown = { bac: 0, canDrive: false, clearInHours: 0 };
+    expect(estimateBAC(null, mockUser)).toEqual(unknown);
+    expect(estimateBAC(beers(4), null)).toEqual(unknown);
+    // Undefined: not loaded. Assuming the default could be far too low.
+    expect(
+      estimateBAC(beers(4), { ...mockUser, weight_kg: undefined }),
+    ).toEqual(unknown);
   });
 });

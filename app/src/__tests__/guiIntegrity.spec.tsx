@@ -95,6 +95,7 @@ let mockLeaderStateData: any = { leader: null, missingTable: true };
 const mockRefetch = jest.fn();
 
 jest.mock("@/hooks/query", () => ({
+  useBeersByUser: () => ({ data: [], isError: false, refetch: jest.fn() }),
   useBeersQuery: () => ({
     data: mockBeersData,
     isLoading: false,
@@ -534,7 +535,7 @@ describe("GUI Integrity Tests", () => {
         wrapper: AllProviders,
       });
       await waitFor(() => expect(getByText(/Trophy Case/i)).toBeTruthy());
-      expect(getByText(/Soberness Estimator/i)).toBeTruthy();
+      expect(getByText(/Alcohol Estimate/i)).toBeTruthy();
       expect(getByText(/Consumption Stats/i)).toBeTruthy();
     });
   });

@@ -1,4 +1,5 @@
 import React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useBeersQuery,
   useBeerCounts,
@@ -17,6 +18,7 @@ import {
 const EMPTY_COUNTS: UserBeerCount[] = [];
 
 export const useHomeEventData = (activeEventId?: string | null) => {
+  const queryClient = useQueryClient();
   const beersQuery = useBeersQuery(activeEventId || undefined);
   const countsQuery = useBeerCounts(activeEventId || undefined);
   const eventMembersQuery = useEventMembers(
@@ -94,18 +96,28 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     gameStatsQuery.isRefetching ||
     leaderStateQuery.isRefetching;
 
+  // The query result objects change on every render; `refetch` does not.
+  const { refetch: refetchBeers } = beersQuery;
+  const { refetch: refetchCounts } = countsQuery;
+  const { refetch: refetchMembers } = eventMembersQuery;
+  const { refetch: refetchGameStats } = gameStatsQuery;
+  const { refetch: refetchLeaderState } = leaderStateQuery;
+
   const refresh = React.useCallback(() => {
-    beersQuery.refetch().catch(() => null);
-    countsQuery.refetch().catch(() => null);
-    eventMembersQuery.refetch().catch(() => null);
-    gameStatsQuery.refetch().catch(() => null);
-    leaderStateQuery.refetch().catch(() => null);
+    refetchBeers().catch(() => null);
+    refetchCounts().catch(() => null);
+    refetchMembers().catch(() => null);
+    refetchGameStats().catch(() => null);
+    refetchLeaderState().catch(() => null);
+    // The BAC estimate reads the user's own beers from this cache.
+    queryClient.invalidateQueries({ queryKey: ["beers", "user"] });
   }, [
-    beersQuery,
-    countsQuery,
-    eventMembersQuery,
-    gameStatsQuery,
-    leaderStateQuery,
+    refetchBeers,
+    refetchCounts,
+    refetchMembers,
+    refetchGameStats,
+    refetchLeaderState,
+    queryClient,
   ]);
 
   return {

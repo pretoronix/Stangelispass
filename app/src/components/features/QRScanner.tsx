@@ -23,6 +23,9 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
   const [torch, setTorch] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
+  // Covers the gap until `scanned` is rendered: the camera can report several
+  // codes before the handler is detached.
+  const scanLockRef = useRef(false);
 
   const scheduleScannerReset = useCallback((delayMs = 2000) => {
     if (resetTimerRef.current !== null) {
@@ -46,6 +49,10 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
       }
     };
   }, []);
+
+  useEffect(() => {
+    scanLockRef.current = false;
+  }, [scanned]);
 
   const requestPermissionCallback = useCallback(() => {
     if (!permission) {
@@ -99,7 +106,8 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
   }
 
   const handleBarCodeScanned = ({ data }: { data: string }) => {
-    if (scanned) return;
+    if (scanned || scanLockRef.current) return;
+    scanLockRef.current = true;
     setScanned(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
       () => null,
@@ -137,6 +145,10 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
           <TouchableOpacity
             onPress={() => setTorch((t) => !t)}
             style={styles.torchButton}
+            accessibilityRole="button"
+            accessibilityLabel={
+              torch ? "Turn flashlight off" : "Turn flashlight on"
+            }
           >
             <Ionicons
               name={torch ? "flash" : "flash-off"}
@@ -152,7 +164,12 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
         </View>
         <View style={styles.unfocusedContainer}>
           <Text style={styles.instruction}>Center the QR code here</Text>
-          <TouchableOpacity onPress={onClose} style={styles.bottomClose}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.bottomClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close scanner"
+          >
             <Ionicons name="close-circle" size={64} color="#FFFFFF" />
           </TouchableOpacity>
         </View>

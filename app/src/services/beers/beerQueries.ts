@@ -3,6 +3,7 @@ import { Beer, Achievement } from "../types";
 import { isMissingTableError } from "../helpers";
 import { logMissingTable } from "./beerUtils";
 import { getEventMembers } from "@/services/events/memberships";
+import { USER_REF_COLUMNS } from "../userColumns";
 
 type BeerQueryOptions = {
   limit?: number;
@@ -19,11 +20,13 @@ export const getBeers = async (
     .select(
       `
             *,
-            user:users!user_id(*),
-            added_by_user:users!added_by(*)
+            user:users!user_id(${USER_REF_COLUMNS}),
+            added_by_user:users!added_by(${USER_REF_COLUMNS})
         `,
     )
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    // Tie-breaker: must match the `cursorId` filter below.
+    .order("id", { ascending: false });
 
   if (eventId) {
     query = query.eq("event_id", eventId);
@@ -58,7 +61,9 @@ export const getBeersByUser = async (userId: string): Promise<Beer[]> => {
     .from("beers")
     .select("*")
     .eq("user_id", userId)
-    .order("created_at", { ascending: true });
+    // The server caps the row count: read newest first so the cap can only cut
+    // old beers. Callers get them oldest first.
+    .order("created_at", { ascending: false });
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -67,7 +72,7 @@ export const getBeersByUser = async (userId: string): Promise<Beer[]> => {
     }
     throw error;
   }
-  return (data as Beer[]) || [];
+  return [...((data as Beer[]) || [])].reverse();
 };
 
 export const removeBeer = async (beerId: string): Promise<void> => {

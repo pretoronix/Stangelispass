@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,8 +7,6 @@ import {
   EventPermissions,
   EventMembership,
   getPermissionsForRole,
-  consumeEventCredit,
-  hasLifetimeAccess,
   User,
 } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
@@ -27,7 +25,10 @@ import { useAuthBootstrap } from "@/hooks/useAuthBootstrap";
 import { useOfflineMutations } from "@/hooks/useOfflineMutations";
 import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
 import { useAppSync } from "@/hooks/useAppSync";
-import { getEventPricingType } from "@/utils/eventPricing";
+import {
+  createStartRequestId,
+  getStartRejection,
+} from "@/services/events/lifecycle";
 
 import type { AppContextType } from "@/providers/appProviderTypes";
 
@@ -43,6 +44,12 @@ const buildPermissions = (
   return getPermissionsForRole(currentRole, !!user.is_admin);
 };
 
+type PendingStart = {
+  userId: string;
+  requestId: string;
+  running?: Promise<void>;
+};
+
 export const useAppProviderState = (): AppContextType => {
   const {
     currentUser,
@@ -54,7 +61,14 @@ export const useAppProviderState = (): AppContextType => {
   // profile (server authorizes writes via auth.uid()).
   useAuthBootstrap(currentUser?.id ?? null);
 
-  const initialSupabaseConfigured = assertSupabaseConfigured();
+  // Throws in production when the config is missing; rendering must survive
+  // that (ADR 0006). useAppSync reports it and switches to offline mode.
+  let initialSupabaseConfigured = false;
+  try {
+    initialSupabaseConfigured = assertSupabaseConfigured();
+  } catch {
+    initialSupabaseConfigured = false;
+  }
 
   // Primary Data Queries
   const usersQuery = useUsersQuery();
@@ -69,22 +83,40 @@ export const useAppProviderState = (): AppContextType => {
   const [showRecap, setShowRecap] = useState(false);
 
   // Sync / Refresh Callbacks
+  // Depend on `refetch` (stable), not on the query result (new every render):
+  // useAppSync resubscribes whenever these callbacks change identity.
+  const { refetch: refetchUsers } = usersQuery;
+  const { refetch: refetchActiveEvent } = activeEventQuery;
+
   const refreshUsers = useCallback(async () => {
-    await usersQuery
-      .refetch()
-      .catch((e) =>
-        reportError(e, { scope: "app_provider", action: "refresh_users" }),
-      );
-  }, [usersQuery]);
+    await refetchUsers().catch((e) =>
+      reportError(e, { scope: "app_provider", action: "refresh_users" }),
+    );
+  }, [refetchUsers]);
 
   const refreshActiveEvent = useCallback(async () => {
-    await activeEventQuery.refetch().catch((e) =>
+    await refetchActiveEvent().catch((e) =>
       reportError(e, {
         scope: "app_provider",
         action: "refresh_active_event",
       }),
     );
-  }, [activeEventQuery]);
+  }, [refetchActiveEvent]);
+
+  // The membership queries are declared below (they need the sync result), so
+  // the subscription callbacks reach them through a ref.
+  const membershipRefetch = useRef<{
+    members?: () => Promise<unknown>;
+    access?: () => Promise<unknown>;
+  }>({});
+
+  const reloadEventMembers = useCallback(async () => {
+    await membershipRefetch.current.members?.();
+  }, []);
+
+  const reloadEventAccess = useCallback(async () => {
+    await membershipRefetch.current.access?.();
+  }, []);
 
   // Sync Logic Hook (Connectivity, Local Overrides, Subscriptions)
   const {
@@ -95,12 +127,8 @@ export const useAppProviderState = (): AppContextType => {
   } = useAppSync({
     refreshUsers,
     refreshActiveEvent,
-    refreshEventMembers: async () => {
-      await eventMembersQuery.refetch();
-    },
-    refreshEventAccess: async () => {
-      await eventMembershipQuery.refetch();
-    },
+    refreshEventMembers: reloadEventMembers,
+    refreshEventAccess: reloadEventAccess,
     activeEventId: activeEventQuery.data?.event?.id, // Use remote ID initially
   });
 
@@ -119,13 +147,21 @@ export const useAppProviderState = (): AppContextType => {
     !!effectiveActiveEvent?.id && !!currentUser?.id,
   );
 
+  const { refetch: refetchEventMembers } = eventMembersQuery;
+  const { refetch: refetchEventAccess } = eventMembershipQuery;
+
+  useEffect(() => {
+    membershipRefetch.current = {
+      members: refetchEventMembers,
+      access: refetchEventAccess,
+    };
+  }, [refetchEventMembers, refetchEventAccess]);
+
   const refreshEventMembers = useCallback(async () => {
-    await eventMembersQuery
-      .refetch()
-      .catch((e) =>
-        reportError(e, { scope: "app_provider", action: "refresh_members" }),
-      );
-  }, [eventMembersQuery]);
+    await refetchEventMembers().catch((e) =>
+      reportError(e, { scope: "app_provider", action: "refresh_members" }),
+    );
+  }, [refetchEventMembers]);
 
   const currentEventRole: EventRole | null = React.useMemo(() => {
     if (!currentUser || !effectiveActiveEvent?.id) return null;
@@ -156,6 +192,8 @@ export const useAppProviderState = (): AppContextType => {
   useNotifications(currentUser?.id || null);
 
   // Actions
+  const pendingStarts = useRef(new Map<string, PendingStart>());
+
   const startEvent = useCallback(
     async (
       name: string,
@@ -170,43 +208,57 @@ export const useAppProviderState = (): AppContextType => {
         : eventPermissions.canManageEvent;
       if (!canManage) throw new Error("Only admins can start a round");
 
-      try {
-        if (!hasLifetimeAccess(actingUser as any)) {
-          const pricingType = getEventPricingType(new Date());
-          const consumeResult = await consumeEventCredit(
-            actingUser.id,
-            pricingType,
-          );
-          if (
-            !consumeResult.ok &&
-            consumeResult.reason === "no_credits" &&
-            supabaseConfigured
-          ) {
-            const err = new Error("NO_EVENT_CREDITS");
-            (err as any).pricingType = pricingType;
-            throw err;
-          }
-          await refreshUsers();
+      // A start stays pending until the server confirms it. Repeating it (lost
+      // response, double tap) uses the same request id, so it cannot cost a
+      // second pass.
+      const starts = pendingStarts.current;
+      // One start at a time, also from another screen with another name.
+      for (const other of starts.values()) {
+        if (other.userId === actingUser.id && other.running) {
+          return other.running;
         }
-
-        await startEventMutation.mutateAsync({
-          name,
-          userId: actingUser.id,
-          passType,
-          beerPrice,
-        });
-        setLocalActiveEventOverride(null);
-        queryClient.invalidateQueries({ queryKey: ["active-event"] });
-      } catch (e) {
-        reportError(e, { scope: "app_provider", action: "start_event" });
-        throw e;
       }
+      const key = JSON.stringify([actingUser.id, name, passType, beerPrice]);
+      const start: PendingStart = starts.get(key) ?? {
+        userId: actingUser.id,
+        requestId: createStartRequestId(),
+      };
+      starts.set(key, start);
+
+      const run = async () => {
+        const send = () =>
+          startEventMutation.mutateAsync({
+            name,
+            userId: actingUser.id,
+            passType,
+            beerPrice,
+            requestId: start.requestId,
+          });
+        try {
+          await send().catch((e) => {
+            // An earlier try did start a round, but it is over by now.
+            if (getStartRejection(e) !== "request_used") throw e;
+            start.requestId = createStartRequestId();
+            return send();
+          });
+          await refreshUsers();
+          setLocalActiveEventOverride(null);
+          queryClient.invalidateQueries({ queryKey: ["active-event"] });
+          starts.delete(key);
+        } catch (e) {
+          reportError(e, { scope: "app_provider", action: "start_event" });
+          throw e;
+        } finally {
+          start.running = undefined;
+        }
+      };
+      start.running = run();
+      return start.running;
     },
     [
       currentUser,
       eventPermissions.canManageEvent,
       refreshUsers,
-      supabaseConfigured,
       startEventMutation,
       queryClient,
       setLocalActiveEventOverride,

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { estimateBAC } from "@/services/safety";
+import { useBacEstimate } from "@/hooks/useBacEstimate";
 import {
   calculateBill,
   getEventDurationLabel,
@@ -44,20 +44,16 @@ export function useHomeStats({
     [beerCounts, currentUser?.id],
   );
 
-  const bacStats = useMemo(
-    () =>
-      estimateBAC(
-        currentUserStats?.count || 0,
-        activeEvent?.created_at ? new Date(activeEvent.created_at) : new Date(),
-        currentUser,
-      ),
-    [currentUserStats?.count, activeEvent?.created_at, currentUser],
-  );
+  const { stats: bacStats, queuedBeers } = useBacEstimate(currentUser, {
+    eventId: activeEvent?.id,
+    beerCount: currentUserStats?.count,
+  });
 
   return {
     totalBill,
     startRoundPriceLabel,
     activeEventDurationLabel,
     bacStats,
+    roundHasBeers: totalBeers > 0 || queuedBeers > 0,
   };
 }

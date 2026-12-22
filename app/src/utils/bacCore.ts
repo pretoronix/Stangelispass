@@ -2,21 +2,19 @@
  * Shared Widmark BAC core.
  *
  * Single source of truth for the physiological constants and elimination math
- * used by both the home-screen safety estimate (`services/safety.ts`, which
- * works in per mille / ‰) and the profile BAC card (`utils/bacCalculator.ts`,
- * which works in percent / %). 1‰ = 0.1%, so the two only differ by unit.
+ * used by the per-beer estimate in `utils/bacCalculator.ts`.
  */
 
 export const ALCOHOL_GRAMS_PER_STANDARD_BEER = 13; // ~330ml @ 5% ABV
 export const ELIMINATION_PER_MILLE_PER_HOUR = 0.15;
 
-// Widmark distribution ratio (r) by gender. Male/female are well established;
-// anything else (neutral / other / unknown) shares an averaged default.
+// Widmark distribution ratio (r) by gender. Anything else (neutral / other /
+// unknown) uses the lower ratio, so a missing value gives the higher estimate.
 const DISTRIBUTION_RATIO: Record<string, number> = {
   male: 0.68,
   female: 0.55,
 };
-const DEFAULT_DISTRIBUTION_RATIO = 0.6;
+const DEFAULT_DISTRIBUTION_RATIO = 0.55;
 
 export const distributionRatioFor = (gender?: string | null): number =>
   (gender ? DISTRIBUTION_RATIO[gender] : undefined) ??

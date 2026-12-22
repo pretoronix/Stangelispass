@@ -12,12 +12,12 @@ describe("utils/bacCore", () => {
       expect(distributionRatioFor("female")).toBe(0.55);
     });
 
-    test("falls back to the averaged default for neutral/other/unknown", () => {
-      expect(distributionRatioFor("neutral")).toBe(0.6);
-      expect(distributionRatioFor("other")).toBe(0.6);
-      expect(distributionRatioFor("nonbinary")).toBe(0.6);
-      expect(distributionRatioFor(undefined)).toBe(0.6);
-      expect(distributionRatioFor(null)).toBe(0.6);
+    test("uses the ratio with the higher estimate for neutral/other/unknown", () => {
+      expect(distributionRatioFor("neutral")).toBe(0.55);
+      expect(distributionRatioFor("other")).toBe(0.55);
+      expect(distributionRatioFor("nonbinary")).toBe(0.55);
+      expect(distributionRatioFor(undefined)).toBe(0.55);
+      expect(distributionRatioFor(null)).toBe(0.55);
     });
   });
 

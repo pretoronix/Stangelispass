@@ -104,6 +104,30 @@ describe("useEventActions", () => {
     expect(startEvent).not.toHaveBeenCalled();
   });
 
+  it("passes a price typed with a decimal comma on unchanged", async () => {
+    const startEvent = jest.fn().mockResolvedValue(undefined);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("Alice");
+      result.current.setBeerPrice("5,50");
+    });
+
+    await act(async () => {
+      await result.current.submitNamePrompt();
+    });
+
+    expect(startEvent).toHaveBeenCalledWith(
+      "Night Out",
+      "day",
+      5.5,
+      expect.objectContaining({ id: "u1" }),
+    );
+  });
+
   it("submits join_event and calls joinEvent when eventId provided", async () => {
     const setCurrentUser = jest.fn();
     const startEvent = jest.fn().mockResolvedValue(undefined);

@@ -222,6 +222,7 @@ describe("useExportData", () => {
     expect(getBeers).toHaveBeenNthCalledWith(2, "e1", {
       limit: 500,
       cursor: page1[499]!.created_at,
+      cursorId: "b-499",
     });
     const writtenCsv = (FileSystem.writeAsStringAsync as jest.Mock).mock
       .calls[0][1] as string;

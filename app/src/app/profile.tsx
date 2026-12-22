@@ -10,7 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { useApp } from "@/providers/AppProvider";
-import { calculateBAC } from "@/utils/bacCalculator";
+import { useBacEstimate } from "@/hooks/useBacEstimate";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { CostSummaryCard } from "@/components/features/CostSummaryCard";
@@ -42,16 +42,11 @@ export default function ProfileScreen() {
   const { currentUser, activeEvent } = useApp();
   const { beers, roundBeers, achievements, refreshing, refresh } =
     useProfileData(currentUser, activeEvent);
+  const { stats: bacStats, refresh: refreshBac } = useBacEstimate(currentUser);
 
   if (!currentUser) {
     return <NoUserView />;
   }
-
-  const currentBAC = calculateBAC(
-    currentUser.weight_kg || 75,
-    currentUser.gender || "neutral",
-    roundBeers.map((b) => b.created_at),
-  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
@@ -70,7 +65,10 @@ export default function ProfileScreen() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={refresh}
+              onRefresh={() => {
+                refresh();
+                refreshBac();
+              }}
               tintColor={colors.primary}
             />
           }
@@ -91,8 +89,8 @@ export default function ProfileScreen() {
 
           {/* BAC Meter */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Soberness Estimator</Text>
-            <ProfileBACCard bac={currentBAC} beerCount={roundBeers.length} />
+            <Text style={styles.sectionLabel}>Alcohol Estimate</Text>
+            <ProfileBACCard stats={bacStats} />
           </View>
 
           {/* Achievements */}

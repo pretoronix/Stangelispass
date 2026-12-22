@@ -24,6 +24,9 @@
         "NSPhotoLibraryUsageDescription": "Stängelispass requests photo library access only to save event share cards and event moment photos there. The app does not read or upload any existing photos.",
         "UIBackgroundModes": [
           "remote-notification"
+        ],
+        "LSApplicationQueriesSchemes": [
+          "uber"
         ]
       },
       "privacyManifests": {

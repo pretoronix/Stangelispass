@@ -216,7 +216,7 @@ export function SettingsSections({
       {currentUser && (
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>
-            Physiology (Soberness Estimator)
+            Physiology (Alcohol Estimate)
           </Text>
           <PhysiologySection
             currentUser={currentUser}

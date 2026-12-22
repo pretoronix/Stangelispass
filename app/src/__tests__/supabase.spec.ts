@@ -38,7 +38,10 @@ describe("Supabase Service Helpers", () => {
     const achievementsBeforeSelect = jest.fn().mockReturnValue({
       eq: jest
         .fn()
-        .mockResolvedValue({ data: [{ badge_type: "early_bird" }], error: null }),
+        .mockResolvedValue({
+          data: [{ badge_type: "early_bird" }],
+          error: null,
+        }),
     });
 
     const insert = jest.fn().mockReturnValue({
@@ -85,7 +88,8 @@ describe("Supabase Service Helpers", () => {
   test("getBeers filters by event id when provided", async () => {
     const eventRows = [{ id: "b1", event_id: "e1" }];
     const eq = jest.fn().mockResolvedValue({ data: eventRows, error: null });
-    const order = jest.fn().mockReturnValue({ eq });
+    const order = jest.fn();
+    order.mockReturnValue({ order, eq });
     const select = jest.fn().mockReturnValue({ order });
 
     mockFrom.mockReturnValue({ select } as any);
@@ -131,11 +135,9 @@ describe("Supabase Service Helpers", () => {
   });
 
   test("joinEvent falls back gracefully when event_memberships table is missing", async () => {
-    const single = jest
+    const upsert = jest
       .fn()
       .mockResolvedValue({ data: null, error: { code: "PGRST205" } });
-    const select = jest.fn().mockReturnValue({ single });
-    const upsert = jest.fn().mockReturnValue({ select });
     mockFrom.mockReturnValue({ upsert } as any);
 
     const result = await joinEvent("event1", "user1", "admin1");

@@ -1,9 +1,12 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import { User, addUser, updateUser } from "@/services/supabase";
-import { registerForPushNotificationsAsync } from "@/services/notifications";
+import {
+  registerForPushNotificationsAsync,
+  unregisterDeviceForProfile,
+} from "@/services/notifications";
 import { deleteAccount } from "@/services/account";
-import { claimProfile } from "@/services/profileOwnership";
+import { claimProfile, getOwnPrivateFields } from "@/services/profileOwnership";
 import {
   playHapticSelection,
   playHapticSuccess,
@@ -28,6 +31,11 @@ export const useUserManagement = ({
   const [loading, setLoading] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
+  const latestUser = useRef(currentUser);
+  useEffect(() => {
+    latestUser.current = currentUser;
+  }, [currentUser]);
+
   const handleSelectUser = useCallback(
     async (user: User) => {
       playHapticSelection();
@@ -50,7 +58,19 @@ export const useUserManagement = ({
         await refreshUsers();
         return;
       }
-      setCurrentUser(user);
+      // Not awaited: it never throws and must not delay the switch.
+      if (currentUser && currentUser.id !== user.id) {
+        void unregisterDeviceForProfile(currentUser.id);
+      }
+      // The list has no private fields. Without an answer the values of the
+      // profile already in use stay.
+      const own = claim.ok ? await getOwnPrivateFields(user.id) : null;
+      const latest = latestUser.current;
+      setCurrentUser({
+        ...(latest?.id === user.id ? latest : null),
+        ...user,
+        ...own,
+      });
       Alert.alert("User Selected", `You are now signed in as ${user.name}`);
       try {
         registerForPushNotificationsAsync(user.id).catch((e) =>
@@ -68,7 +88,7 @@ export const useUserManagement = ({
         });
       }
     },
-    [setCurrentUser, refreshUsers],
+    [currentUser, setCurrentUser, refreshUsers],
   );
 
   const handleAddUser = useCallback(async () => {
@@ -124,8 +144,9 @@ export const useUserManagement = ({
 
   const handleLogout = useCallback(() => {
     playHapticImpact();
+    if (currentUser) void unregisterDeviceForProfile(currentUser.id);
     setCurrentUser(null);
-  }, [setCurrentUser]);
+  }, [currentUser, setCurrentUser]);
 
   /**
    * Account-Löschung (Guideline 5.1.1(v)).
@@ -215,7 +236,11 @@ export const useUserManagement = ({
       if (!currentUser) return;
       try {
         await updateUser(currentUser.id, field);
-        setCurrentUser({ ...currentUser, ...field });
+        // The profile may have been switched or changed during the save.
+        const latest = latestUser.current;
+        if (latest?.id === currentUser.id) {
+          setCurrentUser({ ...latest, ...field });
+        }
       } catch (e) {
         reportError(new Error("Failed to update user field"), {
           scope: "useUserManagement",

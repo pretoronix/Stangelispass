@@ -72,14 +72,7 @@ export default function HistoryScreen() {
     });
   }, [beersQuery]);
 
-  const handleRemove = async (beerId: string) => {
-    const beer = beers.find((b) => b.id === beerId);
-    const isOwnBeer = !!currentUser?.id && beer?.user_id === currentUser.id;
-    if (!isOwnBeer && !eventPermissions.canManageLogs) {
-      Alert.alert("Not Authorized", "You can only remove your own beers.");
-      return;
-    }
-
+  const removeBeer = async (beerId: string) => {
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => null,
@@ -88,6 +81,24 @@ export default function HistoryScreen() {
     } catch (e) {
       Alert.alert("Error", "Failed to remove beer.");
     }
+  };
+
+  const handleRemove = (beerId: string) => {
+    const beer = beers.find((b) => b.id === beerId);
+    const isOwnBeer = !!currentUser?.id && beer?.user_id === currentUser.id;
+    if (!isOwnBeer && !eventPermissions.canManageLogs) {
+      Alert.alert("Not Authorized", "You can only remove your own beers.");
+      return;
+    }
+
+    Alert.alert("Remove Beer", "Are you sure you want to remove this beer?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => void removeBeer(beerId),
+      },
+    ]);
   };
 
   const renderItem = ({ item }: { item: Beer }) => {

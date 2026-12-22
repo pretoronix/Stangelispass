@@ -27,6 +27,11 @@ export default function PublicLeaderboardScreen() {
 
   useEffect(() => {
     let active = true;
+    // The route stays mounted, so drop what the previous link left behind.
+    setLoading(true);
+    setError(null);
+    setEventName(null);
+    setLeaderboard([]);
 
     const load = async () => {
       try {
@@ -42,6 +47,7 @@ export default function PublicLeaderboardScreen() {
         if (eventError) {
           throw eventError;
         }
+        if (!active) return;
         if (!data) {
           setError("Event not found.");
           return;

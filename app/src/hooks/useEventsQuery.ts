@@ -156,6 +156,12 @@ export function useRemoveEventMember() {
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.eventMembers(variables.eventId),
       });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.eventMembership(
+          variables.eventId,
+          variables.userId,
+        ),
+      });
     },
   });
 }
@@ -211,6 +217,11 @@ export function useStartEvent() {
 
   return useMutation({
     mutationFn: startEventInSupabase,
+    // Fail at once when offline. A paused start would run by itself on
+    // reconnect, possibly hours later, and spend a pass.
+    networkMode: "always",
+    // The request id makes repeating a start safe; a declined start is final.
+    retry: (failures, error) => failures < 1 && !("startRejection" in error),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.activeEvent });
       enqueueNewRoundNotifications(data.id, data.name, data.created_by).catch(

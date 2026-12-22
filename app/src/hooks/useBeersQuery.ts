@@ -78,6 +78,8 @@ export function removeBeerFromCachedData(old: unknown, beerId: string) {
   return old;
 }
 
+type BeerPageParam = { cursor: string; cursorId: string } | undefined;
+
 /**
  * Shared options for the infinite beer list, used by the History screen hook
  * and the root layout prefetch (`prefetchInfiniteQuery`) so both write the
@@ -90,18 +92,21 @@ export function beersInfiniteQueryOptions(
   return infiniteQueryOptions<
     Beer[],
     Error,
-    InfiniteData<Beer[], string | undefined>,
+    InfiniteData<Beer[], BeerPageParam>,
     ReturnType<typeof QUERY_KEYS.beersInfinite>,
-    string | undefined
+    BeerPageParam
   >({
     queryKey: QUERY_KEYS.beersInfinite(eventId, pageSize),
     queryFn: ({ pageParam }) =>
-      getBeers(eventId, { limit: pageSize, cursor: pageParam }),
+      getBeers(eventId, { limit: pageSize, ...pageParam }),
     getNextPageParam: (lastPage) => {
       if (!Array.isArray(lastPage) || lastPage.length < pageSize) {
         return undefined;
       }
-      return lastPage[lastPage.length - 1]?.created_at || undefined;
+      const last = lastPage[lastPage.length - 1];
+      return last?.created_at
+        ? { cursor: last.created_at, cursorId: last.id }
+        : undefined;
     },
     initialPageParam: undefined,
     enabled: !!eventId,
@@ -241,17 +246,18 @@ export function useAddBeer() {
 
     // Rollback on error
     onError: (error, variables, context) => {
-      if (context?.previousBeers) {
-        queryClient.setQueryData(
-          QUERY_KEYS.beers(variables.eventId),
-          context.previousBeers,
-        );
-      }
-      if (context?.previousCounts) {
-        queryClient.setQueryData(
-          QUERY_KEYS.beerCounts(variables.eventId),
-          context.previousCounts,
-        );
+      if (!context) return;
+      const snapshots = [
+        [QUERY_KEYS.beers(variables.eventId), context.previousBeers],
+        [QUERY_KEYS.beerCounts(variables.eventId), context.previousCounts],
+      ] as const;
+      for (const [queryKey, data] of snapshots) {
+        // setQueryData ignores `undefined`, so a cold cache has to be reset.
+        if (data === undefined) {
+          queryClient.resetQueries({ queryKey, exact: true });
+        } else {
+          queryClient.setQueryData(queryKey, data);
+        }
       }
     },
 

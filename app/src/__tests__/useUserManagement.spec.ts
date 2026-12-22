@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import { useUserManagement } from "@/hooks/settings/useUserManagement";
+import { updateUser } from "@/services/supabase";
 
 /**
  * Selecting a profile claims it for this installation
@@ -8,10 +9,13 @@ import { useUserManagement } from "@/hooks/settings/useUserManagement";
  * owned by another device must not become the current user.
  */
 const mockClaim = jest.fn();
+const mockPrivateFields = jest.fn();
 const mockRegisterPush = jest.fn();
+const mockUnregisterDevice = jest.fn();
 
 jest.mock("@/services/profileOwnership", () => ({
   claimProfile: (...args: any[]) => mockClaim(...args),
+  getOwnPrivateFields: (...args: any[]) => mockPrivateFields(...args),
 }));
 
 jest.mock("@/services/supabase", () => ({
@@ -20,7 +24,9 @@ jest.mock("@/services/supabase", () => ({
 }));
 
 jest.mock("@/services/notifications", () => ({
-  registerForPushNotificationsAsync: (...args: any[]) => mockRegisterPush(...args),
+  registerForPushNotificationsAsync: (...args: any[]) =>
+    mockRegisterPush(...args),
+  unregisterDeviceForProfile: (...args: any[]) => mockUnregisterDevice(...args),
 }));
 
 jest.mock("@/services/account", () => ({
@@ -40,11 +46,11 @@ jest.mock("@/utils/logger", () => ({
 
 const user = { id: "p1", name: "Ruedi" } as any;
 
-const setup = async () => {
+const setup = async (currentUser: any = null) => {
   const setCurrentUser = jest.fn().mockResolvedValue(undefined);
   const refreshUsers = jest.fn().mockResolvedValue(undefined);
   const { result } = await renderHook(() =>
-    useUserManagement({ currentUser: null, setCurrentUser, refreshUsers }),
+    useUserManagement({ currentUser, setCurrentUser, refreshUsers }),
   );
   return { result, setCurrentUser };
 };
@@ -52,6 +58,7 @@ const setup = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockRegisterPush.mockResolvedValue(null);
+  mockPrivateFields.mockResolvedValue(null);
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
@@ -67,6 +74,30 @@ describe("useUserManagement.handleSelectUser", () => {
     expect(mockClaim).toHaveBeenCalledWith("p1");
     expect(setCurrentUser).toHaveBeenCalledWith(user);
     expect(mockRegisterPush).toHaveBeenCalledWith("p1");
+  });
+
+  test("selects the profile with its own weight and gender", async () => {
+    mockClaim.mockResolvedValueOnce({ ok: true });
+    mockPrivateFields.mockResolvedValueOnce({ weight_kg: 62, gender: "female" });
+    const { result, setCurrentUser } = await setup({ id: "p0", weight_kg: 99 });
+
+    await act(async () => result.current.handleSelectUser(user));
+
+    expect(mockPrivateFields).toHaveBeenCalledWith("p1");
+    expect(setCurrentUser).toHaveBeenCalledWith({
+      ...user,
+      weight_kg: 62,
+      gender: "female",
+    });
+  });
+
+  test("selecting the current profile again keeps its stored values", async () => {
+    mockClaim.mockResolvedValueOnce({ ok: true });
+    const { result, setCurrentUser } = await setup({ ...user, weight_kg: 62 });
+
+    await act(async () => result.current.handleSelectUser(user));
+
+    expect(setCurrentUser).toHaveBeenCalledWith({ ...user, weight_kg: 62 });
   });
 
   test("refuses a profile that belongs to another device", async () => {
@@ -94,5 +125,94 @@ describe("useUserManagement.handleSelectUser", () => {
     });
 
     expect(setCurrentUser).toHaveBeenCalledWith(user);
+  });
+});
+
+describe("useUserManagement push token on profile switch", () => {
+  const previous = { id: "p0", name: "Vreni" };
+
+  test("unregisters the profile being left", async () => {
+    mockClaim.mockResolvedValueOnce({ ok: true });
+    const { result } = await setup(previous);
+
+    await act(async () => {
+      await result.current.handleSelectUser(user);
+    });
+
+    expect(mockUnregisterDevice).toHaveBeenCalledWith("p0");
+  });
+
+  test("keeps the token when the switch is refused or changes nothing", async () => {
+    mockClaim.mockResolvedValueOnce({ ok: false, reason: "not_owner" });
+    mockClaim.mockResolvedValueOnce({ ok: true });
+    const { result } = await setup(previous);
+
+    await act(async () => {
+      await result.current.handleSelectUser(user);
+      await result.current.handleSelectUser(previous as any);
+    });
+
+    expect(mockUnregisterDevice).not.toHaveBeenCalled();
+  });
+
+  test("unregisters on sign-out without waiting for it", async () => {
+    mockUnregisterDevice.mockReturnValueOnce(new Promise(() => {}));
+    const { result, setCurrentUser } = await setup(previous);
+
+    await act(async () => {
+      result.current.handleLogout();
+    });
+
+    expect(mockUnregisterDevice).toHaveBeenCalledWith("p0");
+    expect(setCurrentUser).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("useUserManagement.handleUpdateUserField", () => {
+  const setupSave = async () => {
+    let finishSave = () => {};
+    (updateUser as jest.Mock).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const setCurrentUser = jest.fn();
+    const refreshUsers = jest.fn().mockResolvedValue(undefined);
+    const { result, rerender } = await renderHook(
+      ({ currentUser }: { currentUser: any }) =>
+        useUserManagement({ currentUser, setCurrentUser, refreshUsers }),
+      { initialProps: { currentUser: user } },
+    );
+    let saving = Promise.resolve();
+    await act(async () => {
+      saving = result.current.handleUpdateUserField({ weight_kg: 70 } as any);
+    });
+    const finish = () =>
+      act(async () => {
+        finishSave();
+        await saving;
+      });
+    return { rerender, setCurrentUser, finish };
+  };
+
+  test.each([
+    ["signing out", null],
+    ["switching profile", { id: "p2", name: "Vreni" }],
+  ])("a late save does not undo %s", async (_name, next) => {
+    const { rerender, setCurrentUser, finish } = await setupSave();
+    await rerender({ currentUser: next });
+    await finish();
+    expect(setCurrentUser).not.toHaveBeenCalled();
+  });
+
+  test("a late save keeps profile changes made meanwhile", async () => {
+    const { rerender, setCurrentUser, finish } = await setupSave();
+    await rerender({ currentUser: { ...user, gender: "female" } });
+    await finish();
+    expect(setCurrentUser).toHaveBeenCalledWith({
+      ...user,
+      gender: "female",
+      weight_kg: 70,
+    });
   });
 });

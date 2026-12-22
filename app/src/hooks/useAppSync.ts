@@ -10,6 +10,16 @@ import {
 import { buildLocalEvent } from "@/providers/appProviderUtils";
 import { Event } from "@/services/supabase";
 
+const RECONNECT_INTERVAL_MS = 15_000;
+
+// Lightweight health check; throws while the database is unreachable.
+const checkDatabase = async () => {
+  const { error } = await (supabase as any)
+    .from("users")
+    .select("id", { head: true, count: "exact" });
+  if (error) throw error;
+};
+
 interface UseAppSyncParams {
   refreshUsers: () => Promise<void>;
   refreshActiveEvent: () => Promise<void>;
@@ -31,6 +41,12 @@ export function useAppSync({
     useState<Event | null>(null);
   const configAlertShown = useRef(false);
 
+  const markRemoteAvailable = useCallback(() => {
+    setRemoteAvailable(true);
+    // The placeholder round would hide the real active round.
+    setLocalActiveEventOverride((prev) => (prev?.id === "local" ? null : prev));
+  }, []);
+
   useEffect(() => {
     let configured = false;
     try {
@@ -51,14 +67,10 @@ export function useAppSync({
         );
       }
     } else {
-      // Lightweight health check
       void (async () => {
         try {
-          const { error } = await (supabase as any)
-            .from("users")
-            .select("id", { head: true, count: "exact" });
-          if (error) throw error;
-          setRemoteAvailable(true);
+          await checkDatabase();
+          markRemoteAvailable();
         } catch (e) {
           reportError(e, { scope: "useAppSync", action: "db_health_check" });
           setRemoteAvailable(false);
@@ -86,7 +98,34 @@ export function useAppSync({
         });
       }
     };
-  }, [refreshUsers, refreshActiveEvent]);
+  }, [refreshUsers, refreshActiveEvent, markRemoteAvailable]);
+
+  // Keep checking while offline, so the app leaves the local round by itself.
+  useEffect(() => {
+    if (!supabaseConfigured || remoteAvailable) return;
+    let active = true;
+    const timer = setInterval(() => {
+      checkDatabase().then(
+        () => {
+          if (!active) return;
+          markRemoteAvailable();
+          void refreshUsers();
+          void refreshActiveEvent();
+        },
+        () => undefined, // still offline; the first failure was reported
+      );
+    }, RECONNECT_INTERVAL_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [
+    supabaseConfigured,
+    remoteAvailable,
+    markRemoteAvailable,
+    refreshUsers,
+    refreshActiveEvent,
+  ]);
 
   // Handle membership subscriptions when event changes
   useEffect(() => {

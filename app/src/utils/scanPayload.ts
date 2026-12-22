@@ -49,6 +49,13 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
           return { type: "unknown" };
         }
       }
+      // "local" is the offline placeholder round, not one that can be joined.
+      if (
+        typeof parsed.eventId === "string" &&
+        parsed.eventId.trim() === "local"
+      ) {
+        return { type: "unknown" };
+      }
       return {
         type: "join_event",
         eventId:
@@ -106,6 +113,7 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
       const eventId =
         typeof parsed.eventId === "string" ? parsed.eventId.trim() : undefined;
       if (isLikelyId(userId)) {
+        if (eventId && !isLikelyId(eventId)) return { type: "unknown" };
         return { type: "beer_log", userId, eventId, version };
       }
     }

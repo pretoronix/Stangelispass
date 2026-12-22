@@ -1,15 +1,10 @@
 import { User } from "./types";
-import {
-  ALCOHOL_GRAMS_PER_STANDARD_BEER,
-  ELIMINATION_PER_MILLE_PER_HOUR,
-  bacPerMille,
-} from "@/utils/bacCore";
+import { ELIMINATION_PER_MILLE_PER_HOUR } from "@/utils/bacCore";
+import { estimateBacFromTimestamps } from "@/utils/bacCalculator";
 
 /**
- * Widmark-based BAC estimation, expressed in per mille (‰).
- *
- * The underlying formula and physiological constants live in `utils/bacCore`,
- * shared with the profile BAC card (which renders the same estimate in %).
+ * Blood alcohol estimate for a user, expressed in per mille (‰). Used by both
+ * the home card and the profile card (which renders it in %).
  */
 
 export interface BACStats {
@@ -21,26 +16,28 @@ export interface BACStats {
 // Swiss legal driving limit (‰).
 const LEGAL_LIMIT_PER_MILLE = 0.5;
 
+/**
+ * `beerTimestamps` is null while the user's beers are not reliably known. The
+ * same goes for an undefined weight: null means "not set" and uses the default,
+ * undefined means the private fields have not been loaded yet.
+ */
 export const estimateBAC = (
-  beerCount: number,
-  startTime: Date,
+  beerTimestamps: string[] | null,
   user: User | null,
 ): BACStats => {
-  if (!user || beerCount === 0)
-    return { bac: 0, canDrive: true, clearInHours: 0 };
+  if (!user || !beerTimestamps || user.weight_kg === undefined)
+    return { bac: 0, canDrive: false, clearInHours: 0 };
 
-  const weight = user.weight_kg || 75;
-  const alcoholGrams = beerCount * ALCOHOL_GRAMS_PER_STANDARD_BEER;
-
-  const now = new Date();
-  const hoursSinceStart =
-    (now.getTime() - startTime.getTime()) / (1000 * 60 * 60);
-
-  const bac = bacPerMille(alcoholGrams, weight, user.gender, hoursSinceStart);
+  const bac = estimateBacFromTimestamps(
+    beerTimestamps,
+    user.weight_kg,
+    user.gender,
+  );
 
   return {
     bac: Number(bac.toFixed(2)),
     canDrive: bac < LEGAL_LIMIT_PER_MILLE,
-    clearInHours: Number((bac / ELIMINATION_PER_MILLE_PER_HOUR).toFixed(1)),
+    // Rounded up, so the time shown is never too short.
+    clearInHours: Math.ceil((bac / ELIMINATION_PER_MILLE_PER_HOUR) * 10) / 10,
   };
 };

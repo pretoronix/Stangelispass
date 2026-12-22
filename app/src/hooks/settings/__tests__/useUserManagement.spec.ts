@@ -12,6 +12,7 @@ jest.mock("@/services/supabase", () => ({
 
 jest.mock("@/services/notifications", () => ({
   registerForPushNotificationsAsync: jest.fn(),
+  unregisterDeviceForProfile: jest.fn(),
 }));
 
 jest.mock("@/utils/settings/settingsHelpers", () => ({

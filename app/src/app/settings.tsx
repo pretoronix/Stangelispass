@@ -90,6 +90,7 @@ export default function SettingsScreen() {
         action: "update_weight",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
+      Alert.alert("Error", "Failed to save weight. Please try again.");
     }
   };
 

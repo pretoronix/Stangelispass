@@ -89,17 +89,18 @@ export function useAddComment() {
 
     // Rollback on error
     onError: (error, variables, context) => {
-      if (context?.previousComments) {
-        queryClient.setQueryData(
-          COMMENT_QUERY_KEYS.byBeer(variables.beer_id),
-          context.previousComments,
-        );
-      }
-      if (context?.previousCount !== undefined) {
-        queryClient.setQueryData(
-          COMMENT_QUERY_KEYS.count(variables.beer_id),
-          context.previousCount,
-        );
+      if (!context) return;
+      const snapshots = [
+        [COMMENT_QUERY_KEYS.byBeer(variables.beer_id), context.previousComments],
+        [COMMENT_QUERY_KEYS.count(variables.beer_id), context.previousCount],
+      ] as const;
+      for (const [queryKey, data] of snapshots) {
+        // setQueryData ignores `undefined`, so a cold cache has to be reset.
+        if (data === undefined) {
+          queryClient.resetQueries({ queryKey, exact: true });
+        } else {
+          queryClient.setQueryData(queryKey, data);
+        }
       }
     },
 

@@ -36,16 +36,25 @@ export type EventPermissions = {
   canResetEventData: boolean;
 };
 
-export type User = Database["public"]["Tables"]["users"]["Row"] & {
-  subscription_tier?: "pilsner" | "craft" | "brewmaster" | "lifetime";
-  notification_prefs?: NotificationPrefs;
-  lifetime_pass?: boolean;
-  lifetime_pass_granted_at?: string | null;
-  lifetime_pass_code?: string | null;
-  free_event_credits?: number | null;
-  paid_event_credits_day?: number | null;
-  paid_event_credits_weekend?: number | null;
+type UserRow = Database["public"]["Tables"]["users"]["Row"];
+
+/** Known for the own profile only; the user list does not contain them. */
+export type OwnPrivateFields = {
+  weight_kg?: UserRow["weight_kg"] | null;
+  gender?: UserRow["gender"] | null;
+  notification_prefs?: NotificationPrefs | null;
 };
+
+export type User = Omit<UserRow, keyof OwnPrivateFields> &
+  OwnPrivateFields & {
+    subscription_tier?: "pilsner" | "craft" | "brewmaster" | "lifetime";
+    lifetime_pass?: boolean;
+    lifetime_pass_granted_at?: string | null;
+    lifetime_pass_code?: string | null;
+    free_event_credits?: number | null;
+    paid_event_credits_day?: number | null;
+    paid_event_credits_weekend?: number | null;
+  };
 
 export type Event = {
   id: string;
@@ -114,8 +123,8 @@ export type EventLeaderSnapshot = {
 
 export type Beer = Database["public"]["Tables"]["beers"]["Row"] & {
   event_id?: string;
-  user?: User | null;
-  added_by_user?: User | null;
+  user?: Pick<User, "id" | "name" | "is_admin"> | null;
+  added_by_user?: Pick<User, "id" | "name" | "is_admin"> | null;
 };
 
 export type BeerStamp = {

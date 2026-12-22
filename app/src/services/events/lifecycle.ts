@@ -1,29 +1,98 @@
 import { supabase } from "../client";
 import { Event } from "../types";
 import { isMissingTableError } from "../helpers";
-import { checkCommentText } from "../contentFilter";
+import {
+  checkCommentText,
+  OBJECTIONABLE_CONTENT_MESSAGE,
+} from "../contentFilter";
 import { createLeaderEventSnapshot } from "./leaderSnapshots";
 import { reportError } from "@/utils/logger";
 import { getPassExpiresAt } from "@/providers/appProviderUtils";
+import { isPaymentsUiOnly } from "@/config/payments";
 
 interface StartEventInput {
   name: string;
   userId: string;
   passType: Event["pass_type"];
   beerPrice?: number;
+  /** Repeating a start with the same id never spends a second pass. */
+  requestId?: string;
 }
 
-export async function startEventInSupabase({
+/** Reasons of `start_round` (20261221001000_start_round.sql). */
+const START_REJECTED_MESSAGES: Record<string, string> = {
+  no_credits: "NO_EVENT_CREDITS",
+  not_allowed: "Only admins can start a round",
+  objectionable_name: OBJECTIONABLE_CONTENT_MESSAGE,
+  invalid_name: "The round name is empty or too long",
+  invalid_pass_type: "This event pass type is not available",
+  invalid_price: "The beer price is not valid",
+  request_used: "This round was already closed",
+};
+
+/** The server declined the start; repeating the same request is pointless. */
+const startRejected = (reason: string, message?: string) =>
+  Object.assign(
+    new Error(message ?? START_REJECTED_MESSAGES[reason] ?? "Round start rejected"),
+    { startRejection: reason },
+  );
+
+export const getStartRejection = (error: unknown): string | undefined =>
+  (error as { startRejection?: string } | null)?.startRejection;
+
+/** UUID v4. Only has to be unique per profile, so Math.random is enough. */
+export const createStartRequestId = (): string =>
+  "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  );
+
+/**
+ * Starts a round. The server checks the permission, spends the pass and creates
+ * the event in one transaction (ADR 0011).
+ */
+export async function startEventInSupabase(
+  input: StartEventInput,
+): Promise<Event> {
+  const nameCheck = checkCommentText(input.name);
+  if (!nameCheck.ok) {
+    throw startRejected("objectionable_name", nameCheck.message);
+  }
+  if (isPaymentsUiOnly()) return insertEventWithoutPass(input);
+
+  const { data, error } = await (supabase as any).rpc("start_round", {
+    p_user_id: input.userId,
+    p_name: input.name,
+    p_pass_type: input.passType,
+    p_request_id: input.requestId ?? createStartRequestId(),
+    p_beer_price: input.beerPrice ?? null,
+  });
+
+  if (error) {
+    // No fallback to "spend a pass, then insert": that can lose a paid pass.
+    if (error.code === "PGRST202" || error.code === "42883") {
+      throw startRejected(
+        "unavailable",
+        "The server cannot start rounds yet: migration 20261221001000 is missing.",
+      );
+    }
+    throw error;
+  }
+  if (data && !data.ok) throw startRejected(data.reason);
+  if (!data?.event?.id) {
+    throw new Error(
+      "Failed to create event: Supabase returned no data. Check database connection and migrations (start_round).",
+    );
+  }
+  return data.event as Event;
+}
+
+/** Development preview (EXPO_PUBLIC_PAYMENTS_MODE=ui_only): no pass is spent. */
+async function insertEventWithoutPass({
   name,
   userId,
   passType,
   beerPrice,
 }: StartEventInput): Promise<Event> {
-  const nameCheck = checkCommentText(name);
-  if (!nameCheck.ok) {
-    throw new Error(nameCheck.message);
-  }
-
   let resolvedPassType: Event["pass_type"] = passType;
 
   if (passType !== "free") {

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import { User, updateUser, NotificationPrefs } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
@@ -14,10 +14,24 @@ export const useNotificationPreferences = ({
   setCurrentUser,
   notificationPrefs,
 }: UseNotificationPreferencesProps) => {
+  const latestUser = useRef(currentUser);
+  useEffect(() => {
+    latestUser.current = currentUser;
+  }, [currentUser]);
+
   const updateNotificationPrefs = useCallback(
     async (nextPrefs: NotificationPrefs) => {
       if (!currentUser) return;
-      const previousUser = currentUser;
+      // All settings are saved together. Without the stored ones, changing one
+      // switch would reset the other to its default.
+      if (currentUser.notification_prefs === undefined) {
+        Alert.alert(
+          "Settings Not Loaded",
+          "Your notification settings could not be loaded yet. Check your connection and try again.",
+        );
+        return;
+      }
+      const previousPrefs = currentUser.notification_prefs;
       const nextUser = { ...currentUser, notification_prefs: nextPrefs };
       setCurrentUser(nextUser);
       try {
@@ -30,7 +44,11 @@ export const useNotificationPreferences = ({
           action: "update_prefs",
           metadata: { cause: e instanceof Error ? e.message : String(e) },
         });
-        setCurrentUser(previousUser);
+        // The profile may have been switched or changed during the save.
+        const latest = latestUser.current;
+        if (latest?.id === currentUser.id) {
+          setCurrentUser({ ...latest, notification_prefs: previousPrefs });
+        }
         Alert.alert("Error", "Could not save notification settings.");
       }
     },

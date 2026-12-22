@@ -10,6 +10,7 @@ import Animated, {
   withSequence,
   withTiming,
   Easing,
+  runOnJS,
 } from "react-native-reanimated";
 
 /**
@@ -82,7 +83,7 @@ export function SimplePourFeedback({
           if (shouldAnimate) {
             opacity.value = withTiming(0, { duration: 300 }, (finished) => {
               if (finished) {
-                onComplete();
+                runOnJS(onComplete)();
               }
             });
           } else {

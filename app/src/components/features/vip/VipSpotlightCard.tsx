@@ -279,6 +279,8 @@ export function VipSpotlightCard({
                           <Pressable
                             onPress={() => handleDeleteQuote(q.id)}
                             testID={`vip.delete_quote.${q.id}`}
+                            accessibilityRole="button"
+                            accessibilityLabel="Delete quote"
                           >
                             <Ionicons
                               name="trash-outline"
@@ -307,7 +309,11 @@ export function VipSpotlightCard({
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>👑 VIP Spotlight</Text>
-              <Pressable onPress={() => setShowPicker(false)}>
+              <Pressable
+                onPress={() => setShowPicker(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
                 <Ionicons
                   name="close"
                   size={24}

@@ -55,6 +55,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
             placeholderTextColor={colors.textMuted}
             value={eventName}
             onChangeText={onChangeEventName}
+            maxLength={120}
           />
           <View style={styles.passTypeRow}>
             {PASS_TYPES.map((type) => (

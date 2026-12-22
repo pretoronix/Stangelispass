@@ -50,7 +50,7 @@ The following features have been successfully implemented and verified.
 
 #### 4. Enhanced User Experience ✅
 - **Auditory Feedback**: Bottle opening sound effect (`audio.ts`)
-- **Streak System**: Point bonuses for consecutive beers
+- ~~**Streak System**: Point bonuses for consecutive beers~~ (removed, ADR 0010)
 - **Game Stats**: Event-level tracking with `event_game_stats` table
 - **Leader Announcements**: Real-time notifications when leader changes
 - **MVP Modal**: End-of-event recap with shareable summaries

@@ -63,8 +63,13 @@ const isExpoPushFailure = (r: any): boolean => {
   return false;
 };
 
-const recipientOf = (n: any) =>
-  n?.target_user || n?.payload?.user_id || null;
+// The device is gone (app uninstalled, token revoked): retrying cannot help.
+const isDeadToken = (r: any): boolean => {
+  const tickets = Array.isArray(r?.data) ? r.data : [r?.data];
+  return tickets.some((t: any) => t?.details?.error === "DeviceNotRegistered");
+};
+
+const recipientOf = (n: any) => n?.target_user || n?.payload?.user_id || null;
 
 const buildPushMessage = (n: any, notificationType: NotificationType) => {
   const eventId = n?.event_id || n?.payload?.event_id;
@@ -187,16 +192,41 @@ export async function processNotificationsBatch(opts: {
       continue;
     }
 
-    // Resolve user preferences (fallback to defaults if unavailable)
+    // Leave the row queued for the next run, within the attempt budget.
+    const retryLater = async (reason: string) => {
+      const nextAttempts = (n.attempts || 0) + 1;
+      if (nextAttempts >= MAX_SEND_ATTEMPTS) {
+        await markProcessed();
+        results.push({
+          id,
+          success: false,
+          reason: `${reason} (retries exhausted)`,
+        });
+        return;
+      }
+      await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attempts: nextAttempts }),
+      }).catch(() => null);
+      results.push({ id, success: false, reason });
+    };
+
+    // Resolve user preferences. Without an answer nothing is sent: the user may
+    // have opted out (Guideline 4.5.4).
     let prefs = DEFAULT_PREFS;
     const prefsRes = await restFetch(
       `rest/v1/users?id=eq.${encodeURIComponent(recipientUserId)}&select=notification_prefs&limit=1`,
     );
-    if (prefsRes.ok) {
-      const prefsBody = await prefsRes.json().catch(() => []);
-      const row = Array.isArray(prefsBody) ? prefsBody[0] : null;
-      prefs = normalizePrefs(row?.notification_prefs);
+    const prefsBody = prefsRes.ok
+      ? await prefsRes.json().catch(() => null)
+      : null;
+    if (prefsBody === null) {
+      await retryLater("failed to fetch preferences");
+      continue;
     }
+    const row = Array.isArray(prefsBody) ? prefsBody[0] : null;
+    prefs = normalizePrefs(row?.notification_prefs);
 
     const enabled =
       notificationType === "admin_broadcast" ||
@@ -215,32 +245,20 @@ export async function processNotificationsBatch(opts: {
       `rest/v1/device_tokens?user_id=eq.${encodeURIComponent(recipientUserId)}&select=token`,
     );
     if (!tokensRes.ok) {
-      const nextAttempts = (n.attempts || 0) + 1;
-      if (nextAttempts >= MAX_SEND_ATTEMPTS) {
-        await markProcessed();
-        results.push({
-          id,
-          success: false,
-          reason: "failed to fetch tokens (retries exhausted)",
-        });
-      } else {
-        await restFetch(
-          `rest/v1/notifications?id=eq.${encodeURIComponent(id)}`,
-          {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ attempts: nextAttempts }),
-          },
-        ).catch(() => null);
-        results.push({ id, success: false, reason: "failed to fetch tokens" });
-      }
+      await retryLater("failed to fetch tokens");
       continue;
     }
 
     const tokensBody = await tokensRes.json();
-    const pushTokens = Array.isArray(tokensBody)
+    let pushTokens: string[] = Array.isArray(tokensBody)
       ? tokensBody.map((t: any) => t.token).filter(Boolean)
       : [];
+    // A retry only goes to the devices that failed last time. The list only ever
+    // narrows the registered tokens, it cannot add a recipient.
+    const retryTokens = n.payload?.retry_tokens;
+    if (n.attempts > 0 && Array.isArray(retryTokens)) {
+      pushTokens = pushTokens.filter((token) => retryTokens.includes(token));
+    }
 
     if (pushTokens.length === 0) {
       // Mark as processed (nothing to send)
@@ -273,11 +291,15 @@ export async function processNotificationsBatch(opts: {
     const sendResults = await Promise.all(sendPromises);
     const failedSends = sendResults.filter(isExpoPushFailure);
     const sendSuccess = failedSends.length === 0;
+    const retryable = pushTokens.filter((_, i) => {
+      const r = sendResults[i];
+      return isExpoPushFailure(r) && !isDeadToken(r);
+    });
 
     const nextAttempts = (n.attempts || 0) + 1;
     const exhaustedRetries = nextAttempts >= MAX_SEND_ATTEMPTS;
 
-    if (sendSuccess || exhaustedRetries) {
+    if (retryable.length === 0 || exhaustedRetries) {
       // Only mark processed once we have delivered (or given up after the retry
       // budget is exhausted). Marking a transiently-failed send as processed
       // would drop it permanently, contradicting the attempts/retry design used
@@ -285,11 +307,18 @@ export async function processNotificationsBatch(opts: {
       await markProcessed();
     } else {
       // Transient failure: bump attempts and leave `processed=false` so the next
-      // run retries this notification.
+      // run retries this notification. If some devices are done (delivered or
+      // dead), remember the rest so they are not notified again.
+      const narrowed = retryable.length < pushTokens.length;
       await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attempts: nextAttempts }),
+        body: JSON.stringify({
+          attempts: nextAttempts,
+          ...(narrowed && {
+            payload: { ...n.payload, retry_tokens: retryable },
+          }),
+        }),
       }).catch(() => null);
     }
 
@@ -298,9 +327,11 @@ export async function processNotificationsBatch(opts: {
       success: sendSuccess,
       reason: sendSuccess
         ? undefined
-        : exhaustedRetries
-          ? "send failures (retries exhausted)"
-          : "send failures (will retry)",
+        : retryable.length === 0
+          ? "device not registered"
+          : exhaustedRetries
+            ? "send failures (retries exhausted)"
+            : "send failures (will retry)",
       sendResults,
       failedCount: failedSends.length,
     });

@@ -1,6 +1,7 @@
 import { supabase } from "./client";
 import { User, NotificationPrefs, DEFAULT_NOTIFICATION_PREFS } from "./types";
 import { checkCommentText } from "./contentFilter";
+import { PUBLIC_USER_COLUMNS } from "./userColumns";
 import { logExpected } from "@/utils/logger";
 
 // Re-export types for convenience
@@ -19,7 +20,9 @@ export const getUsers = async (): Promise<User[]> => {
       // Supabase noop client or incompatible client — return safe default
       return [];
     }
-    const { data, error } = await from.select("*").order("name");
+    const { data, error } = await from
+      .select(PUBLIC_USER_COLUMNS)
+      .order("name");
 
     if (error) {
       if ((error as any).code === "PGRST205") {
@@ -52,10 +55,13 @@ export const addUser = async (
   let shouldBeAdmin = isAdmin;
   try {
     // Ensure first user in an empty project becomes admin by default.
-    const { count, error } = await (supabase.from("users") as any).select("*", {
-      count: "exact",
-      head: true,
-    });
+    const { count, error } = await (supabase.from("users") as any).select(
+      "id",
+      {
+        count: "exact",
+        head: true,
+      },
+    );
     if (!error && Number(count || 0) === 0) {
       shouldBeAdmin = true;
     }
@@ -65,7 +71,7 @@ export const addUser = async (
 
   const { data, error } = await (supabase.from("users") as any)
     .insert({ name, is_admin: shouldBeAdmin })
-    .select()
+    .select(PUBLIC_USER_COLUMNS)
     .single();
 
   if (error) {
@@ -85,7 +91,7 @@ export const updateUser = async (
   const { data, error } = await (supabase.from("users") as any)
     .update(updates)
     .eq("id", userId)
-    .select()
+    .select(PUBLIC_USER_COLUMNS)
     .single();
 
   if (error) {

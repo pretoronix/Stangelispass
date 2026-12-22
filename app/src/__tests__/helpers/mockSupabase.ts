@@ -114,7 +114,7 @@ export class MockDatabase {
           userId,
           name: user?.name || "Unknown",
           count,
-          totalPoints: count, // Simplified: actual would include streak bonuses
+          totalPoints: count, // Simplified: actual would include lead-change bonuses
         };
       })
       .sort((a, b) => b.totalPoints - a.totalPoints);

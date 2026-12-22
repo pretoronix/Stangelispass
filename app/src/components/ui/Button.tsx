@@ -74,6 +74,7 @@ export const Button = ({
       style={({ pressed }) => [getButtonStyle(pressed), style]}
       onPress={handlePress}
       disabled={disabled}
+      accessibilityRole="button"
       accessibilityState={{ disabled: disabled }}
       testID={testID}
       accessibilityLabel={accessibilityLabel}

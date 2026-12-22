@@ -11,7 +11,7 @@ interface ResponsibleDrinkingNoticeProps {
 /**
  * Dauerhafter Hinweis auf verantwortungsvollen Konsum (Audit-Befund 4.4).
  *
- * Die App belohnt Menge und Tempo (Leaderboards, Serien, Achievements). Apple
+ * Die App belohnt Menge (Leaderboards, Achievements), aber kein Tempo (ADR 0010). Apple
  * reagiert darauf empfindlich; ein sichtbarer, unaufdringlicher Hinweis in den
  * zentralen Screens entschärft das spürbar und kostet nichts.
  */

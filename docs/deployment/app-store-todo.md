@@ -24,6 +24,22 @@ test, attach build + IAPs to version 1.0, submit for review.
 - Apply patch migration `20261220000500_patch_polls_vip_moments_rpcs.sql` (`cd app && supabase db push` or `npm run db:push`)
 - Redeploy `verify-iap-purchase` (`cd app && supabase functions deploy verify-iap-purchase`) so the `Content-Profile: public` header fix is live before sandbox testing.
 
+**Release blocker (2026-12-21):** with `20261221000200` applied, logging a beer in an
+event fails until `20261221000700_fix_ambiguous_current_leader.sql` is pushed. That
+migration can go live on its own, before the app build.
+
+**Release order for the 2026-12-21/22 fixes** (ADRs 0010-0012 are accepted):
+1. Run `app/scripts/db-test-local.sh`; all suites must pass.
+2. Back up, then push the migrations up to `20261221001100`
+   in filename order. `20261221000900` corrects existing standings once.
+3. Redeploy the edge function `processNotifications`.
+4. Only then ship the app build: it needs `start_round` (`20261221001000`) on the server.
+   The build must be a new native build (`LSApplicationQueriesSchemes` for Uber).
+5. Check on a device: beer with the pour animation off, Uber link with and without the
+   app, sandbox lifetime purchase followed by a round start.
+
+The migration list in step 4 below is out of date; the `--dry-run` output counts.
+
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.
 Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
@@ -71,8 +87,7 @@ Phases 0 and 7 (account and listing setup) can run in parallel with 1–4.
 
 ## 4. Database migrations (run in order)
 
-- [ ] **Rotate the DB password** (Settings → Database). The old one was committed
-      in `app/scripts/push-migrations.sh` and is still in git history.
+- [ ] **Rotate the DB password** (Settings → Database).
 - [ ] **Enable Anonymous Sign-Ins** (dashboard → Authentication → Sign In /
       Providers → "Allow anonymous sign-ins"). Manual step — without it every
       client write fails after the migrations (reads keep working). Consider

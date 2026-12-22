@@ -5,6 +5,7 @@ import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { OfflineMutation } from "@/hooks/useOfflineMutations";
 import { BADGES } from "@/services/achievements";
 import { addBeer, removeBeer } from "@/services/beers";
+import { findRoundRunningAt } from "@/services/events/activeRound";
 
 type OfflineMutationsApi = {
   queue: OfflineMutation[];
@@ -39,7 +40,14 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
         if (!userId || !addedBy || !eventId) {
           throw new Error("Invalid addBeer payload");
         }
-        const result = await addBeer(userId, addedBy, eventId);
+        const roundId =
+          eventId === "local"
+            ? await findRoundRunningAt(mutation.timestamp)
+            : eventId;
+        if (!roundId) {
+          throw new Error("Invalid addBeer payload: no round to sync to");
+        }
+        const result = await addBeer(userId, addedBy, roundId);
         invalidateBeerCaches();
         const newBadges = result?.newBadges ?? [];
         if (newBadges.length > 0) {

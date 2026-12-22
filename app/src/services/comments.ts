@@ -1,6 +1,7 @@
 import { supabase } from "./client";
 import { Comment, CommentInput, CommentUpdate } from "./types";
 import { isMissingTableError } from "./helpers";
+import { checkCommentText } from "./contentFilter";
 import { logExpected, reportError } from "@/utils/logger";
 
 /**
@@ -95,6 +96,9 @@ export const addComment = async (input: CommentInput): Promise<Comment> => {
     throw new Error("Comment text must be 500 characters or less");
   }
 
+  const contentCheck = checkCommentText(trimmedText);
+  if (!contentCheck.ok) throw new Error(contentCheck.message);
+
   const { data, error } = await (supabase.from("comments") as any)
     .insert({
       beer_id: input.beer_id,
@@ -128,6 +132,9 @@ export const updateComment = async (
   if (trimmedText.length > 500) {
     throw new Error("Comment text must be 500 characters or less");
   }
+
+  const contentCheck = checkCommentText(trimmedText);
+  if (!contentCheck.ok) throw new Error(contentCheck.message);
 
   const { data, error } = await (supabase.from("comments") as any)
     .update({ text: trimmedText })

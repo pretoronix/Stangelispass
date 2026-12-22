@@ -37,7 +37,7 @@ jest.mock("expo-constants", () => ({
 }));
 
 describe("QueryProvider", () => {
-  const CURRENT_KEY = "STANGELISPASS_QUERY_CACHE_1.0.0_v2";
+  const CURRENT_KEY = "STANGELISPASS_QUERY_CACHE_1.0.0_v3";
 
   beforeEach(() => {
     capturedPersistOptions = null;
@@ -151,7 +151,7 @@ describe("QueryProvider", () => {
     ).toBe(true);
   });
 
-  it("busts persisted caches written before the infinite beer list fix", async () => {
+  it("busts persisted caches of older formats", async () => {
     await render(
       <QueryProvider>
         <Text>Buster</Text>
@@ -159,8 +159,9 @@ describe("QueryProvider", () => {
     );
 
     // v1 caches may hold a flat array under the infinite beer key, which
-    // crashes the History tab; they must be discarded on restore.
-    expect(capturedPersistOptions.buster).toBe("v2");
+    // crashes the History tab; v2 caches hold whole `users` rows. Both must be
+    // discarded on restore.
+    expect(capturedPersistOptions.buster).toBe("v3");
   });
 
   it("removes v1 caches of the current app version", async () => {

@@ -3,9 +3,20 @@ import { Platform } from "react-native";
 
 const MAX_CHUNK_BYTES = 1800;
 const CHUNK_META_PREFIX = "__securestore_chunks__:";
-const CHUNK_META_PATTERN = /^__securestore_chunks__:(\d+)$/;
+const CHUNK_META_PATTERN = /^__securestore_chunks__:(b:)?(\d+)$/;
 
-const getChunkKey = (key: string, index: number) => `${key}.__chunk_${index}`;
+/**
+ * A chunked value lives in one of two slots, and the header under `key` names
+ * the live one: `__securestore_chunks__:<count>` (slot "", the format already
+ * on users' devices) or `__securestore_chunks__:b:<count>` (slot "b"). A write
+ * fills the other slot and then replaces the header in one step, so an
+ * interrupted write leaves the previous value untouched.
+ */
+type Slot = "" | "b";
+type ChunkHeader = { slot: Slot; count: number };
+
+const getChunkKey = (key: string, slot: Slot, index: number) =>
+  `${key}.__chunk_${slot ? `${slot}_` : ""}${index}`;
 
 const utf8ByteLengthForCodePoint = (codePoint: number): number => {
   if (codePoint <= 0x7f) return 1;
@@ -46,22 +57,42 @@ const chunkStringByUtf8Bytes = (value: string, maxBytes: number): string[] => {
   return chunks;
 };
 
-const parseChunkCount = (raw: string | null): number | null => {
+const parseChunkHeader = (raw: string | null): ChunkHeader | null => {
   if (!raw) return null;
   const match = CHUNK_META_PATTERN.exec(raw);
   if (!match) return null;
-  const count = Number(match[1]);
-  return Number.isInteger(count) && count > 0 ? count : null;
+  const count = Number(match[2]);
+  if (!Number.isInteger(count) || count <= 0) return null;
+  return { slot: match[1] ? "b" : "", count };
 };
 
-const deleteChunks = async (key: string, fromIndex: number, toIndex: number) => {
-  const tasks: Promise<void>[] = [];
-  for (let i = fromIndex; i < toIndex; i += 1) {
-    tasks.push(SecureStore.deleteItemAsync(getChunkKey(key, i)));
+/**
+ * Deletes every chunk of a slot, including leftovers of an interrupted write
+ * that no header counts. Chunks are written first to last and deleted last to
+ * first, so the leftovers never have gaps.
+ */
+const deleteSlot = async (key: string, slot: Slot, knownCount = 0) => {
+  let end = knownCount;
+  while (
+    (await SecureStore.getItemAsync(getChunkKey(key, slot, end))) !== null
+  ) {
+    end += 1;
   }
-  if (tasks.length > 0) {
-    await Promise.all(tasks);
+  for (let i = end - 1; i >= 0; i -= 1) {
+    await SecureStore.deleteItemAsync(getChunkKey(key, slot, i));
   }
+};
+
+// Reads and writes of one key run one after another: two overlapping writes
+// would otherwise fill the same slot.
+const queues = new Map<string, Promise<unknown>>();
+const serialized = <T>(key: string, task: () => Promise<T>): Promise<T> => {
+  const result = (queues.get(key) ?? Promise.resolve()).then(task, task);
+  queues.set(
+    key,
+    result.catch(() => undefined),
+  );
+  return result;
 };
 
 /**
@@ -82,21 +113,23 @@ export const ExpoSecureStoreAdapter: StorageAdapter = {
       return null;
     }
 
-    const raw = await SecureStore.getItemAsync(key);
-    const chunkCount = parseChunkCount(raw);
-    if (chunkCount === null) {
-      return raw;
-    }
+    return serialized(key, async () => {
+      const raw = await SecureStore.getItemAsync(key);
+      const header = parseChunkHeader(raw);
+      if (header === null) {
+        return raw;
+      }
 
-    const chunks = await Promise.all(
-      Array.from({ length: chunkCount }, (_, i) =>
-        SecureStore.getItemAsync(getChunkKey(key, i)),
-      ),
-    );
-    if (chunks.some((chunk) => chunk === null)) {
-      return null;
-    }
-    return chunks.join("");
+      const chunks = await Promise.all(
+        Array.from({ length: header.count }, (_, i) =>
+          SecureStore.getItemAsync(getChunkKey(key, header.slot, i)),
+        ),
+      );
+      if (chunks.some((chunk) => chunk === null)) {
+        return null;
+      }
+      return chunks.join("");
+    });
   },
   setItem: async (key: string, value: string) => {
     if (Platform.OS === "web") {
@@ -106,29 +139,33 @@ export const ExpoSecureStoreAdapter: StorageAdapter = {
       return;
     }
 
-    const existingRaw = await SecureStore.getItemAsync(key);
-    const existingChunkCount = parseChunkCount(existingRaw) ?? 0;
+    return serialized(key, async () => {
+      const previous = parseChunkHeader(await SecureStore.getItemAsync(key));
+      const cleanUp = (slot: Slot) =>
+        deleteSlot(
+          key,
+          slot,
+          previous?.slot === slot ? previous.count : 0,
+        ).catch(() => undefined);
 
-    if (getUtf8ByteLength(value) <= MAX_CHUNK_BYTES) {
-      await SecureStore.setItemAsync(key, value);
-      if (existingChunkCount > 0) {
-        await deleteChunks(key, 0, existingChunkCount).catch(() => undefined);
+      if (getUtf8ByteLength(value) <= MAX_CHUNK_BYTES) {
+        await SecureStore.setItemAsync(key, value);
+        await cleanUp("");
+        await cleanUp("b");
+        return;
       }
-      return;
-    }
 
-    const chunks = chunkStringByUtf8Bytes(value, MAX_CHUNK_BYTES);
-    await Promise.all(
-      chunks.map((chunk, i) =>
-        SecureStore.setItemAsync(getChunkKey(key, i), chunk),
-      ),
-    );
-    await SecureStore.setItemAsync(key, `${CHUNK_META_PREFIX}${chunks.length}`);
-    if (existingChunkCount > chunks.length) {
-      await deleteChunks(key, chunks.length, existingChunkCount).catch(
-        () => undefined,
+      const slot: Slot = previous?.slot === "b" ? "" : "b";
+      const chunks = chunkStringByUtf8Bytes(value, MAX_CHUNK_BYTES);
+      for (let i = 0; i < chunks.length; i += 1) {
+        await SecureStore.setItemAsync(getChunkKey(key, slot, i), chunks[i]!);
+      }
+      await SecureStore.setItemAsync(
+        key,
+        `${CHUNK_META_PREFIX}${slot ? `${slot}:` : ""}${chunks.length}`,
       );
-    }
+      await cleanUp(slot === "b" ? "" : "b");
+    });
   },
   removeItem: async (key: string) => {
     if (Platform.OS === "web") {
@@ -138,11 +175,16 @@ export const ExpoSecureStoreAdapter: StorageAdapter = {
       return;
     }
 
-    const existingRaw = await SecureStore.getItemAsync(key);
-    const existingChunkCount = parseChunkCount(existingRaw) ?? 0;
-    await SecureStore.deleteItemAsync(key);
-    if (existingChunkCount > 0) {
-      await deleteChunks(key, 0, existingChunkCount);
-    }
+    return serialized(key, async () => {
+      const previous = parseChunkHeader(await SecureStore.getItemAsync(key));
+      await SecureStore.deleteItemAsync(key);
+      for (const slot of ["", "b"] as const) {
+        await deleteSlot(
+          key,
+          slot,
+          previous?.slot === slot ? previous.count : 0,
+        );
+      }
+    });
   },
 };
