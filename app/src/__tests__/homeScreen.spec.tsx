@@ -10,34 +10,7 @@ const mockExport = jest.fn();
 const mockScanArgs = jest.fn();
 const mockModals = jest.fn();
 const mockVip = jest.fn();
-const mockModeration = jest.fn();
 
-jest.mock("react-native/Libraries/Lists/FlatList", () => {
-  // The global VirtualizedList mock drops header, empty state and refresh
-  // control; render them so their handlers can be used.
-  const { Pressable, View } = jest.requireActual("react-native");
-  return {
-    __esModule: true,
-    default: (p: any) => (
-      <View testID="list" onEndReached={p.onEndReached}>
-        {p.refreshControl && (
-          <Pressable
-            testID="list.refresh"
-            onPress={p.refreshControl.props.onRefresh}
-          />
-        )}
-        {p.ListHeaderComponent}
-        {p.data.map((item: any, index: number) => (
-          <View key={p.keyExtractor(item)}>
-            {p.renderItem({ item, index })}
-          </View>
-        ))}
-        {p.data.length === 0 && p.ListEmptyComponent}
-        {p.ListFooterComponent}
-      </View>
-    ),
-  };
-});
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: any) => <>{children}</>,
 }));
@@ -58,7 +31,6 @@ jest.mock("@/hooks/home/useHomeActions", () => ({
     mockHomeActions(args);
     return {
       handleWhoPays: jest.fn(),
-      handleShareLeaderboard: jest.fn(),
       handleShareBill: () => mockShareBill(),
       handleStartRound: jest.fn(),
     };
@@ -94,13 +66,6 @@ jest.mock("@/components/home/HomeModals", () => ({
 jest.mock("@/components/features/vip/VipSpotlightCard", () => ({
   VipSpotlightCard: (props: any) => {
     mockVip(props);
-    return null;
-  },
-}));
-
-jest.mock("@/components/features/moderation/ContentModerationSheet", () => ({
-  ContentModerationSheet: (props: any) => {
-    mockModeration(props);
     return null;
   },
 }));
@@ -151,18 +116,19 @@ describe("HomeScreen", () => {
   it("shows only a spinner on the first load, not on refresh", async () => {
     mockData.loading = true;
     const view = await render(<HomeScreen />);
-    expect(screen.queryByText("Leaderboard")).toBeNull();
+    expect(screen.queryByText("Total Bill")).toBeNull();
     mockData = { ...mockData, refreshing: true };
     await view.rerender(<HomeScreen />);
-    expect(screen.getByText("Leaderboard")).toBeTruthy();
+    expect(screen.getByText("Total Bill")).toBeTruthy();
   });
 
-  it("lists the members, the responsible-drinking notice and refreshes", async () => {
+  it("shows the responsible-drinking notice and refreshes, without the ranking", async () => {
     await render(<HomeScreen />);
-    expect(screen.getByText("Alice")).toBeTruthy();
-    expect(screen.getByText("Bob")).toBeTruthy();
+    expect(screen.queryByText("Alice")).toBeNull();
+    expect(screen.queryByText("Bob")).toBeNull();
     expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("list.refresh"));
+    const { refreshControl } = screen.getByTestId("home.scroll").props;
+    await act(async () => refreshControl.props.onRefresh());
     expect(mockData.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -185,22 +151,6 @@ describe("HomeScreen", () => {
     await fireEvent.press(screen.getByTestId("home.invite"));
     expect(modals().showInvite).toBe(false);
     expect(alertSpy).toHaveBeenCalledWith("You're Offline", expect.any(String));
-  });
-
-  it("opens the report sheet for another member, not for yourself", async () => {
-    const sheet = () => mockModeration.mock.calls.at(-1)?.[0];
-    await render(<HomeScreen />);
-    await fireEvent(screen.getByTestId("leaderboard.member.u1"), "longPress");
-    expect(sheet().target).toBeNull();
-
-    await fireEvent(screen.getByTestId("leaderboard.member.u2"), "longPress");
-    expect(sheet()).toMatchObject({
-      target: { userId: "u2", userName: "Bob" },
-      reporterId: "u1",
-    });
-
-    await act(async () => sheet().onClose());
-    expect(sheet().target).toBeNull();
   });
 
   it("keeps the safe-ride card when there is no estimate", async () => {

@@ -1,0 +1,143 @@
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { colors } from "@/lib/theme";
+import { useApp } from "@/providers/AppProvider";
+import { useHomeEventData } from "@/hooks/home/useHomeEventData";
+import { useShareLeaderboard } from "@/hooks/home/useShareLeaderboard";
+import { LeaderboardItem } from "@/components/features/LeaderboardItem";
+import {
+  ContentModerationSheet,
+  type ModerationTarget,
+} from "@/components/features/moderation/ContentModerationSheet";
+import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
+import { HomeEmptyState } from "@/components/home/HomeEmptyState";
+import { Button } from "@/components/ui/Button";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
+import { labels } from "@/ui/labels";
+
+function NoActiveRound() {
+  return (
+    <View style={styles.emptyContainer}>
+      <Ionicons name="trophy-outline" size={64} color={colors.textMuted} />
+      <Text style={styles.emptyText}>No active round</Text>
+      <Text style={styles.emptySubtext}>
+        Start or join a round to see the ranking.
+      </Text>
+    </View>
+  );
+}
+
+export default function RankingScreen() {
+  const { currentUser, activeEvent } = useApp();
+  // Live updates come through the shared query cache: the Home tab holds the
+  // realtime subscription. Supabase channels are shared by name, so a second
+  // subscription here would conflict with it.
+  const { beerCounts, leaderInfo, loading, refreshing, refresh } =
+    useHomeEventData(activeEvent?.id);
+  const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
+
+  if (loading && !refreshing) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      edges={["top"]}
+    >
+      <ContentModerationSheet
+        target={moderationTarget}
+        reporterId={currentUser?.id}
+        onClose={() => setModerationTarget(null)}
+      />
+      <FlatList
+        data={beerCounts}
+        keyExtractor={(item) => item.userId}
+        renderItem={({ item, index }) => {
+          const isSelf = item.userId === currentUser?.id;
+          return (
+            <Pressable
+              testID={`leaderboard.member.${item.userId}`}
+              onLongPress={
+                isSelf
+                  ? undefined
+                  : () =>
+                      setModerationTarget({
+                        userId: item.userId,
+                        userName: item.name,
+                      })
+              }
+              delayLongPress={350}
+              accessibilityHint={
+                isSelf ? undefined : "Long press to report or block"
+              }
+              style={[
+                styles.itemWrapper,
+                isSelf && styles.currentUserHighlight,
+              ]}
+            >
+              <ErrorBoundary name="leaderboard_item">
+                <LeaderboardItem
+                  item={item}
+                  index={index}
+                  isLeader={item.userId === leaderInfo?.userId}
+                />
+              </ErrorBoundary>
+            </Pressable>
+          );
+        }}
+        contentContainerStyle={styles.listContent as any}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={colors.primary}
+            progressViewOffset={Platform.OS === "ios" ? 0 : 50}
+          />
+        }
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text style={styles.largeTitle}>Ranking</Text>
+            {!!activeEvent && (
+              <View style={styles.rankingSubheader}>
+                <Text style={styles.rankingEventName} numberOfLines={1}>
+                  {activeEvent.name}
+                </Text>
+                <Button
+                  title="Share"
+                  testID={labels.ranking.share.testID}
+                  accessibilityLabel={labels.ranking.share.accessibilityLabel}
+                  onPress={shareLeaderboard}
+                  icon="share-social-outline"
+                  variant="ghost"
+                  style={styles.shareLeaderboardButton}
+                />
+              </View>
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          activeEvent ? <HomeEmptyState /> : <NoActiveRound />
+        }
+        ListFooterComponent={<ResponsibleDrinkingNotice />}
+      />
+    </SafeAreaView>
+  );
+}

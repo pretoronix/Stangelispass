@@ -2,12 +2,11 @@ import React, { useState } from "react";
 import {
   View,
   Text,
-  FlatList,
+  ScrollView,
   RefreshControl,
   ActivityIndicator,
   Platform,
   Alert,
-  Pressable,
   Modal,
   Dimensions,
 } from "react-native";
@@ -16,19 +15,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useHomeSubscriptions } from "@/hooks/home/useHomeSubscriptions";
-import { LeaderboardItem } from "@/components/features/LeaderboardItem";
 import { useApp } from "@/providers/AppProvider";
 import { BlurView } from "expo-blur";
 import { MVPModal } from "@/components/features/MVPModal";
 import { QRScanner } from "@/components/features/QRScanner";
 import { InviteModal } from "@/components/features/InviteModal";
-import {
-  ContentModerationSheet,
-  type ModerationTarget,
-} from "@/components/features/moderation/ContentModerationSheet";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { HomeModals } from "@/components/home/HomeModals";
-import { HomeEmptyState } from "@/components/home/HomeEmptyState";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 // Extracted hooks
@@ -49,7 +42,6 @@ import {
   calculateBill,
   getEventDurationLabel,
 } from "@/utils/home/homeHelpers";
-import { getLeaderboardLinks } from "@/utils/links";
 
 // Extracted styles
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
@@ -97,8 +89,6 @@ export default function HomeScreen() {
 
   const [scanning, setScanning] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
-  const [moderationTarget, setModerationTarget] =
-    useState<ModerationTarget | null>(null);
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
   const [showMoments, setShowMoments] = useState(false);
@@ -184,12 +174,7 @@ export default function HomeScreen() {
     setShowInvite(true);
   };
 
-  const {
-    handleWhoPays,
-    handleShareLeaderboard,
-    handleShareBill,
-    handleStartRound,
-  } = useHomeActions({
+  const { handleWhoPays, handleShareBill, handleStartRound } = useHomeActions({
     currentUser,
     activeEvent,
     eventPermissions,
@@ -237,12 +222,6 @@ export default function HomeScreen() {
         }
       />
 
-      <ContentModerationSheet
-        target={moderationTarget}
-        reporterId={currentUser?.id}
-        onClose={() => setModerationTarget(null)}
-      />
-
       {/* iOS Style Translucent Header Background */}
       {Platform.OS === "ios" && (
         <BlurView
@@ -260,41 +239,8 @@ export default function HomeScreen() {
         />
       )}
 
-      <FlatList
-        data={beerCounts}
-        keyExtractor={(item) => item.userId}
-        renderItem={({ item, index }) => (
-          <Pressable
-            testID={`leaderboard.member.${item.userId}`}
-            onLongPress={
-              item.userId !== currentUser?.id
-                ? () =>
-                    setModerationTarget({
-                      userId: item.userId,
-                      userName: item.name,
-                    })
-                : undefined
-            }
-            delayLongPress={350}
-            accessibilityHint={
-              item.userId !== currentUser?.id
-                ? "Long press to report or block"
-                : undefined
-            }
-            style={[
-              styles.itemWrapper,
-              currentUser?.id === item.userId && styles.currentUserHighlight,
-            ]}
-          >
-            <ErrorBoundary name="leaderboard_item">
-              <LeaderboardItem
-                item={item}
-                index={index}
-                isLeader={item.userId === leaderInfo?.userId}
-              />
-            </ErrorBoundary>
-          </Pressable>
-        )}
+      <ScrollView
+        testID="home.scroll"
         contentContainerStyle={styles.listContent as any}
         refreshControl={
           <RefreshControl
@@ -304,59 +250,54 @@ export default function HomeScreen() {
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
           />
         }
-        ListHeaderComponent={
-          <View>
-            <ErrorBoundary name="home_header">
-              <HomeHeader
-                activeEvent={activeEvent}
-                currentUser={currentUser}
-                eventPermissions={eventPermissions}
-                onStartRound={handleStartRound}
-                onWhoPays={handleWhoPays}
-                onShareBill={handleShareBill}
-                onExport={() => activeEvent && handleExportData(activeEvent)}
-                onScan={() => setScanning(true)}
-                onEnd={handleEndRound}
-                onInvite={handleInvite}
-                onShareLeaderboard={handleShareLeaderboard}
-                onBroadcast={() => setShowBroadcast(true)}
-                onPolls={() => setShowPolls(true)}
-                onMoments={() => setShowMoments(true)}
-                startRoundPriceLabel={startRoundPriceLabel}
-                activeEventDurationLabel={activeEventDurationLabel}
-                gameStatsAvailable={gameStatsAvailable}
-                leaderInfo={leaderInfo}
-                leaderLead={leaderLead}
-                totalBeers={totalBeers}
-                totalBill={totalBill}
-              />
-            </ErrorBoundary>
-            {!!activeEvent && (
-              <ErrorBoundary name="vip_spotlight">
-                <VipSpotlightCard
-                  eventId={activeEvent.id}
-                  currentUserId={currentUser?.id}
-                  canManageEvent={eventPermissions.canManageEvent}
-                  vipUserId={activeEvent.vip_user_id}
-                  vipTitle={activeEvent.vip_title}
-                  members={beerCounts.map((b) => ({
-                    userId: b.userId,
-                    name: b.name,
-                  }))}
-                  onVipUpdated={refresh}
-                />
-              </ErrorBoundary>
-            )}
-            {!!activeEvent && (
-              <ErrorBoundary name="safe_ride">
-                <SafeRideCard stats={bacStats} roundHasBeers={roundHasBeers} />
-              </ErrorBoundary>
-            )}
-          </View>
-        }
-        ListEmptyComponent={<HomeEmptyState />}
-        ListFooterComponent={<ResponsibleDrinkingNotice />}
-      />
+      >
+        <ErrorBoundary name="home_header">
+          <HomeHeader
+            activeEvent={activeEvent}
+            currentUser={currentUser}
+            eventPermissions={eventPermissions}
+            onStartRound={handleStartRound}
+            onWhoPays={handleWhoPays}
+            onShareBill={handleShareBill}
+            onExport={() => activeEvent && handleExportData(activeEvent)}
+            onScan={() => setScanning(true)}
+            onEnd={handleEndRound}
+            onInvite={handleInvite}
+            onBroadcast={() => setShowBroadcast(true)}
+            onPolls={() => setShowPolls(true)}
+            onMoments={() => setShowMoments(true)}
+            startRoundPriceLabel={startRoundPriceLabel}
+            activeEventDurationLabel={activeEventDurationLabel}
+            gameStatsAvailable={gameStatsAvailable}
+            leaderInfo={leaderInfo}
+            leaderLead={leaderLead}
+            totalBeers={totalBeers}
+            totalBill={totalBill}
+          />
+        </ErrorBoundary>
+        {!!activeEvent && (
+          <ErrorBoundary name="vip_spotlight">
+            <VipSpotlightCard
+              eventId={activeEvent.id}
+              currentUserId={currentUser?.id}
+              canManageEvent={eventPermissions.canManageEvent}
+              vipUserId={activeEvent.vip_user_id}
+              vipTitle={activeEvent.vip_title}
+              members={beerCounts.map((b) => ({
+                userId: b.userId,
+                name: b.name,
+              }))}
+              onVipUpdated={refresh}
+            />
+          </ErrorBoundary>
+        )}
+        {!!activeEvent && (
+          <ErrorBoundary name="safe_ride">
+            <SafeRideCard stats={bacStats} roundHasBeers={roundHasBeers} />
+          </ErrorBoundary>
+        )}
+        <ResponsibleDrinkingNotice />
+      </ScrollView>
     </SafeAreaView>
   );
 }

@@ -100,17 +100,22 @@ export const homeScreenStyles = StyleSheet.create({
     height: 32,
     paddingHorizontal: spacing.sm,
   },
-  divider: {
-    height: 1,
-    width: "30%",
-    backgroundColor: colors.surfaceLight,
-    marginVertical: spacing.lg,
-    opacity: 0.5,
-  },
   largeTitle: {
     ...typography.largeTitle,
     alignSelf: "flex-start",
     marginBottom: spacing.xs,
+  },
+  rankingSubheader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    width: "100%",
+  },
+  rankingEventName: {
+    ...typography.headline,
+    color: colors.primary,
+    flex: 1,
   },
   itemWrapper: {
     marginBottom: spacing.sm,

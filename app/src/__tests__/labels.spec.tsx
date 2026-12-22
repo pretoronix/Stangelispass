@@ -218,9 +218,6 @@ describe("UI labels", () => {
       expect(withEvent.getByTestId(labels.home.scan.testID)).toBeTruthy();
       expect(withEvent.getByTestId(labels.home.export.testID)).toBeTruthy();
       expect(withEvent.getByTestId(labels.home.invite.testID)).toBeTruthy();
-      expect(
-        withEvent.getByTestId(labels.home.shareLeaderboard.testID),
-      ).toBeTruthy();
       expect(withEvent.getByTestId(labels.home.whoPays.testID)).toBeTruthy();
       expect(withEvent.getByTestId(labels.home.endRound.testID)).toBeTruthy();
     });
