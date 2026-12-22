@@ -141,8 +141,8 @@ The Stängelispass project includes an advanced agentic AI workflow system with 
 ### 📊 Current Codebase Health
 
 **From Latest Analysis:**
-- Jest: **41 suites**, **269 tests** passing
-- Jest coverage (global): **Statements 41.34%**, **Branches 33.12%**, **Functions 37.62%**, **Lines 42.31%**
+- Jest: **169 suites**, **1529 tests** passing; database: **9 pgTAP suites** (2026-12-22)
+- Jest coverage (global, older run): **Statements 41.34%**, **Branches 33.12%**, **Functions 37.62%**, **Lines 42.31%**
 - Coverage strategy: global baseline gate + per-changed-file "ratchet" gate (see `app/scripts/coverageRatchet.mjs`)
 
 **Priority Actions:**
