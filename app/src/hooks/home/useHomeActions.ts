@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { Platform, Alert, Share } from "react-native";
 import { getLeaderboardLinks } from "@/utils/links";
 import { reportError } from "@/utils/logger";
+import { buildRoundBillText } from "@/utils/roundBill";
 
 interface UseHomeActionsProps {
   currentUser: any;
@@ -73,6 +74,49 @@ export function useHomeActions({
     }
   }, [activeEvent?.id, showNoActiveRound]);
 
+  const handleShareBill = useCallback(async () => {
+    if (!activeEvent) {
+      showNoActiveRound("Start a round before sharing the bill.");
+      return;
+    }
+    const bill = buildRoundBillText({
+      eventName: activeEvent.name,
+      pricePerBeer: activeEvent.beer_price,
+      counts: beerCounts,
+    });
+    if (!bill) {
+      Alert.alert("No Bill Yet", "Nobody has logged a beer in this round.");
+      return;
+    }
+
+    if (Platform.OS === "web") {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(bill);
+          Alert.alert("Bill Copied", "The round bill is on your clipboard.");
+          return;
+        } catch (error) {
+          reportError(error as Error, {
+            scope: "useHomeActions",
+            action: "copy_bill",
+          });
+        }
+      }
+      Alert.alert("Round Bill", bill);
+      return;
+    }
+
+    try {
+      await Share.share({ message: bill });
+    } catch (error) {
+      reportError(error as Error, {
+        scope: "useHomeActions",
+        action: "share_bill",
+      });
+      Alert.alert("Error", "Failed to share the bill.");
+    }
+  }, [activeEvent, beerCounts, showNoActiveRound]);
+
   const handleStartRound = useCallback(async (): Promise<void> => {
     if (!currentUser) {
       eventActions.openNamePrompt("start_round");
@@ -105,6 +149,7 @@ export function useHomeActions({
   return {
     handleWhoPays,
     handleShareLeaderboard,
+    handleShareBill,
     handleStartRound,
   };
 }

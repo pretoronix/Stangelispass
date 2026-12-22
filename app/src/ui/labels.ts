@@ -5,6 +5,7 @@ export const labels = {
       accessibilityLabel: "Start round",
     },
     whoPays: { testID: "home.who_pays", accessibilityLabel: "Who pays" },
+    shareBill: { testID: "home.share_bill", accessibilityLabel: "Share bill" },
     export: { testID: "home.export", accessibilityLabel: "Export data" },
     scan: { testID: "home.scan", accessibilityLabel: "Scan QR" },
     endRound: { testID: "home.end_round", accessibilityLabel: "End round" },

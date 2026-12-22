@@ -184,19 +184,23 @@ export default function HomeScreen() {
     setShowInvite(true);
   };
 
-  const { handleWhoPays, handleShareLeaderboard, handleStartRound } =
-    useHomeActions({
-      currentUser,
-      activeEvent,
-      eventPermissions,
-      startEvent: startEvent as any,
-      eventActions,
-      beerCounts,
-      selectRandomPayer,
-      showAdminRequired,
-      showNoActiveRound,
-      showPassRequired,
-    });
+  const {
+    handleWhoPays,
+    handleShareLeaderboard,
+    handleShareBill,
+    handleStartRound,
+  } = useHomeActions({
+    currentUser,
+    activeEvent,
+    eventPermissions,
+    startEvent: startEvent as any,
+    eventActions,
+    beerCounts,
+    selectRandomPayer,
+    showAdminRequired,
+    showNoActiveRound,
+    showPassRequired,
+  });
 
   if (loading && !refreshing) {
     return (
@@ -309,6 +313,7 @@ export default function HomeScreen() {
                 eventPermissions={eventPermissions}
                 onStartRound={handleStartRound}
                 onWhoPays={handleWhoPays}
+                onShareBill={handleShareBill}
                 onExport={() => activeEvent && handleExportData(activeEvent)}
                 onScan={() => setScanning(true)}
                 onEnd={handleEndRound}

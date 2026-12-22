@@ -52,12 +52,14 @@ jest.mock("@/hooks/home/useHomeSubscriptions", () => ({
 jest.mock("@/hooks/home/usePassPaywall", () => ({
   usePassPaywall: () => jest.fn(),
 }));
+const mockShareBill = jest.fn();
 jest.mock("@/hooks/home/useHomeActions", () => ({
   useHomeActions: (args: any) => {
     mockHomeActions(args);
     return {
       handleWhoPays: jest.fn(),
       handleShareLeaderboard: jest.fn(),
+      handleShareBill: () => mockShareBill(),
       handleStartRound: jest.fn(),
     };
   },
@@ -205,6 +207,12 @@ describe("HomeScreen", () => {
     await render(<HomeScreen />);
     expect(screen.getByText("Get Home Safely")).toBeTruthy();
     expect(screen.getByText("No estimate")).toBeTruthy();
+  });
+
+  it("shares the bill of the active round", async () => {
+    await render(<HomeScreen />);
+    await fireEvent.press(screen.getByTestId("home.share_bill"));
+    expect(mockShareBill).toHaveBeenCalledTimes(1);
   });
 
   it("exports the active round", async () => {

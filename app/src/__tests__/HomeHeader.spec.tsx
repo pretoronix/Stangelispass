@@ -1,5 +1,5 @@
 import React from "react";
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { HomeHeader } from "@/components/home/HomeHeader";
 
 jest.mock("@expo/vector-icons", () => ({
@@ -64,5 +64,18 @@ describe("HomeHeader (responsible drinking)", () => {
     const screen = await render(<HomeHeader {...props} />);
     expect(screen.getByText("Night Out")).toBeTruthy();
     expect(screen.getByText("30.00 CHF")).toBeTruthy();
+  });
+
+  it("offers the bill during a round only", async () => {
+    const onShareBill = jest.fn();
+    const screen = await render(
+      <HomeHeader {...props} onShareBill={onShareBill} />,
+    );
+    await fireEvent.press(screen.getByTestId("home.share_bill"));
+    expect(onShareBill).toHaveBeenCalledTimes(1);
+    await screen.rerender(
+      <HomeHeader {...props} activeEvent={null} onShareBill={onShareBill} />,
+    );
+    expect(screen.queryByTestId("home.share_bill")).toBeNull();
   });
 });

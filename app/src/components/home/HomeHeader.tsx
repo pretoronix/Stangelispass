@@ -14,6 +14,7 @@ type HomeHeaderProps = {
   eventPermissions: EventPermissions;
   onStartRound: () => void;
   onWhoPays: () => void;
+  onShareBill?: () => void;
   onExport: () => void;
   onScan: () => void;
   onEnd: () => void;
@@ -38,6 +39,7 @@ export function HomeHeader({
   eventPermissions,
   onStartRound,
   onWhoPays,
+  onShareBill,
   onExport,
   onScan,
   onEnd,
@@ -97,6 +99,17 @@ export function HomeHeader({
               variant="ghost"
               style={styles.whoPaysButton}
             />
+            {onShareBill && (
+              <Button
+                title="Share Bill"
+                testID={labels.home.shareBill.testID}
+                accessibilityLabel={labels.home.shareBill.accessibilityLabel}
+                onPress={onShareBill}
+                icon="receipt-outline"
+                variant="ghost"
+                style={styles.exportButton}
+              />
+            )}
             <Button
               title="Export"
               testID={labels.home.export.testID}
