@@ -2,6 +2,7 @@ import { renderHook, act } from "@testing-library/react-native";
 import { useRealtimeComments } from "@/hooks/useRealtimeComments";
 
 const mockInvalidateQueries = jest.fn();
+let mockCached: { id: string }[] | undefined;
 
 jest.mock("@tanstack/react-query", () => {
   const actual = jest.requireActual("@tanstack/react-query");
@@ -9,11 +10,13 @@ jest.mock("@tanstack/react-query", () => {
     ...actual,
     useQueryClient: () => ({
       invalidateQueries: (...args: any[]) => mockInvalidateQueries(...args),
+      getQueryData: () => mockCached,
     }),
   };
 });
 
 const onHandlers: ((payload: any) => void)[] = [];
+const mockFilters: any[] = [];
 const subscribeHandlers: ((status: string, err?: any) => void)[] = [];
 const mockRemoveChannel = jest.fn();
 
@@ -23,6 +26,7 @@ jest.mock("@/services/client", () => ({
       const channel: any = {
         on: jest.fn((_type: any, _filter: any, handler: any) => {
           onHandlers.push(handler);
+          mockFilters.push(_filter);
           return channel;
         }),
         subscribe: jest.fn((handler: any) => {
@@ -40,6 +44,8 @@ describe("useRealtimeComments", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     onHandlers.length = 0;
+    mockFilters.length = 0;
+    mockCached = undefined;
     subscribeHandlers.length = 0;
   });
 
@@ -74,6 +80,18 @@ describe("useRealtimeComments", () => {
 
     await unmount();
     expect(mockRemoveChannel).toHaveBeenCalled();
+  });
+
+  // A DELETE carries only the primary key, so a beer_id filter drops it.
+  it("reacts to deletions of its own comments only", async () => {
+    mockCached = [{ id: "c1" }];
+    await renderHook(() => useRealtimeComments("b1", true));
+    expect(mockFilters[2]).toMatchObject({ event: "DELETE" });
+    expect(mockFilters[2].filter).toBeUndefined();
+    onHandlers[2]?.({ old: { id: "other" } });
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    onHandlers[2]?.({ old: { id: "c1" } });
+    expect(mockInvalidateQueries).toHaveBeenCalledTimes(2);
   });
 
   it("reports subscription statuses through the callback", async () => {

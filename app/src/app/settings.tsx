@@ -139,6 +139,8 @@ export default function SettingsScreen() {
         passType={eventManagement.newEventPassType}
         onChangeEventName={eventManagement.setNewEventName}
         onChangePassType={eventManagement.setNewEventPassType}
+        beerPrice={eventManagement.newEventBeerPrice}
+        onChangeBeerPrice={eventManagement.setNewEventBeerPrice}
         onCancel={() => eventManagement.setShowEventModal(false)}
         onStart={eventManagement.handleStartEvent}
       />

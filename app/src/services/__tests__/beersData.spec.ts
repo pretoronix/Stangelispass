@@ -125,7 +125,7 @@ describe("redeemBeerStamp", () => {
       newBadges: ["hat_trick"],
     });
     expect(claim.calls).toContainEqual(["is", "consumed_at", null]);
-    expect(mockAddBeer).toHaveBeenCalledWith("u1", "bar", "e1");
+    expect(mockAddBeer).toHaveBeenCalledWith("u1", "bar", "e1", "s1");
   });
 
   it.each([

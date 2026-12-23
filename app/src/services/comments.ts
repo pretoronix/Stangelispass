@@ -101,6 +101,7 @@ export const addComment = async (input: CommentInput): Promise<Comment> => {
 
   const { data, error } = await (supabase.from("comments") as any)
     .insert({
+      ...(input.id ? { id: input.id } : null),
       beer_id: input.beer_id,
       user_id: input.user_id,
       text: trimmedText,
@@ -113,7 +114,13 @@ export const addComment = async (input: CommentInput): Promise<Comment> => {
     )
     .single();
 
-  if (error) throw error;
+  if (error) {
+    // An earlier try with this id was stored, only its answer got lost.
+    if (input.id && error.code === "23505") {
+      return { id: input.id, ...input, text: trimmedText } as Comment;
+    }
+    throw error;
+  }
   return data as Comment;
 };
 

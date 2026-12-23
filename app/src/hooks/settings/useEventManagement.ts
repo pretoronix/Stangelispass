@@ -11,14 +11,29 @@ import {
 } from "@/services/supabase";
 import { PassType } from "@/utils/settings/settingsConstants";
 import { reportError } from "@/utils/logger";
+import { closeEventInSupabase } from "@/services/events";
+import {
+  DEFAULT_BEER_PRICE_INPUT,
+  getStartFailureMessage,
+  INVALID_BEER_PRICE_MESSAGE,
+  parseBeerPrice,
+} from "@/utils/startRound";
 import { getNoEventCreditsMessage, isIapAvailable } from "@/services/iap";
 
 interface UseEventManagementProps {
   currentUser: User | null;
   isAdmin: boolean;
-  startEvent: (name: string, passType: PassType) => Promise<void>;
+  startEvent: (
+    name: string,
+    passType: PassType,
+    beerPrice: number,
+  ) => Promise<void>;
   activeEvent: any;
-  eventPermissions: { canManageEvent: boolean; canManageMembers: boolean };
+  eventPermissions: {
+    canManageEvent: boolean;
+    canManageMembers: boolean;
+    canCloseEvent: boolean;
+  };
   eventMembers: EventMembership[];
   refreshEventMembers: () => Promise<void>;
   users: User[];
@@ -50,6 +65,9 @@ export const useEventManagement = ({
   const [showEventModal, setShowEventModal] = useState(false);
   const [newEventName, setNewEventName] = useState("");
   const [newEventPassType, setNewEventPassType] = useState<PassType>("day");
+  const [newEventBeerPrice, setNewEventBeerPrice] = useState(
+    DEFAULT_BEER_PRICE_INPUT,
+  );
 
   const availableUsersForEvent = useMemo(() => {
     if (!activeEvent) return [];
@@ -72,10 +90,67 @@ export const useEventManagement = ({
       Alert.alert("Error", "Enter a name for the event.");
       return;
     }
+    const beerPrice = parseBeerPrice(newEventBeerPrice);
+    if (beerPrice === null) {
+      Alert.alert("Invalid Price", INVALID_BEER_PRICE_MESSAGE);
+      return;
+    }
+
+    // The offline placeholder round ("local") exists only on this phone.
+    const previousEvent =
+      activeEvent && activeEvent.id !== "local" ? activeEvent : null;
+    if (previousEvent) {
+      if (!eventPermissions.canCloseEvent) {
+        Alert.alert(
+          "Round Still Active",
+          `"${previousEvent.name}" is still active. Its organizer has to end it first.`,
+        );
+        return;
+      }
+      const confirmed = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          "Round Still Active",
+          `"${previousEvent.name}" is still active. Starting a new round ends it for everyone.`,
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            {
+              text: "End and Start",
+              style: "destructive",
+              onPress: () => resolve(true),
+            },
+          ],
+        ),
+      );
+      if (!confirmed) return;
+    }
+
     try {
-      await startEvent(newEventName.trim(), newEventPassType);
+      await startEvent(newEventName.trim(), newEventPassType, beerPrice);
       setNewEventName("");
+      setNewEventBeerPrice(DEFAULT_BEER_PRICE_INPUT);
       setShowEventModal(false);
+
+      // Only after the new round exists: a declined start keeps the old one.
+      if (previousEvent) {
+        try {
+          await closeEventInSupabase(previousEvent);
+          queryClient.invalidateQueries({ queryKey: ["wall-of-fame"] });
+        } catch (closeError) {
+          reportError(closeError as Error, {
+            scope: "useEventManagement",
+            action: "end_previous_event",
+            userId: currentUser.id,
+            metadata: { eventId: previousEvent.id },
+          });
+          Alert.alert(
+            "Event Started",
+            `The new event is active, but "${previousEvent.name}" could not be ended. It will show up again when you end the new one.`,
+          );
+          return;
+        } finally {
+          queryClient.invalidateQueries({ queryKey: ["active-event"] });
+        }
+      }
       Alert.alert("Event Started", "A new event is now active.");
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
@@ -87,7 +162,10 @@ export const useEventManagement = ({
         );
         return;
       }
-      Alert.alert("Error", "Failed to start event.");
+      Alert.alert(
+        "Error",
+        getStartFailureMessage(e, "Failed to start event. Please try again."),
+      );
       reportError(e as Error, {
         scope: "useEventManagement",
         action: "handleStartEvent",
@@ -96,10 +174,13 @@ export const useEventManagement = ({
       });
     }
   }, [
+    activeEvent,
     currentUser,
     eventPermissions,
     newEventName,
     newEventPassType,
+    newEventBeerPrice,
+    queryClient,
     startEvent,
   ]);
 
@@ -110,7 +191,7 @@ export const useEventManagement = ({
     }
     Alert.alert(
       "Reset Event Data",
-      "This will delete events, beers, achievements, wall of fame, comments and notifications. Profiles are kept. Continue?",
+      "This will delete events, beers, achievements, wall of fame, comments, polls, photos, VIP quotes and notifications. Profiles are kept. Continue?",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -281,6 +362,8 @@ export const useEventManagement = ({
     setNewEventName,
     newEventPassType,
     setNewEventPassType,
+    newEventBeerPrice,
+    setNewEventBeerPrice,
     availableUsersForEvent,
     handleStartEvent,
     handleResetEventData,

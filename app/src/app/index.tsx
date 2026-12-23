@@ -83,10 +83,12 @@ export default function HomeScreen() {
     loading,
     refreshing,
     refresh,
+    pullToRefresh,
   } = useHomeEventData(activeEvent?.id);
 
   useHomeSubscriptions(activeEvent?.id, refresh);
 
+  const [pullCount, setPullCount] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
@@ -241,11 +243,16 @@ export default function HomeScreen() {
 
       <ScrollView
         testID="home.scroll"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent as any}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={refresh}
+            onRefresh={() => {
+              setPullCount((count) => count + 1);
+              pullToRefresh();
+            }}
             tintColor={colors.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
           />
@@ -287,6 +294,7 @@ export default function HomeScreen() {
                 userId: b.userId,
                 name: b.name,
               }))}
+              refreshKey={pullCount}
               onVipUpdated={refresh}
             />
           </ErrorBoundary>

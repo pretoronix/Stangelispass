@@ -19,7 +19,7 @@ export const BadgeIcon: React.FC<BadgeIconProps> = ({
 }) => {
   // Badge types are awarded server-side and may be newer than this app version.
   const badge = BADGES[type] ?? {
-    name: "Badge",
+    name: String(type).replace(/_/g, " "),
     icon: "ribbon",
     color: colors.primary,
   };

@@ -119,6 +119,8 @@ export const redeemBeerStamp = async (
       claimed.user_id,
       addedBy,
       claimed.event_id,
+      // One stamp is one beer, also when it is redeemed again after a timeout.
+      stampId,
     );
     return { ok: true, reason: "redeemed", beer, newBadges };
   } catch (e) {

@@ -26,6 +26,7 @@ type GameStat = {
   streak_count: number;
   longest_streak: number;
   lead_changes: number;
+  last_beer_at?: string | null;
   user?: { id: string; name: string; is_admin: boolean } | null;
 };
 
@@ -66,11 +67,18 @@ export const buildCountsFromStats = (
     });
   }
 
-  return Array.from(mergedByUser.values()).sort((a, b) => {
-    const pointsDiff = (b.points || 0) - (a.points || 0);
-    if (pointsDiff !== 0) return pointsDiff;
-    return b.count - a.count;
-  });
+  // Same order as the server's leader (update_event_game_stats): on a tie the
+  // earlier last beer leads, no beer comes last.
+  const lastBeerAt = (userId: string) => {
+    const value = statsByUser.get(userId)?.last_beer_at;
+    return value ? new Date(value).getTime() : Number.MAX_SAFE_INTEGER;
+  };
+  return Array.from(mergedByUser.values()).sort(
+    (a, b) =>
+      (b.points || 0) - (a.points || 0) ||
+      b.count - a.count ||
+      lastBeerAt(a.userId) - lastBeerAt(b.userId),
+  );
 };
 
 export const computeTotalBeers = (counts: UserBeerCount[]) =>

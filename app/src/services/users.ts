@@ -3,6 +3,11 @@ import { User, NotificationPrefs, DEFAULT_NOTIFICATION_PREFS } from "./types";
 import { checkCommentText } from "./contentFilter";
 import { PUBLIC_USER_COLUMNS } from "./userColumns";
 import { logExpected } from "@/utils/logger";
+import {
+  escapeLikePattern,
+  MAX_NAME_LENGTH,
+  UserNameError,
+} from "@/utils/userName";
 
 // Re-export types for convenience
 export type { User, NotificationPrefs } from "./types";
@@ -43,14 +48,41 @@ export const getUsers = async (): Promise<User[]> => {
   }
 };
 
+const nameTaken = (name: string) =>
+  new UserNameError(
+    `There is already a member called "${name}". Please choose another name.`,
+  );
+
+/** Throws a UserNameError when the name is not allowed or already in use. */
 export const addUser = async (
-  name: string,
+  rawName: string,
   isAdmin: boolean = false,
 ): Promise<User | null> => {
-  const nameCheck = checkCommentText(name);
-  if (!nameCheck.ok) {
-    throw new Error(nameCheck.message);
+  const name = rawName.trim();
+  if (!name) throw new UserNameError("Please enter a name.");
+  if (name.length > MAX_NAME_LENGTH) {
+    throw new UserNameError(
+      `Names can have at most ${MAX_NAME_LENGTH} characters.`,
+    );
   }
+  if (!checkCommentText(name).ok) {
+    throw new UserNameError(
+      "This name contains language that isn't allowed here. Please choose another one.",
+    );
+  }
+
+  // The unique constraint on the server is case-sensitive.
+  let existing: { name: string } | undefined;
+  try {
+    const { data } = await (supabase.from("users") as any)
+      .select("name")
+      .ilike("name", escapeLikePattern(name))
+      .limit(1);
+    existing = data?.[0];
+  } catch (_e) {
+    // Without an answer the server still rejects an identical name.
+  }
+  if (existing) throw nameTaken(existing.name);
 
   let shouldBeAdmin = isAdmin;
   try {
@@ -79,6 +111,7 @@ export const addUser = async (
       logExpected("table `users` not found. addUser skipped.", "users");
       return null;
     }
+    if ((error as any).code === "23505") throw nameTaken(name);
     throw error;
   }
   return data;

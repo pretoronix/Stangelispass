@@ -134,6 +134,7 @@ jest.mock("@/services/audio", () => ({
     setMuted: jest.fn(),
     getMuted: jest.fn(() => true),
     playPsst: jest.fn(),
+    ready: Promise.resolve(),
   },
 }));
 

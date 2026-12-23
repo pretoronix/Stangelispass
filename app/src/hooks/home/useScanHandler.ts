@@ -6,6 +6,8 @@ import { parseScanPayload } from "@/utils/scanPayload";
 import { BADGES } from "@/services/achievements";
 import { audioService } from "@/services/audio";
 import { reportError, addBreadcrumb } from "@/utils/logger";
+import { confirmBeerForMember } from "@/utils/removedMember";
+import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 
 interface User {
   id: string;
@@ -13,10 +15,12 @@ interface User {
 
 interface Event {
   id: string;
+  expires_at?: string | null;
 }
 
 interface EventPermissions {
   canManageLogs: boolean;
+  canCloseEvent?: boolean;
 }
 
 const refreshSafely = async (refresh: () => void) => {
@@ -229,6 +233,11 @@ export function useScanHandler(
       return;
     }
 
+    if (!(await confirmBeerForMember(effectiveEventId, payload.userId))) {
+      setScanning(false);
+      return;
+    }
+
     try {
       const result = await addBeer(
         payload.userId,
@@ -275,6 +284,12 @@ export function useScanHandler(
 
       if (payload.type === "join_event") {
         await handleJoinEvent(payload);
+        return;
+      }
+
+      if (isRoundExpired(activeEvent)) {
+        showRoundExpired(!!eventPermissions.canCloseEvent);
+        setScanning(false);
         return;
       }
 

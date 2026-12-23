@@ -14,6 +14,7 @@ import { checkCommentText } from "@/services/contentFilter";
 import { BroadcastMessageInput } from "@/components/notifications/BroadcastMessageInput";
 import { BroadcastActions } from "@/components/notifications/BroadcastActions";
 import { broadcastModalStyles as styles } from "@/components/notifications/broadcastModalStyles";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import { colors } from "@/lib/theme";
 
 interface BroadcastModalProps {
@@ -118,7 +119,7 @@ export function BroadcastModal({
       animationType="fade"
       onRequestClose={handleClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardOverlay style={styles.overlay}>
         <View style={styles.modal}>
           <View style={styles.header}>
             <View style={styles.titleRow}>
@@ -161,7 +162,7 @@ export function BroadcastModal({
             </View>
           )}
         </View>
-      </View>
+      </KeyboardOverlay>
     </Modal>
   );
 }

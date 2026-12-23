@@ -102,6 +102,46 @@ describe("useEventActions", () => {
 
     expect(alertSpy).toHaveBeenCalledWith("Invalid Price", expect.any(String));
     expect(startEvent).not.toHaveBeenCalled();
+    // Nothing may be saved yet, or the next try fails as a duplicate.
+    expect(addUser).not.toHaveBeenCalled();
+    expect(setCurrentUser).not.toHaveBeenCalled();
+  });
+
+  it("does not create the profile twice when the start is repeated", async () => {
+    const startEvent = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(undefined);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("X");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    await act(async () => result.current.submitNamePrompt());
+    expect(addUser).toHaveBeenCalledTimes(1);
+    expect(startEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks a signed-in organizer only for the price", async () => {
+    const onSubmit = jest
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), jest.fn(), jest.fn()),
+    );
+    await act(() => result.current.openPricePrompt(onSubmit));
+    expect(result.current.asksForName).toBe(false);
+    await act(() => result.current.setBeerPrice("5,50"));
+    await act(async () => result.current.submitNamePrompt());
+    expect(onSubmit).toHaveBeenCalledWith(5.5);
+    expect(result.current.showStartRoundPrompt).toBe(true);
+    await act(async () => result.current.submitNamePrompt());
+    expect(result.current.showStartRoundPrompt).toBe(false);
+    expect(addUser).not.toHaveBeenCalled();
   });
 
   it("passes a price typed with a decimal comma on unchanged", async () => {

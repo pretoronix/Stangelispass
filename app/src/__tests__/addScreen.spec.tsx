@@ -22,6 +22,7 @@ jest.mock("@/hooks/useNetworkStatus", () => ({
 }));
 jest.mock("@/utils/deviceInfo", () => ({
   shouldShowAnimations: () => mockShouldAnimate(),
+  onAnimationPreferenceChange: () => () => undefined,
 }));
 jest.mock("@/utils/add/addHelpers", () => ({
   showNoActiveRound: jest.fn(),

@@ -4,6 +4,7 @@ import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { labels } from "@/ui/labels";
+import { MAX_NAME_LENGTH } from "@/utils/userName";
 
 interface AddUserSectionProps {
   newUserName: string;
@@ -40,6 +41,7 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
         placeholderTextColor={colors.textMuted}
         value={newUserName}
         onChangeText={setNewUserName}
+        maxLength={MAX_NAME_LENGTH}
       />
       {isAdmin && (
         <View style={styles.adminToggle}>

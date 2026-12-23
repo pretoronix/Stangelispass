@@ -2,10 +2,14 @@ import React from "react";
 import { Modal, View, Text, TextInput, Platform } from "react-native";
 import { colors } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
+import { MAX_NAME_LENGTH } from "@/utils/userName";
 
 interface StartRoundPromptProps {
   visible: boolean;
+  /** False for a signed-in organizer: only the price is asked. */
+  asksForName?: boolean;
   pendingAction: "start_round" | "join_event";
   startRoundName: string;
   setStartRoundName: (value: string) => void;
@@ -19,6 +23,7 @@ interface StartRoundPromptProps {
 
 export function StartRoundPrompt({
   visible,
+  asksForName = true,
   pendingAction,
   startRoundName,
   setStartRoundName,
@@ -36,33 +41,42 @@ export function StartRoundPrompt({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={styles.startRoundModal}>
+      <KeyboardOverlay style={styles.startRoundModal}>
         <View style={styles.startRoundCard}>
           <Text style={styles.startRoundTitle}>
             {pendingAction === "start_round" ? "Start Round" : "Join Group"}
           </Text>
-          <Text style={styles.startRoundSubtitle}>
-            {pendingAction === "start_round"
-              ? "Enter your name to start a round:"
-              : `Enter your name to join ${pendingJoinEventName || "this round"}:`}
-          </Text>
-          <TextInput
-            value={startRoundName}
-            onChangeText={setStartRoundName}
-            placeholder="Your name"
-            placeholderTextColor={colors.textMuted}
-            style={styles.startRoundInput}
-            autoFocus
-            autoCapitalize="words"
-            returnKeyType={pendingAction === "start_round" ? "next" : "done"}
-            onSubmitEditing={() => {
-              if (pendingAction === "join_event") onSubmit();
-            }}
-          />
+          {asksForName && (
+            <>
+              <Text style={styles.startRoundSubtitle}>
+                {pendingAction === "start_round"
+                  ? "Enter your name to start a round:"
+                  : `Enter your name to join ${pendingJoinEventName || "this round"}:`}
+              </Text>
+              <TextInput
+                value={startRoundName}
+                onChangeText={setStartRoundName}
+                placeholder="Your name"
+                placeholderTextColor={colors.textMuted}
+                style={styles.startRoundInput}
+                autoFocus
+                autoCapitalize="words"
+                maxLength={MAX_NAME_LENGTH}
+                returnKeyType={
+                  pendingAction === "start_round" ? "next" : "done"
+                }
+                onSubmitEditing={() => {
+                  if (pendingAction === "join_event") onSubmit();
+                }}
+              />
+            </>
+          )}
           {pendingAction === "start_round" && (
             <View>
               <Text style={styles.startRoundLabel}>Beer Price (CHF):</Text>
               <TextInput
+                testID="start_round.price"
+                accessibilityLabel="Beer price in CHF"
                 value={beerPrice}
                 onChangeText={setBeerPrice}
                 placeholder="5.00"
@@ -95,7 +109,7 @@ export function StartRoundPrompt({
             />
           </View>
         </View>
-      </View>
+      </KeyboardOverlay>
     </Modal>
   );
 }

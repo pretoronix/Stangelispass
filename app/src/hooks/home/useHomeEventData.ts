@@ -63,7 +63,7 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     [beerCounts],
   );
 
-  const leaderInfo = React.useMemo(() => {
+  const topMember = React.useMemo(() => {
     if (gameStatsQuery.data && !gameStatsQuery.data.missingTable) {
       return resolveLeaderInfo(
         beerCounts,
@@ -72,6 +72,9 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     }
     return beerCounts[0] || null;
   }, [beerCounts, gameStatsQuery.data, leaderStateQuery.data?.leader?.user_id]);
+
+  // Without a beer nobody leads yet.
+  const leaderInfo = topMember && topMember.count > 0 ? topMember : null;
 
   const leaderLead = React.useMemo(() => {
     if (gameStatsQuery.data && !gameStatsQuery.data.missingTable) {
@@ -90,12 +93,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     gameStatsQuery.isLoading ||
     leaderStateQuery.isLoading;
 
-  const refreshing =
-    beersQuery.isRefetching ||
-    countsQuery.isRefetching ||
-    gameStatsQuery.isRefetching ||
-    leaderStateQuery.isRefetching;
-
   // The query result objects change on every render; `refetch` does not.
   const { refetch: refetchBeers } = beersQuery;
   const { refetch: refetchCounts } = countsQuery;
@@ -103,14 +100,16 @@ export const useHomeEventData = (activeEventId?: string | null) => {
   const { refetch: refetchGameStats } = gameStatsQuery;
   const { refetch: refetchLeaderState } = leaderStateQuery;
 
-  const refresh = React.useCallback(() => {
-    refetchBeers().catch(() => null);
-    refetchCounts().catch(() => null);
-    refetchMembers().catch(() => null);
-    refetchGameStats().catch(() => null);
-    refetchLeaderState().catch(() => null);
-    // The BAC estimate reads the user's own beers from this cache.
-    queryClient.invalidateQueries({ queryKey: ["beers", "user"] });
+  const refetchAll = React.useCallback(async () => {
+    await Promise.allSettled([
+      refetchBeers(),
+      refetchCounts(),
+      refetchMembers(),
+      refetchGameStats(),
+      refetchLeaderState(),
+      // The BAC estimate reads the user's own beers from this cache.
+      queryClient.invalidateQueries({ queryKey: ["beers", "user"] }),
+    ]);
   }, [
     refetchBeers,
     refetchCounts,
@@ -119,6 +118,18 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     refetchLeaderState,
     queryClient,
   ]);
+
+  const refresh = React.useCallback(() => {
+    void refetchAll();
+  }, [refetchAll]);
+
+  // Only the pull gesture may show the spinner. Driven by background refetches,
+  // iOS leaves its gap open when they end while the tab is hidden.
+  const [refreshing, setRefreshing] = React.useState(false);
+  const pullToRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    void refetchAll().then(() => setRefreshing(false));
+  }, [refetchAll]);
 
   return {
     beerCounts,
@@ -130,5 +141,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     loading,
     refreshing,
     refresh,
+    pullToRefresh,
   };
 };

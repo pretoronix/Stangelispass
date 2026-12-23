@@ -138,7 +138,15 @@ describe("VipSpotlightCard: quotes", () => {
       quote: "Yes!",
     });
     expect(screen.getByTestId("vip.quote_input").props.value).toBe("");
-    await waitFor(() => expect(s.get).toHaveBeenCalledTimes(2));
+    // On mount, on opening the wall and after posting.
+    await waitFor(() => expect(s.get).toHaveBeenCalledTimes(3));
+  });
+
+  it("loads quotes of the others on pull to refresh", async () => {
+    const view = await renderCard();
+    expect(s.get).toHaveBeenCalledTimes(1);
+    await view.rerender(<VipSpotlightCard {...props} refreshKey={1} />);
+    expect(s.get).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the text when the quote is rejected", async () => {
@@ -162,7 +170,7 @@ describe("VipSpotlightCard: quotes", () => {
     expect(screen.queryByTestId("vip.report_quote.q2")).toBeNull();
     await fireEvent.press(screen.getByTestId("vip.delete_quote.q2"));
     expect(s.del).toHaveBeenCalledWith("q2", "me");
-    await waitFor(() => expect(s.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(s.get).toHaveBeenCalledTimes(3));
   });
 
   it.each([
@@ -174,7 +182,8 @@ describe("VipSpotlightCard: quotes", () => {
     await expand();
     await fireEvent.press(await screen.findByTestId("vip.delete_quote.q1"));
     expect(alertSpy).toHaveBeenCalledWith("Error", shown);
-    expect(s.get).toHaveBeenCalledTimes(1);
+    // On mount and on opening the wall; a failed deletion does not reload.
+    expect(s.get).toHaveBeenCalledTimes(2);
   });
 
   it("opens and closes the report sheet with the author's name", async () => {

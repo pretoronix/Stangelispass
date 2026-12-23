@@ -17,6 +17,7 @@ import { useApp } from "@/providers/AppProvider";
 import * as Haptics from "expo-haptics";
 import { BeerLogItemWithComments } from "@/components/features/BeerLogItemWithComments";
 import { reportError } from "@/utils/logger";
+import { useInputAboveKeyboard } from "@/hooks/useInputAboveKeyboard";
 import { useLiveBeerLogPreference } from "@/hooks/settings";
 import {
   useInfiniteBeersQuery,
@@ -28,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 export default function HistoryScreen() {
   const { activeEvent, eventPermissions, currentUser } = useApp();
   const liveBeerLogPreference = useLiveBeerLogPreference();
+  const inputAboveKeyboard = useInputAboveKeyboard<Beer>();
   const queryClient = useQueryClient();
   const removeBeerMutation = useRemoveBeer();
   const beersQuery = useInfiniteBeersQuery(activeEvent?.id, 50);
@@ -124,7 +126,10 @@ export default function HistoryScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={styles.container}>
         <FlatList
+          {...inputAboveKeyboard}
           data={beers}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent as any}

@@ -66,9 +66,13 @@ export function useRealtimeComments(beerId: string, enabled = true) {
           event: "DELETE",
           schema: "public",
           table: "comments",
-          filter: `beer_id=eq.${beerId}`,
+          // No filter: a DELETE only carries the id, so `beer_id` never matches.
         },
         (payload) => {
+          const cached = queryClient.getQueryData<{ id: string }[]>(
+            COMMENT_QUERY_KEYS.byBeer(beerId),
+          );
+          if (cached && !cached.some((c) => c.id === payload?.old?.id)) return;
           logInfo("Comment deleted", {
             scope: "useRealtimeComments",
             action: "delete",

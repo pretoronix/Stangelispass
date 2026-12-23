@@ -88,6 +88,22 @@ describe("CommentsList: posting", () => {
     },
   );
 
+  it("sends a comment again with the same id after a timeout", async () => {
+    await render(<CommentsList beerId="b1" currentUserId="me" />);
+    const submit = () => fireEvent.press(screen.getByTestId("comments.submit_button"));
+    await type("Prost");
+    await submit();
+    await act(async () =>
+      mockAdd.mock.calls[0][1].onError({ message: "TimeoutError: no answer" }),
+    );
+    await submit();
+    await type("Another one");
+    await submit();
+    const ids = mockAdd.mock.calls.map(([input]) => input.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
   it("warns near the limit and blocks submitting above it", async () => {
     await render(<CommentsList beerId="b1" currentUserId="me" />);
     await type("a".repeat(501));

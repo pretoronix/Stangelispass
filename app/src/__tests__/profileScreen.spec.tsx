@@ -115,14 +115,14 @@ describe("ProfileScreen", () => {
 });
 
 describe("badges", () => {
-  it("lists unlocked badges with their name", async () => {
+  it("lists unlocked badges with their name, once", async () => {
     await render(
       <ProfileAchievements
         achievements={[{ id: "a1", badge_type: "hat_trick" } as any]}
       />,
     );
     expect(screen.getByText("Hat Trick")).toBeTruthy();
-    expect(screen.getByText("hat trick")).toBeTruthy();
+    expect(screen.queryByText("hat trick")).toBeNull();
     expect(screen.queryByText("No badges yet.")).toBeNull();
   });
 

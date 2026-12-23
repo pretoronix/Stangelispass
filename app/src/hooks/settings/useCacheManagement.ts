@@ -25,8 +25,8 @@ export const useCacheManagement = () => {
           onPress: async () => {
             try {
               await clearCache();
-              const stats = await getCacheStats();
-              setCacheStats(stats);
+              // Not read back: the screens on display refill the cache at once.
+              setCacheStats({ sizeKB: 0, queriesCount: 0, lastUpdated: null });
               Alert.alert("Success", "Cache cleared successfully");
             } catch (error) {
               Alert.alert("Error", "Failed to clear cache");

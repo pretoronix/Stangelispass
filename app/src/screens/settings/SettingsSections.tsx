@@ -104,6 +104,8 @@ export function SettingsSections({
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.scrollContent}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
         <Text style={styles.largeTitle}>Settings</Text>
@@ -229,7 +231,7 @@ export function SettingsSections({
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>Sensory Experience</Text>
         <SensorySection
-          isAudioEnabled={animationPreferences.isAudioEnabled()}
+          isAudioEnabled={animationPreferences.audioEnabled}
           onToggleAudio={animationPreferences.toggleAudioMuted}
           pourAnimationEnabled={animationPreferences.pourAnimationEnabled}
           onTogglePourAnimation={animationPreferences.togglePourAnimation}

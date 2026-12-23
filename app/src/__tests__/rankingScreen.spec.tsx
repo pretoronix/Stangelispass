@@ -67,6 +67,7 @@ beforeEach(() => {
     loading: false,
     refreshing: false,
     refresh: jest.fn(),
+    pullToRefresh: jest.fn(),
   };
 });
 
@@ -92,7 +93,7 @@ describe("RankingScreen", () => {
   it("refreshes and shares the active round", async () => {
     await render(<RankingScreen />);
     await fireEvent.press(screen.getByTestId("list.refresh"));
-    expect(mockData.refresh).toHaveBeenCalledTimes(1);
+    expect(mockData.pullToRefresh).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByTestId("ranking.share"));
     expect(mockShare).toHaveBeenCalledWith("e1");
   });

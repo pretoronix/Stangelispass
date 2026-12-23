@@ -271,7 +271,10 @@ describe("useUserManagement", () => {
     });
 
     expect(reportError).toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledWith("Error", "Failed to add user");
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Error",
+      "Failed to add user. Please try again.",
+    );
   });
 
   it("updates a user field and rethrows on failure", async () => {

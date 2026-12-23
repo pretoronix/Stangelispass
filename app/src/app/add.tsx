@@ -1,4 +1,10 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import React, {
+  useRef,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,7 +17,10 @@ import { SyncIndicator } from "@/components/ui/SyncIndicator";
 import * as Haptics from "expo-haptics";
 import { PourAnimation } from "@/components/animations/PourAnimation";
 import { SimplePourFeedback } from "@/components/animations/SimplePourFeedback";
-import { shouldShowAnimations } from "@/utils/deviceInfo";
+import {
+  onAnimationPreferenceChange,
+  shouldShowAnimations,
+} from "@/utils/deviceInfo";
 import { AddUserGrid } from "@/components/add/AddUserGrid";
 import { AddBeerModals } from "@/components/add/AddBeerModals";
 import { useUserSelection } from "@/hooks/add/useUserSelection";
@@ -25,6 +34,7 @@ export default function AddBeerScreen() {
     currentUser,
     users,
     activeEvent,
+    eventMembers,
     eventPermissions,
     addOfflineMutation,
   } = useApp();
@@ -41,9 +51,13 @@ export default function AddBeerScreen() {
   const [showAnimation, setShowAnimation] = useState(false);
   const [useFullAnimation, setUseFullAnimation] = useState(true);
 
-  // Check device capability on mount
+  // The tab stays mounted, so changes made in Settings have to be followed.
   useEffect(() => {
-    shouldShowAnimations().then(setUseFullAnimation);
+    const update = () => {
+      shouldShowAnimations().then(setUseFullAnimation);
+    };
+    update();
+    return onAnimationPreferenceChange(update);
   }, []);
 
   const openQrModal = useCallback(() => setShowQR(true), []);
@@ -59,11 +73,18 @@ export default function AddBeerScreen() {
     qrViewRef,
   });
 
+  const memberIds = useMemo(
+    () => (eventMembers ?? []).map((member) => member.user_id),
+    [eventMembers],
+  );
+
   const { loading, handleAddBeer } = useAddBeerAction({
+    memberIds,
     currentUser,
     selectedUser,
     activeEvent,
     canManageLogs: eventPermissions.canManageLogs,
+    canCloseEvent: eventPermissions.canCloseEvent,
     isOnline,
     addOfflineMutation,
     onAnimationStart: () => setShowAnimation(true),

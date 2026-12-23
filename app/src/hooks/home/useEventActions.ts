@@ -1,11 +1,19 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert } from "react-native";
 import { addUser, joinEvent as joinEventService } from "@/services/supabase";
 import type { User } from "@/services/types";
 import { reportError } from "@/utils/logger";
-import { parsePriceInput } from "@/utils/parsePriceInput";
+import {
+  DEFAULT_BEER_PRICE_INPUT,
+  getStartFailureMessage,
+  INVALID_BEER_PRICE_MESSAGE,
+  parseBeerPrice,
+} from "@/utils/startRound";
+import { getNameErrorMessage } from "@/utils/userName";
 
 type PendingAction = "start_round" | "join_event";
+/** Starts the round; resolves to true when the prompt may close. */
+type PriceSubmit = (beerPrice: number) => Promise<boolean>;
 
 export function useEventActions(
   setCurrentUser: (user: User | null) => void | Promise<void>,
@@ -19,7 +27,7 @@ export function useEventActions(
 ) {
   const [showStartRoundPrompt, setShowStartRoundPrompt] = useState(false);
   const [startRoundName, setStartRoundName] = useState("");
-  const [beerPrice, setBeerPrice] = useState("5.00");
+  const [beerPrice, setBeerPrice] = useState(DEFAULT_BEER_PRICE_INPUT);
   const [pendingAction, setPendingAction] =
     useState<PendingAction>("start_round");
   const [pendingJoinEventName, setPendingJoinEventName] = useState("");
@@ -27,6 +35,11 @@ export function useEventActions(
     string | undefined
   >(undefined);
   const [promptSubmitting, setPromptSubmitting] = useState(false);
+  // Set while the prompt only asks a signed-in organizer for the price.
+  const [priceSubmit, setPriceSubmit] = useState<PriceSubmit | null>(null);
+  // Profile created by an earlier try of this prompt; creating it again would
+  // fail as a duplicate.
+  const createdUser = useRef<User | null>(null);
 
   const openNamePrompt = (
     action: PendingAction,
@@ -37,34 +50,53 @@ export function useEventActions(
     setPendingJoinEventName(joinEventName || "");
     setPendingJoinEventId(joinEventId);
     setStartRoundName("");
-    setBeerPrice("5.00");
+    setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+    setPriceSubmit(null);
+    setShowStartRoundPrompt(true);
+  };
+
+  const openPricePrompt = (onSubmit: PriceSubmit) => {
+    setPendingAction("start_round");
+    setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+    setPriceSubmit(() => onSubmit);
     setShowStartRoundPrompt(true);
   };
 
   const submitNamePrompt = async () => {
     const cleanName = startRoundName.trim();
-    if (!cleanName || promptSubmitting) return;
+    if ((!cleanName && !priceSubmit) || promptSubmitting) return;
+
+    // Before anything is saved: a rejected price must leave no profile behind.
+    const price = parseBeerPrice(beerPrice);
+    if (pendingAction === "start_round" && price === null) {
+      Alert.alert("Invalid Price", INVALID_BEER_PRICE_MESSAGE);
+      return;
+    }
 
     setPromptSubmitting(true);
     try {
-      const user = await addUser(cleanName, pendingAction === "start_round");
+      if (priceSubmit) {
+        if (await priceSubmit(price as number)) setShowStartRoundPrompt(false);
+        return;
+      }
+
+      const user =
+        createdUser.current?.name === cleanName
+          ? createdUser.current
+          : await addUser(cleanName, pendingAction === "start_round");
       if (!user) {
         Alert.alert("Error", "Could not create user. Please try again.");
         return;
       }
 
+      createdUser.current = user;
       await setCurrentUser(user);
       if (pendingAction === "start_round") {
         if (!user.is_admin) {
           Alert.alert("Admin Required", "Only an admin can start a round.");
           return;
         }
-        const price = beerPrice.trim() ? parsePriceInput(beerPrice) : 5.0;
-        if (price === null || price <= 0) {
-          Alert.alert("Invalid Price", "Beer price must be greater than 0.");
-          return;
-        }
-        await startEvent("Night Out", "day", price, user);
+        await startEvent("Night Out", "day", price as number, user);
       } else {
         if (pendingJoinEventId) {
           await joinEventService(pendingJoinEventId, user.id).catch((e) => {
@@ -81,17 +113,29 @@ export function useEventActions(
         );
       }
 
+      createdUser.current = null;
       setShowStartRoundPrompt(false);
       setStartRoundName("");
-      setBeerPrice("5.00");
+      setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
       refresh();
     } catch (e) {
+      const nameError = getNameErrorMessage(e);
+      if (nameError) {
+        Alert.alert("Name Not Available", nameError);
+        return;
+      }
       reportError(new Error("Failed to complete action after creating user"), {
         scope: "useEventActions",
         action: "submit_name_prompt",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
-      Alert.alert("Error", "Failed to complete this action. Please try again.");
+      Alert.alert(
+        "Error",
+        getStartFailureMessage(
+          e,
+          "Failed to complete this action. Please try again.",
+        ),
+      );
     } finally {
       setPromptSubmitting(false);
     }
@@ -107,7 +151,9 @@ export function useEventActions(
     pendingAction,
     pendingJoinEventName,
     promptSubmitting,
+    asksForName: !priceSubmit,
     openNamePrompt,
+    openPricePrompt,
     submitNamePrompt,
   };
 }

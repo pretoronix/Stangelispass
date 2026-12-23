@@ -113,6 +113,28 @@ describe("homeEventData", () => {
     expect(counts.map((c) => c.userId)).toEqual(["u3", "u2", "u1"]);
   });
 
+  it("buildCountsFromStats breaks a tie like the server: earlier last beer first", () => {
+    const stat = (user_id: string, last_beer_at: string | null) => ({
+      user_id,
+      beer_count: 2,
+      points: 20,
+      streak_count: 0,
+      longest_streak: 0,
+      lead_changes: 0,
+      last_beer_at,
+      user: { id: user_id, name: user_id, is_admin: false },
+    });
+    const counts = buildCountsFromStats(
+      [],
+      [
+        stat("none", null),
+        stat("late", "2026-12-23T20:10:00Z"),
+        stat("early", "2026-12-23T20:05:00+00:00"),
+      ],
+    );
+    expect(counts.map((c) => c.userId)).toEqual(["early", "late", "none"]);
+  });
+
   it("computeTotalBeers sums counts", () => {
     expect(
       computeTotalBeers([

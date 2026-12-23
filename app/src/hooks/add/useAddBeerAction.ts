@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,13 +10,23 @@ import {
   showNotAuthorized,
   showUnavailable,
 } from "@/utils/add/addHelpers";
+import { confirmBeerForMember } from "@/utils/removedMember";
+import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
+import { isTimeoutError } from "@/utils/timeoutFetch";
+import { createUuid } from "@/utils/uuid";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
+
+/** How long a retry counts as the same beer as the unanswered try before. */
+const UNCONFIRMED_BEER_MS = 5 * 60 * 1000;
 
 type UseAddBeerActionParams = {
   currentUser: User | null;
   selectedUser: User | null;
   activeEvent: Event | null;
+  /** Active members; anyone else is checked before a beer is logged. */
+  memberIds: string[];
   canManageLogs: boolean;
+  canCloseEvent: boolean;
   isOnline: boolean;
   addOfflineMutation: (
     mutation: Omit<OfflineMutation, "id" | "timestamp">,
@@ -30,7 +40,9 @@ export const useAddBeerAction = ({
   currentUser,
   selectedUser,
   activeEvent,
+  memberIds,
   canManageLogs,
+  canCloseEvent,
   isOnline,
   addOfflineMutation,
   onAnimationStart,
@@ -39,6 +51,10 @@ export const useAddBeerAction = ({
 }: UseAddBeerActionParams) => {
   const [loading, setLoading] = useState(false);
   const queryClient = useQueryClient();
+  // Beer whose saving was not confirmed. The next try sends the same id.
+  const unconfirmed = useRef<{ key: string; id: string; at: number } | null>(
+    null,
+  );
 
   const handleAddBeer = useCallback(async () => {
     if (!selectedUser) return;
@@ -57,6 +73,11 @@ export const useAddBeerAction = ({
       return;
     }
 
+    if (isRoundExpired(activeEvent)) {
+      showRoundExpired(canCloseEvent);
+      return;
+    }
+
     if (!canManageLogs && selectedUser.id !== currentUser.id) {
       showNotAuthorized("Only admins can add beers for other users.");
       return;
@@ -68,14 +89,32 @@ export const useAddBeerAction = ({
       eventId: activeEvent.id,
     };
 
-    setLoading(true);
-    onAnimationStart();
+    const beerKey = JSON.stringify(mutationPayload);
+    const previous = unconfirmed.current;
+    const beerId =
+      previous?.key === beerKey &&
+      Date.now() - previous.at < UNCONFIRMED_BEER_MS
+        ? previous.id
+        : createUuid();
 
+    setLoading(true);
     try {
+      if (
+        isOnline &&
+        !memberIds.includes(selectedUser.id) &&
+        !(await confirmBeerForMember(
+          activeEvent.id,
+          selectedUser.id,
+          selectedUser.name,
+        ))
+      ) {
+        return;
+      }
+      onAnimationStart();
       if (!isOnline) {
         await addOfflineMutation({
           type: "addBeer",
-          data: mutationPayload,
+          data: { ...mutationPayload, beerId },
         });
         onAnimationStop();
         Alert.alert("Queued", "Beer will be logged when you reconnect.");
@@ -83,11 +122,13 @@ export const useAddBeerAction = ({
         return;
       }
 
-      const { beer, newBadges } = await addBeer(
+      const { beer, newBadges, alreadySaved } = await addBeer(
         mutationPayload.userId,
         mutationPayload.addedBy,
         mutationPayload.eventId,
+        beerId,
       );
+      unconfirmed.current = null;
       if (!beer) {
         onAnimationStop();
         showUnavailable(
@@ -110,6 +151,13 @@ export const useAddBeerAction = ({
         queryKey: ["achievements", mutationPayload.userId],
       });
 
+      if (alreadySaved) {
+        Alert.alert(
+          "Already Saved",
+          `The first try had already saved this beer for ${selectedUser.name}. It was not added again.`,
+        );
+      }
+
       if (newBadges.length > 0) {
         const badgeNames = newBadges
           .map((b) => BADGES[b]?.name || "Unknown")
@@ -130,6 +178,16 @@ export const useAddBeerAction = ({
         () => null,
       );
       const isPermissionError = e?.code === "42501";
+      if (isTimeoutError(e)) {
+        unconfirmed.current = { key: beerKey, id: beerId, at: Date.now() };
+        queryClient.invalidateQueries({ queryKey: ["beers"] });
+        Alert.alert(
+          "No Answer From the Server",
+          "The beer may not have been saved. Please try again; it will not be counted twice.",
+        );
+        reportError(e as Error, { scope: "add", action: "add_beer_timeout" });
+        return;
+      }
       Alert.alert(
         isPermissionError ? "Not Authorized" : "Error",
         isPermissionError
@@ -143,9 +201,11 @@ export const useAddBeerAction = ({
   }, [
     activeEvent,
     addOfflineMutation,
+    canCloseEvent,
     canManageLogs,
     currentUser,
     isOnline,
+    memberIds,
     onAnimationStart,
     onAnimationStop,
     onUserCleared,

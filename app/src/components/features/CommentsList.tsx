@@ -1,5 +1,6 @@
-import React, { useState, useCallback, useMemo } from "react";
-import { View, FlatList, Alert } from "react-native";
+import React, { useState, useCallback, useMemo, useRef } from "react";
+import { View, Alert } from "react-native";
+
 import {
   useComments,
   useAddComment,
@@ -15,6 +16,8 @@ import {
   type ModerationTarget,
 } from "@/components/features/moderation/ContentModerationSheet";
 import { reportError } from "@/utils/logger";
+import { isTimeoutError } from "@/utils/timeoutFetch";
+import { createUuid } from "@/utils/uuid";
 import { CommentItem } from "@/components/features/comments/CommentItem";
 import { CommentComposer } from "@/components/features/comments/CommentComposer";
 import { CommentsEmptyState } from "@/components/features/comments/CommentsEmptyState";
@@ -35,6 +38,9 @@ export function CommentsList({
   const addCommentMutation = useAddComment();
   const deleteCommentMutation = useDeleteComment();
   const adminDeleteMutation = useAdminDeleteComment();
+
+  // Comment whose saving was not confirmed. Sending it again uses the same id.
+  const unconfirmed = useRef<{ text: string; id: string } | null>(null);
   const hiddenContent = useHiddenContent();
   const visibleComments = useMemo(
     () => filterVisibleComments(comments, hiddenContent),
@@ -67,18 +73,34 @@ export function CommentsList({
       return;
     }
 
+    const id =
+      unconfirmed.current?.text === trimmedText
+        ? unconfirmed.current.id
+        : createUuid();
+
     addCommentMutation.mutate(
       {
+        id,
         beer_id: beerId,
         user_id: currentUserId,
         text: trimmedText,
       },
       {
         onSuccess: () => {
+          unconfirmed.current = null;
           setNewCommentText("");
         },
         onError: (error) => {
-          Alert.alert("Error", "Failed to add comment. Please try again.");
+          if (isTimeoutError(error)) {
+            unconfirmed.current = { text: trimmedText, id };
+
+            Alert.alert(
+              "No Answer From the Server",
+              "The comment may not have been saved. Please send it again; it will not appear twice.",
+            );
+          } else {
+            Alert.alert("Error", "Failed to add comment. Please try again.");
+          }
           reportError(new Error("[CommentsList] Error adding comment"), {
             scope: "CommentsList",
             action: "add_comment",
@@ -155,7 +177,7 @@ export function CommentsList({
   }, []);
 
   const renderComment = useCallback(
-    ({ item }: { item: Comment }) => {
+    (item: Comment) => {
       const canDelete = canDeleteComment(item);
       const canModerate =
         !!currentUserId &&
@@ -163,6 +185,7 @@ export function CommentsList({
         !item.id.startsWith("temp-");
       return (
         <CommentItem
+          key={item.id}
           comment={item}
           canDelete={canDelete}
           onDelete={handleDelete}
@@ -181,16 +204,12 @@ export function CommentsList({
 
   return (
     <View style={styles.container}>
-      <FlatList
-        data={visibleComments}
-        keyExtractor={(item) => item.id}
-        renderItem={renderComment}
-        ListEmptyComponent={
-          <CommentsEmptyState isLoading={isLoading} error={error} />
-        }
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      />
+      {/* As tall as its content: the history list around it scrolls. */}
+      {visibleComments.length > 0 ? (
+        visibleComments.map(renderComment)
+      ) : (
+        <CommentsEmptyState isLoading={isLoading} error={error} />
+      )}
 
       {currentUserId && (
         <CommentComposer

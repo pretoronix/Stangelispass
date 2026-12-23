@@ -233,9 +233,11 @@ const styles = StyleSheet.create({
   itemHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
+    gap: spacing.sm,
   },
   itemType: {
     ...typography.caption,
+    flexShrink: 1,
     color: colors.primary,
     fontWeight: "600",
   },

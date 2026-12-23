@@ -1,14 +1,12 @@
 import { supabase } from "../client";
 import { Event } from "../types";
 import { isMissingTableError } from "../helpers";
-import {
-  checkCommentText,
-  OBJECTIONABLE_CONTENT_MESSAGE,
-} from "../contentFilter";
+import { checkCommentText } from "../contentFilter";
 import { createLeaderEventSnapshot } from "./leaderSnapshots";
 import { reportError } from "@/utils/logger";
 import { getPassExpiresAt } from "@/providers/appProviderUtils";
 import { isPaymentsUiOnly } from "@/config/payments";
+import { createUuid } from "@/utils/uuid";
 
 interface StartEventInput {
   name: string;
@@ -23,7 +21,8 @@ interface StartEventInput {
 const START_REJECTED_MESSAGES: Record<string, string> = {
   no_credits: "NO_EVENT_CREDITS",
   not_allowed: "Only admins can start a round",
-  objectionable_name: OBJECTIONABLE_CONTENT_MESSAGE,
+  objectionable_name:
+    "The round name contains language that isn't allowed here. Please choose another one.",
   invalid_name: "The round name is empty or too long",
   invalid_pass_type: "This event pass type is not available",
   invalid_price: "The beer price is not valid",
@@ -40,11 +39,7 @@ const startRejected = (reason: string, message?: string) =>
 export const getStartRejection = (error: unknown): string | undefined =>
   (error as { startRejection?: string } | null)?.startRejection;
 
-/** UUID v4. Only has to be unique per profile, so Math.random is enough. */
-export const createStartRequestId = (): string =>
-  "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () =>
-    Math.floor(Math.random() * 16).toString(16),
-  );
+export const createStartRequestId = createUuid;
 
 /**
  * Starts a round. The server checks the permission, spends the pass and creates
@@ -53,9 +48,8 @@ export const createStartRequestId = (): string =>
 export async function startEventInSupabase(
   input: StartEventInput,
 ): Promise<Event> {
-  const nameCheck = checkCommentText(input.name);
-  if (!nameCheck.ok) {
-    throw startRejected("objectionable_name", nameCheck.message);
+  if (!checkCommentText(input.name).ok) {
+    throw startRejected("objectionable_name");
   }
   if (isPaymentsUiOnly()) return insertEventWithoutPass(input);
 

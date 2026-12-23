@@ -159,7 +159,7 @@ describe("CommentsList moderation", () => {
     await fireEvent.changeText(getByPlaceholderText("Add a comment..."), "Prost!");
     await fireEvent.press(getByTestId("comments.submit_button"));
     expect(mockAddMutate).toHaveBeenCalledWith(
-      { beer_id: "b1", user_id: "me", text: "Prost!" },
+      { id: expect.any(String), beer_id: "b1", user_id: "me", text: "Prost!" },
       expect.any(Object),
     );
   });

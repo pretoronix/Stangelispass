@@ -41,6 +41,7 @@ describe("services/client", () => {
           persistSession: true,
           detectSessionInUrl: false,
         },
+        global: { fetch: expect.any(Function) },
       },
     );
     expect(Object.keys(ExpoSecureStoreAdapter)).toEqual([

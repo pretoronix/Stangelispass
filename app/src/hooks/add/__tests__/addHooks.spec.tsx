@@ -9,12 +9,13 @@ import { useAddBeerAction } from "@/hooks/add/useAddBeerAction";
 import { useQrSharing } from "@/hooks/add/useQrSharing";
 import { useStampQr } from "@/hooks/add/useStampQr";
 import { useUserSelection } from "@/hooks/add/useUserSelection";
-import { addBeer, createBeerStamp } from "@/services/supabase";
+import { addBeer, createBeerStamp, getEventMembership } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 
 jest.mock("@/services/supabase", () => ({
   addBeer: jest.fn(),
   createBeerStamp: jest.fn(),
+  getEventMembership: jest.fn(async () => ({ membership: null, missingTable: false })),
 }));
 jest.mock("@/services/client", () => ({ supabase: {} }));
 jest.mock("expo-file-system/legacy", () => ({
@@ -62,7 +63,9 @@ describe("useAddBeerAction", () => {
       currentUser: ann,
       selectedUser: ann,
       activeEvent: event,
+      memberIds: ["u1", "u2"],
       canManageLogs: false,
+      canCloseEvent: false,
       isOnline: true,
       addOfflineMutation: jest.fn(async () => undefined),
       onAnimationStart: jest.fn(),
@@ -79,6 +82,7 @@ describe("useAddBeerAction", () => {
     ["Select Profile", { currentUser: null }],
     ["No Active Round", { activeEvent: null }],
     ["Not Authorized", { selectedUser: bob }],
+    ["Round Expired", { activeEvent: { ...event, expires_at: "2020-01-01T00:00:00Z" } }],
   ])("refuses with %p before writing", async (title, overrides) => {
     const { run, props } = await setup(overrides);
     await run();
@@ -92,7 +96,7 @@ describe("useAddBeerAction", () => {
     await run();
     expect(props.addOfflineMutation).toHaveBeenCalledWith({
       type: "addBeer",
-      data: { userId: "u1", addedBy: "u1", eventId: "e1" },
+      data: { userId: "u1", addedBy: "u1", eventId: "e1", beerId: expect.any(String) },
     });
     expect(addBeer).not.toHaveBeenCalled();
     expect(props.onUserCleared).toHaveBeenCalledTimes(1);
@@ -107,13 +111,45 @@ describe("useAddBeerAction", () => {
     const { run, client, props } = await setup({ canManageLogs: true, selectedUser: bob });
     client.setQueryData(["event-game-stats", "e1"], []);
     await run();
-    expect(addBeer).toHaveBeenCalledWith("u2", "u1", "e1");
+    expect(addBeer).toHaveBeenCalledWith("u2", "u1", "e1", expect.any(String));
     expect(client.getQueryState(["event-game-stats", "e1"])?.isInvalidated).toBe(true);
     expect(props.onUserCleared).toHaveBeenCalled();
     jest.advanceTimersByTime(500);
     expect(alertSpy.mock.calls[0]?.[1]).toBe(
       "You earned: Hat Trick, Night Owl\n\nAdded a beer for Bob!",
     );
+  });
+
+  it("sends a beer again with the same id after a timeout", async () => {
+    const timeout = { message: "TimeoutError: The server did not answer in time" };
+    mocked(addBeer)
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [], alreadySaved: true })
+      .mockResolvedValueOnce({ beer: { id: "b2" }, newBadges: [] });
+    const { run } = await setup();
+    await run();
+    expect(alertSpy).toHaveBeenLastCalledWith("No Answer From the Server", expect.any(String));
+    await run();
+    expect(alertSpy).toHaveBeenLastCalledWith("Already Saved", expect.any(String));
+    await run();
+    const ids = mocked(addBeer).mock.calls.map((call) => call[3]);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it.each([
+    ["Cancel", 0],
+    ["Add Beer", 1],
+  ])("asks before a beer for a removed member: %s", async (text, writes) => {
+    mocked(getEventMembership).mockResolvedValueOnce({ membership: { status: "removed" } });
+    mocked(addBeer).mockResolvedValue({ beer: { id: "b1" }, newBadges: [] });
+    alertSpy.mockImplementationOnce((_title, _message, buttons) =>
+      buttons?.find((b) => b.text === text)?.onPress?.(),
+    );
+    const { run } = await setup({ memberIds: [], canManageLogs: true, selectedUser: bob });
+    await run();
+    expect(alertSpy.mock.calls[0]?.[1]).toMatch(/Bob was removed/);
+    expect(addBeer).toHaveBeenCalledTimes(writes);
   });
 
   it("explains a missing database", async () => {

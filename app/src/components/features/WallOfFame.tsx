@@ -66,6 +66,8 @@ export function WallOfFame({
     return (
       <FlatList
         data={[]}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(item: any) => item.id}
         renderItem={() => null}
         refreshControl={
@@ -95,6 +97,8 @@ export function WallOfFame({
   return (
     <FlatList
       data={entries}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       keyExtractor={(item) => item.id}
       refreshControl={
         onRefresh ? (
@@ -128,6 +132,12 @@ export function WallOfFame({
               ]}
               onPress={() => handleToast(item.id)}
               disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel={
+                userToasts?.includes(item.id)
+                  ? "Take back your toast"
+                  : "Toast this round"
+              }
             >
               <Ionicons
                 name={userToasts?.includes(item.id) ? "beer" : "beer-outline"}

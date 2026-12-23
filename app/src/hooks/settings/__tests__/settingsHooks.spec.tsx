@@ -11,6 +11,7 @@ import { useEventPasses } from "@/hooks/settings/useEventPasses";
 import { useLifetimePasses } from "@/hooks/settings/useLifetimePasses";
 import { useLiveBeerLogPreference } from "@/hooks/settings/useLiveBeerLogPreference";
 import { useUserManagement } from "@/hooks/settings/useUserManagement";
+import { closeEventInSupabase } from "@/services/events";
 import { deleteAccount } from "@/services/account";
 import { audioService } from "@/services/audio";
 import { consumeEventCredit } from "@/services/eventPasses";
@@ -25,6 +26,9 @@ import {
 import { clearCache, getCacheStats } from "@/utils/cacheManager";
 import { reportError } from "@/utils/logger";
 
+jest.mock("@/services/events", () => ({
+  closeEventInSupabase: jest.fn(async () => undefined),
+}));
 jest.mock("@/services/supabase", () => ({
   addUser: jest.fn(),
   updateUser: jest.fn(),
@@ -39,7 +43,12 @@ jest.mock("@/services/notifications", () => ({
   unregisterDeviceForProfile: jest.fn(),
 }));
 jest.mock("@/services/audio", () => ({
-  audioService: { setMuted: jest.fn(), getMuted: jest.fn(), playPsst: jest.fn() },
+  audioService: {
+    setMuted: jest.fn(),
+    getMuted: jest.fn(),
+    playPsst: jest.fn(),
+    ready: Promise.resolve(),
+  },
 }));
 jest.mock("@/services/eventPasses", () => ({
   consumeEventCredit: jest.fn(),
@@ -120,14 +129,21 @@ describe("device preferences", () => {
 
   it("sound switch: enabling unmutes and previews, disabling is silent", async () => {
     const { result } = await renderHook(() => useAnimationPreferences());
-    result.current.toggleAudioMuted(true);
+    await act(async () => result.current.toggleAudioMuted(true));
+    expect(result.current.audioEnabled).toBe(true);
     expect(audioService.setMuted).toHaveBeenLastCalledWith(false);
     expect(audioService.playPsst).toHaveBeenCalledTimes(1);
-    result.current.toggleAudioMuted(false);
+    await act(async () => result.current.toggleAudioMuted(false));
     expect(audioService.setMuted).toHaveBeenLastCalledWith(true);
     expect(audioService.playPsst).toHaveBeenCalledTimes(1);
+    expect(result.current.audioEnabled).toBe(false);
+  });
+
+  it("sound switch shows the saved setting", async () => {
     mocked(audioService.getMuted).mockReturnValue(true);
-    expect(result.current.isAudioEnabled()).toBe(false);
+    const { result } = await renderHook(() => useAnimationPreferences());
+    await waitFor(() => expect(result.current.audioEnabled).toBe(false));
+    mocked(audioService.getMuted).mockReset();
   });
 
   it("live beer log: off by default, toggling persists", async () => {
@@ -150,7 +166,7 @@ describe("useCacheManagement", () => {
     expect(clearCache).not.toHaveBeenCalled();
     await press("Clear");
     expect(clearCache).toHaveBeenCalledTimes(1);
-    expect(result.current.cacheStats).toEqual({ size: 0 });
+    expect(result.current.cacheStats).toMatchObject({ sizeKB: 0, queriesCount: 0 });
     expect(titles()).toEqual(["Clear Cache", "Success"]);
   });
 
@@ -174,7 +190,11 @@ describe("useEventManagement", () => {
       isAdmin: true,
       startEvent: jest.fn(async () => undefined),
       activeEvent: { id: "e1" },
-      eventPermissions: { canManageEvent: true, canManageMembers: true },
+      eventPermissions: {
+        canManageEvent: true,
+        canManageMembers: true,
+        canCloseEvent: true,
+      },
       eventMembers: [owner],
       refreshEventMembers: jest.fn(async () => undefined),
       users: [admin, member],
@@ -204,17 +224,93 @@ describe("useEventManagement", () => {
   });
 
   it("starts with the trimmed name and closes the dialog", async () => {
-    const { props, result } = await setup();
+    const { props, result } = await setup({ activeEvent: null });
     await act(async () => {
       result.current.setShowEventModal(true);
       result.current.setNewEventName("  Friday ");
       result.current.setNewEventPassType("week");
+      result.current.setNewEventBeerPrice("5,50");
     });
     await act(async () => result.current.handleStartEvent());
-    expect(props.startEvent).toHaveBeenCalledWith("Friday", "week");
+    expect(props.startEvent).toHaveBeenCalledWith("Friday", "week", 5.5);
     expect(result.current.showEventModal).toBe(false);
     expect(result.current.newEventName).toBe("");
     expect(titles()).toEqual(["Event Started"]);
+  });
+
+  it("refuses an invalid price", async () => {
+    const { props, result } = await setup({ activeEvent: null });
+    await act(async () => {
+      result.current.setNewEventName("Friday");
+      result.current.setNewEventBeerPrice("0");
+    });
+    await act(async () => result.current.handleStartEvent());
+    expect(titles()).toEqual(["Invalid Price"]);
+    expect(props.startEvent).not.toHaveBeenCalled();
+  });
+
+  it("shows why the server declined the start", async () => {
+    const declined = Object.assign(new Error("The round name is not allowed"), {
+      startRejection: "invalid_name",
+    });
+    const { result } = await setup({
+      activeEvent: null,
+      startEvent: jest.fn().mockRejectedValue(declined),
+    });
+    await act(async () => result.current.setNewEventName("Friday"));
+    await act(async () => result.current.handleStartEvent());
+    expect(alertSpy).toHaveBeenLastCalledWith("Error", "The round name is not allowed.");
+  });
+
+  describe("while another round is active", () => {
+    const start = async (button: string | null, overrides: object = {}) => {
+      const hook = await setup({ activeEvent: { id: "e1", name: "Old" }, ...overrides });
+      await act(async () => hook.result.current.setNewEventName("New"));
+      await act(async () => {
+        const done = hook.result.current.handleStartEvent();
+        if (button) {
+          const buttons = alertSpy.mock.lastCall?.[2] as any[];
+          buttons.find((b) => b.text === button).onPress();
+        }
+        await done;
+      });
+      return hook;
+    };
+
+    it("warns first; cancel starts and ends nothing", async () => {
+      const { props } = await start("Cancel");
+      expect(titles()).toEqual(["Round Still Active"]);
+      expect(props.startEvent).not.toHaveBeenCalled();
+      expect(closeEventInSupabase).not.toHaveBeenCalled();
+    });
+
+    it("ends the old round once the new one exists", async () => {
+      const { props } = await start("End and Start");
+      expect(props.startEvent).toHaveBeenCalledTimes(1);
+      expect(closeEventInSupabase).toHaveBeenCalledWith({ id: "e1", name: "Old" });
+      expect(titles()).toEqual(["Round Still Active", "Event Started"]);
+    });
+
+    it("keeps the old round when the new one cannot start", async () => {
+      await start("End and Start", {
+        startEvent: jest.fn().mockRejectedValue(new Error("NO_EVENT_CREDITS")),
+      });
+      expect(closeEventInSupabase).not.toHaveBeenCalled();
+    });
+
+    it("says so when the old round could not be ended", async () => {
+      mocked(closeEventInSupabase).mockRejectedValueOnce(new Error("offline"));
+      await start("End and Start");
+      expect(alertSpy.mock.lastCall?.[1]).toMatch(/"Old" could not be ended/);
+    });
+
+    it("refuses someone who may not end it", async () => {
+      const { props } = await start(null, {
+        eventPermissions: { canManageEvent: true, canManageMembers: false, canCloseEvent: false },
+      });
+      expect(titles()).toEqual(["Round Still Active"]);
+      expect(props.startEvent).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps the input and explains why starting failed", async () => {
@@ -223,7 +319,7 @@ describe("useEventManagement", () => {
       .mockRejectedValueOnce(new Error("NO_EVENT_CREDITS"))
       .mockRejectedValueOnce(new Error("NO_EVENT_CREDITS"))
       .mockRejectedValueOnce(new Error("offline"));
-    const { result } = await setup({ startEvent });
+    const { result } = await setup({ startEvent, activeEvent: null });
     await act(async () => result.current.setNewEventName("Friday"));
     await act(async () => result.current.handleStartEvent());
     expect(alertSpy).toHaveBeenLastCalledWith("Event Pass Required", "No pass");
@@ -232,7 +328,7 @@ describe("useEventManagement", () => {
     expect(alertSpy.mock.calls[1]?.[1]).toMatch(/Buy one/);
     expect(reportError).not.toHaveBeenCalled();
     await act(async () => result.current.handleStartEvent());
-    expect(alertSpy).toHaveBeenLastCalledWith("Error", "Failed to start event.");
+    expect(alertSpy).toHaveBeenLastCalledWith("Error", "Failed to start event. Please try again.");
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(result.current.newEventName).toBe("Friday");
   });

@@ -23,6 +23,8 @@ jest.mock("@/services/client", () => {
   chain.insert = jest.fn(() => chain);
   chain.update = jest.fn(() => chain);
   chain.eq = jest.fn(() => chain);
+  chain.ilike = jest.fn(() => chain);
+  chain.limit = jest.fn(async () => ({ data: [], error: null }));
   chain.single = jest.fn(async () => ({
     data: { id: "u2", name: "Bob", is_admin: true },
     error: null,
@@ -66,6 +68,39 @@ describe("services/users", () => {
 
     await expect(addUser("fuck you", false)).rejects.toThrow();
     expect(client.__chain.insert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["a".repeat(41), /at most 40/],
+    ["   ", /enter a name/],
+  ])("addUser rejects the name %p before inserting", async (name, message) => {
+    const client: any = require("@/services/client");
+    client.__chain.insert.mockClear();
+    await expect(addUser(name)).rejects.toThrow(message);
+    expect(client.__chain.insert).not.toHaveBeenCalled();
+  });
+
+  test("addUser finds a duplicate in another case, wildcards are literal", async () => {
+    const { __chain: chain }: any = require("@/services/client");
+    chain.insert.mockClear();
+    chain.limit.mockResolvedValueOnce({
+      data: [{ name: "Lena_K" }],
+      error: null,
+    });
+    await expect(addUser(" lena_k ")).rejects.toThrow(/called "Lena_K"/);
+    expect(chain.ilike).toHaveBeenLastCalledWith("name", "lena\\_k");
+    expect(chain.insert).not.toHaveBeenCalled();
+  });
+
+  test("addUser explains a duplicate the server found", async () => {
+    const { __chain: chain }: any = require("@/services/client");
+    chain.single.mockResolvedValueOnce({
+      data: null,
+      error: { code: "23505" },
+    });
+    await expect(addUser("Lena")).rejects.toThrow(
+      /already a member called "Lena"/,
+    );
   });
 
   test("addUser returns null on missing table", async () => {

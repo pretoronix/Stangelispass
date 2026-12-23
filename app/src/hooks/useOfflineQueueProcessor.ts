@@ -36,7 +36,7 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
   const execute = useCallback(
     async (mutation: OfflineMutation) => {
       if (mutation.type === "addBeer") {
-        const { userId, addedBy, eventId } = mutation.data || {};
+        const { userId, addedBy, eventId, beerId } = mutation.data || {};
         if (!userId || !addedBy || !eventId) {
           throw new Error("Invalid addBeer payload");
         }
@@ -47,7 +47,7 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
         if (!roundId) {
           throw new Error("Invalid addBeer payload: no round to sync to");
         }
-        const result = await addBeer(userId, addedBy, roundId);
+        const result = await addBeer(userId, addedBy, roundId, beerId);
         invalidateBeerCaches();
         const newBadges = result?.newBadges ?? [];
         if (newBadges.length > 0) {

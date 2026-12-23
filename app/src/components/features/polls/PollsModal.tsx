@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import {
   POLL_PRESETS,
   closeEventPoll,
@@ -52,6 +53,26 @@ export function PollsModal({
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState<string[]>(["", ""]);
   const [votingPollId, setVotingPollId] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const formY = useRef(0);
+  // Positions inside the form: "question" and the option indexes.
+  const fieldY = useRef<Record<string, number>>({});
+  const focusedField = useRef<string | null>(null);
+  const showFocusedField = () => {
+    if (focusedField.current === null) return;
+    const y = formY.current + (fieldY.current[focusedField.current] ?? 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.lg) });
+  };
+  const trackField = (field: string) => ({
+    onFocus: () => {
+      const keyboardOpen = focusedField.current !== null;
+      focusedField.current = field;
+      if (keyboardOpen) showFocusedField();
+    },
+    onBlur: () => {
+      if (focusedField.current === field) focusedField.current = null;
+    },
+  });
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
   const hiddenContent = useHiddenContent();
@@ -152,7 +173,7 @@ export function PollsModal({
       transparent
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardOverlay style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={styles.titleRow}>
@@ -169,8 +190,12 @@ export function PollsModal({
           </View>
 
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            // The keyboard makes the sheet smaller: keep the field in view.
+            onLayout={showFocusedField}
           >
             <View style={styles.presetRow}>
               {POLL_PRESETS.map((preset) => (
@@ -195,24 +220,37 @@ export function PollsModal({
             </View>
 
             {showForm && (
-              <View style={styles.form}>
+              <View
+                style={styles.form}
+                onLayout={(e) => {
+                  formY.current = e.nativeEvent.layout.y;
+                }}
+              >
                 <TextInput
                   style={styles.input}
                   placeholder="Ask the group (e.g. Next bar?)"
                   placeholderTextColor={colors.textMuted}
                   value={question}
                   onChangeText={setQuestion}
+                  {...trackField("question")}
                   maxLength={120}
                   testID="polls.question_input"
                 />
                 {options.map((opt, idx) => (
-                  <View key={idx} style={styles.optionInputRow}>
+                  <View
+                    key={idx}
+                    style={styles.optionInputRow}
+                    onLayout={(e) => {
+                      fieldY.current[idx] = e.nativeEvent.layout.y;
+                    }}
+                  >
                     <TextInput
                       style={[styles.input, styles.optionInput]}
                       placeholder={`Option ${idx + 1}`}
                       placeholderTextColor={colors.textMuted}
                       value={opt}
                       onChangeText={(val) => handleOptionChange(idx, val)}
+                      {...trackField(String(idx))}
                       maxLength={60}
                       testID={`polls.option_input.${idx}`}
                     />
@@ -244,12 +282,6 @@ export function PollsModal({
                     <Text style={styles.addOptionText}>Add option</Text>
                   </Pressable>
                 )}
-                <Button
-                  title={creating ? "Sending Poll..." : "Launch Poll & Notify"}
-                  onPress={handleCreate}
-                  disabled={creating}
-                  testID="polls.submit"
-                />
               </View>
             )}
 
@@ -329,9 +361,11 @@ export function PollsModal({
                           onPress={() => handleVote(poll.id, idx)}
                           testID={`polls.vote.${poll.id}.${idx}`}
                         >
-                          <View
-                            style={[styles.optionBar, { width: `${pct}%` }]}
-                          />
+                          <View style={StyleSheet.absoluteFill}>
+                            <View
+                              style={[styles.optionBar, { width: `${pct}%` }]}
+                            />
+                          </View>
                           <Text style={styles.optionLabel} numberOfLines={1}>
                             {selected ? "✓ " : ""}
                             {opt}
@@ -351,8 +385,18 @@ export function PollsModal({
               })
             )}
           </ScrollView>
+          {showForm && (
+            <View style={styles.formFooter}>
+              <Button
+                title={creating ? "Sending Poll..." : "Launch Poll & Notify"}
+                onPress={handleCreate}
+                disabled={creating}
+                testID="polls.submit"
+              />
+            </View>
+          )}
         </View>
-      </View>
+      </KeyboardOverlay>
       <ContentModerationSheet
         target={moderationTarget}
         reporterId={currentUserId}
@@ -395,6 +439,11 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flexGrow: 0,
+    flexShrink: 1,
+  },
+  formFooter: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
   },
   scrollContent: {
     padding: spacing.lg,
@@ -514,10 +563,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   optionBar: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
+    height: "100%",
     backgroundColor: colors.primary + "30",
   },
   optionLabel: {

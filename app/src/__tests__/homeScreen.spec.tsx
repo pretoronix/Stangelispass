@@ -109,6 +109,7 @@ beforeEach(() => {
     loading: false,
     refreshing: false,
     refresh: jest.fn(),
+    pullToRefresh: jest.fn(),
   };
 });
 
@@ -129,7 +130,7 @@ describe("HomeScreen", () => {
     expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
     const { refreshControl } = screen.getByTestId("home.scroll").props;
     await act(async () => refreshControl.props.onRefresh());
-    expect(mockData.refresh).toHaveBeenCalledTimes(1);
+    expect(mockData.pullToRefresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([

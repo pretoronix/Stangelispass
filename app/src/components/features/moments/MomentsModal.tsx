@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +24,7 @@ import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import {
   deleteEventMoment,
   getEventMoments,
@@ -54,6 +61,8 @@ export function MomentsModal({
 }: MomentsModalProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
+  const previewScrollRef = useRef<ScrollView>(null);
+  const captionFocused = useRef(false);
 
   const [mode, setMode] = useState<ModalMode>("strip");
   const [facing, setFacing] = useState<"back" | "front">("back");
@@ -282,11 +291,7 @@ export function MomentsModal({
     >
       {mode === "camera" ? (
         <View style={styles.cameraContainer}>
-          <CameraView
-            ref={cameraRef}
-            style={styles.camera}
-            facing={facing}
-          />
+          <CameraView ref={cameraRef} style={styles.camera} facing={facing} />
           <View style={styles.cameraTopBar}>
             <Pressable
               onPress={() => setMode("strip")}
@@ -318,7 +323,7 @@ export function MomentsModal({
           </View>
         </View>
       ) : (
-        <View style={styles.overlay}>
+        <KeyboardOverlay style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.header}>
               <View style={styles.titleRow}>
@@ -353,40 +358,63 @@ export function MomentsModal({
             </View>
 
             {mode === "preview" && draftUri ? (
-              <ScrollView contentContainerStyle={styles.previewContent}>
-                <Image source={{ uri: draftUri }} style={styles.previewImage} />
-                <TextInput
-                  style={styles.captionInput}
-                  placeholder="Add a caption (optional)"
-                  placeholderTextColor={colors.textMuted}
-                  value={caption}
-                  onChangeText={setCaption}
-                  maxLength={120}
-                  testID="moments.caption_input"
-                />
-                <Pressable
-                  onPress={() => setSaveToCameraRoll((v) => !v)}
-                  style={styles.toggleRow}
-                  testID="moments.save_toggle"
-                >
-                  <Ionicons
-                    name={
-                      saveToCameraRoll ? "checkbox" : "square-outline"
+              <>
+                <ScrollView
+                  ref={previewScrollRef}
+                  style={styles.previewScroll}
+                  contentContainerStyle={styles.previewContent}
+                  keyboardShouldPersistTaps="handled"
+                  // The keyboard makes the sheet smaller: keep the caption in
+                  // view. The button is outside, so it always is.
+                  onLayout={() => {
+                    if (captionFocused.current) {
+                      previewScrollRef.current?.scrollToEnd();
                     }
-                    size={20}
-                    color={colors.primary}
+                  }}
+                >
+                  <Image
+                    source={{ uri: draftUri }}
+                    style={styles.previewImage}
                   />
-                  <Text style={styles.toggleLabel}>
-                    Also save to my iPhone Photos app
-                  </Text>
-                </Pressable>
-                <Button
-                  title={uploading ? "Posting..." : "Post to Event Strip"}
-                  onPress={handlePost}
-                  disabled={uploading}
-                  testID="moments.post"
-                />
-              </ScrollView>
+                  <TextInput
+                    style={styles.captionInput}
+                    placeholder="Add a caption (optional)"
+                    placeholderTextColor={colors.textMuted}
+                    value={caption}
+                    onChangeText={setCaption}
+                    onFocus={() => {
+                      captionFocused.current = true;
+                    }}
+                    onBlur={() => {
+                      captionFocused.current = false;
+                    }}
+                    maxLength={120}
+                    testID="moments.caption_input"
+                  />
+                </ScrollView>
+                <View style={styles.previewFooter}>
+                  <Pressable
+                    onPress={() => setSaveToCameraRoll((v) => !v)}
+                    style={styles.toggleRow}
+                    testID="moments.save_toggle"
+                  >
+                    <Ionicons
+                      name={saveToCameraRoll ? "checkbox" : "square-outline"}
+                      size={20}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.toggleLabel}>
+                      Also save to my iPhone Photos app
+                    </Text>
+                  </Pressable>
+                  <Button
+                    title={uploading ? "Posting..." : "Post to Event Strip"}
+                    onPress={handlePost}
+                    disabled={uploading}
+                    testID="moments.post"
+                  />
+                </View>
+              </>
             ) : mode === "detail" && selectedMoment ? (
               <ScrollView contentContainerStyle={styles.previewContent}>
                 {selectedMoment.signed_url ? (
@@ -508,7 +536,7 @@ export function MomentsModal({
               </ScrollView>
             )}
           </View>
-        </View>
+        </KeyboardOverlay>
       )}
       <ContentModerationSheet
         target={moderationTarget}
@@ -638,6 +666,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     fontSize: 12,
     color: colors.textSecondary,
+  },
+  previewScroll: {
+    flexShrink: 1,
+  },
+  previewFooter: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+    gap: spacing.md,
   },
   previewContent: {
     padding: spacing.lg,

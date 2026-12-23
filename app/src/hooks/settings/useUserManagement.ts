@@ -14,6 +14,7 @@ import {
   playHapticImpact,
 } from "@/utils/settings/settingsHelpers";
 import { reportError } from "@/utils/logger";
+import { getNameErrorMessage } from "@/utils/userName";
 
 interface UseUserManagementProps {
   currentUser: User | null;
@@ -132,7 +133,12 @@ export const useUserManagement = ({
       Alert.alert("Success", `Added ${user.name}!`);
     } catch (e) {
       playHapticError();
-      Alert.alert("Error", "Failed to add user");
+      const nameError = getNameErrorMessage(e);
+      Alert.alert(
+        nameError ? "Name Not Available" : "Error",
+        nameError ?? "Failed to add user. Please try again.",
+      );
+      if (nameError) return;
       reportError(e as Error, {
         scope: "useUserManagement",
         action: "add_user",

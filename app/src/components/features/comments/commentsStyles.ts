@@ -3,11 +3,7 @@ import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 
 export const commentsStyles = StyleSheet.create({
   container: {
-    flex: 1,
     backgroundColor: colors.background,
-  },
-  listContent: {
-    flexGrow: 1,
   },
   commentItem: {
     padding: spacing.md,
@@ -68,7 +64,6 @@ export const commentsStyles = StyleSheet.create({
     padding: spacing.xs,
   },
   emptyContainer: {
-    flex: 1,
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: spacing.xxl,

@@ -82,7 +82,7 @@ describe("useHomeActions", () => {
       activeEvent: { id: "e1" },
       eventPermissions: { canManageEvent: true },
       startEvent: jest.fn(async () => undefined),
-      eventActions: { openNamePrompt: jest.fn() },
+      eventActions: { openNamePrompt: jest.fn(), openPricePrompt: jest.fn() },
       beerCounts: [{ userId: "u1" }],
       selectRandomPayer: jest.fn(),
       showAdminRequired: jest.fn(),
@@ -100,10 +100,16 @@ describe("useHomeActions", () => {
     expect(props.selectRandomPayer).toHaveBeenCalledWith(props.beerCounts);
   });
 
-  it("starts a round, or asks for a profile or admin rights first", async () => {
+  /** Opens the price prompt and submits it with `price`. */
+  const startWithPrice = async (ok: any, price = 5.5): Promise<boolean> => {
+    ok.result.current.handleStartRound();
+    return ok.props.eventActions.openPricePrompt.mock.lastCall[0](price);
+  };
+
+  it("starts a round with the price, or asks for a profile or admin rights first", async () => {
     const ok = await setup();
-    await ok.result.current.handleStartRound();
-    expect(ok.props.startEvent).toHaveBeenCalledWith("Night Out", "day");
+    await expect(startWithPrice(ok)).resolves.toBe(true);
+    expect(ok.props.startEvent).toHaveBeenCalledWith("Night Out", "day", 5.5);
 
     const noUser = await setup({ currentUser: null });
     await noUser.result.current.handleStartRound();
@@ -121,19 +127,20 @@ describe("useHomeActions", () => {
       .fn()
       .mockRejectedValueOnce(new Error("NO_EVENT_CREDITS"))
       .mockResolvedValueOnce(undefined);
-    const { props, result } = await setup({ startEvent });
-    await result.current.handleStartRound();
+    const hook = await setup({ startEvent });
+    const { props } = hook;
+    await expect(startWithPrice(hook)).resolves.toBe(true);
     expect(alertSpy).not.toHaveBeenCalled();
     const retry = props.showPassRequired.mock.calls[0]?.[0] as () => void;
     retry();
     await waitFor(() => expect(startEvent).toHaveBeenCalledTimes(2));
+    expect(startEvent).toHaveBeenLastCalledWith("Night Out", "day", 5.5);
   });
 
   it("survives a retry whose paywall cannot be shown", async () => {
     const startEvent = jest.fn().mockRejectedValue(new Error("NO_EVENT_CREDITS"));
     const showPassRequired = jest.fn().mockImplementationOnce(() => undefined);
-    const { result } = await setup({ startEvent, showPassRequired });
-    await result.current.handleStartRound();
+    await startWithPrice(await setup({ startEvent, showPassRequired }));
     showPassRequired.mockImplementationOnce(() => {
       throw new Error("unmounted");
     });
@@ -142,10 +149,11 @@ describe("useHomeActions", () => {
   });
 
   it("reports any other start failure", async () => {
-    const { props, result } = await setup({
+    const hook = await setup({
       startEvent: jest.fn().mockRejectedValue(new Error("offline")),
     });
-    await result.current.handleStartRound();
+    const { props } = hook;
+    await expect(startWithPrice(hook)).resolves.toBe(false);
     expect(alertSpy).toHaveBeenCalledWith("Error", expect.stringContaining("start round"));
     expect(props.showPassRequired).not.toHaveBeenCalled();
   });
@@ -248,6 +256,43 @@ describe("useHomeEventData", () => {
     const before = result.current.refresh;
     await rerender({});
     expect(result.current.refresh).toBe(before);
+  });
+});
+
+describe("useHomeEventData", () => {
+  const members = (count: number) => [
+    { userId: "u1", name: "Lena", count, isAdmin: false },
+  ];
+  const setup = async (count: number) => {
+    mocked(beerService.getBeerCountByEventMembers).mockResolvedValue(members(count));
+    const { client, wrapper } = createWrapper();
+    const { result } = await renderHook(() => useHomeEventData("e1"), { wrapper });
+    await waitFor(() => expect(result.current.beerCounts).toHaveLength(1));
+    return { client, result };
+  };
+  afterEach(() => mocked(beerService.getBeerCountByEventMembers).mockResolvedValue([]));
+
+  it("names no leader before the first beer", async () => {
+    expect((await setup(0)).result.current.leaderInfo).toBeNull();
+    expect((await setup(1)).result.current.leaderInfo?.name).toBe("Lena");
+  });
+
+  it("shows the spinner for a pull only, not for a background refresh", async () => {
+    const { result } = await setup(1);
+    let answer: (value: unknown[]) => void = () => undefined;
+    const hang = () =>
+      mocked(beerService.getBeers).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+    hang();
+    await act(async () => result.current.refresh());
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => answer([]));
+    hang();
+    await act(async () => result.current.pullToRefresh());
+    expect(result.current.refreshing).toBe(true);
+    await act(async () => answer([]));
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
   });
 });
 

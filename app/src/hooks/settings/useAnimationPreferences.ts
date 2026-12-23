@@ -6,6 +6,11 @@ import { audioService } from "@/services/audio";
 
 export const useAnimationPreferences = () => {
   const [pourAnimationEnabled, setPourAnimationEnabled] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(!audioService.getMuted());
+
+  useEffect(() => {
+    audioService.ready.then(() => setAudioEnabled(!audioService.getMuted()));
+  }, []);
 
   useEffect(() => {
     AsyncStorage.getItem("enable_pour_animation").then((value) => {
@@ -22,18 +27,15 @@ export const useAnimationPreferences = () => {
   }, []);
 
   const toggleAudioMuted = useCallback((val: boolean) => {
+    setAudioEnabled(val);
     audioService.setMuted(!val);
     if (val) audioService.playPsst();
-  }, []);
-
-  const isAudioEnabled = useCallback(() => {
-    return !audioService.getMuted();
   }, []);
 
   return {
     pourAnimationEnabled,
     togglePourAnimation,
     toggleAudioMuted,
-    isAudioEnabled,
+    audioEnabled,
   };
 };

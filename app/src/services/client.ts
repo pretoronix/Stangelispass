@@ -4,6 +4,7 @@ import { Database } from "@/types/database.types";
 import Constants from "expo-constants";
 import { assertSupabaseConfigured } from "@/utils/preflight";
 import { logWarn } from "@/utils/logger";
+import { fetchWithTimeout } from "@/utils/timeoutFetch";
 import { ExpoSecureStoreAdapter } from "./storage";
 
 /**
@@ -59,6 +60,7 @@ function createNoopClient() {
       in: (..._args: any[]) => builder,
       or: (..._args: any[]) => builder,
       lt: (..._args: any[]) => builder,
+      ilike: (..._args: any[]) => builder,
       match: (..._args: any[]) => builder,
       filter: (..._args: any[]) => builder,
       order: (..._args: any[]) => builder,
@@ -106,6 +108,7 @@ try {
       persistSession: true,
       detectSessionInUrl: false,
     },
+    global: { fetch: fetchWithTimeout },
   });
 } catch (e) {
   const errorMessage = (e && (e as any).message) || e;

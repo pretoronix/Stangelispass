@@ -1,9 +1,12 @@
 import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { reportError } from "@/utils/logger";
 
 // Local bundled bottle-opening sound (no external CDN dependency).
 const PSST_SOUND_SOURCE: number = require("../../assets/audio/psst.m4a");
+
+const MUTED_KEY = "psst_sound_muted";
 
 type AudioPlayerLike = {
   play?: () => void;
@@ -16,11 +19,25 @@ type AudioPlayerLike = {
 class AudioService {
   private player: AudioPlayerLike | null = null;
   private isMuted: boolean = false;
+  private mutedChanged = false;
+  /** Resolves once the saved setting is in place. */
+  readonly ready: Promise<void>;
 
   constructor() {
+    this.ready = this.loadMuted();
     // Initial setup (skip on web to avoid Audio API errors)
     if (Platform.OS !== "web") {
       this.loadSound();
+    }
+  }
+
+  private async loadMuted() {
+    try {
+      const saved = await AsyncStorage.getItem(MUTED_KEY);
+      // A change made while loading wins.
+      if (saved !== null && !this.mutedChanged) this.isMuted = saved === "true";
+    } catch {
+      // Keep the default: sound on.
     }
   }
 
@@ -56,6 +73,7 @@ class AudioService {
     if (Platform.OS === "web") return;
     // Tactile punch fires even if sound is muted for silent bar nights.
     await this.triggerBeerHaptic();
+    await this.ready;
     if (this.isMuted || !this.player) return;
 
     try {
@@ -77,6 +95,14 @@ class AudioService {
 
   setMuted(muted: boolean) {
     this.isMuted = muted;
+    this.mutedChanged = true;
+    AsyncStorage.setItem(MUTED_KEY, String(muted)).catch((e) =>
+      reportError(new Error("Failed to save sound setting"), {
+        scope: "audio",
+        action: "save_muted",
+        metadata: { cause: e instanceof Error ? e.message : String(e) },
+      }),
+    );
   }
 
   getMuted() {

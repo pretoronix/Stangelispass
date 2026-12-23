@@ -7,7 +7,9 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useCommentCount } from "@/hooks/useCommentsQuery";
+import { useCommentCount, useComments } from "@/hooks/useCommentsQuery";
+import { useHiddenContent } from "@/hooks/useModeration";
+import { filterVisibleComments } from "@/services/moderation";
 import { colors, spacing, typography } from "@/lib/theme";
 import { labels } from "@/ui/labels";
 
@@ -25,7 +27,16 @@ export function CommentButton({
   onPress,
   isExpanded = false,
 }: CommentButtonProps) {
-  const { data: count = 0, isLoading } = useCommentCount(beerId);
+  const { data: total = 0, isLoading } = useCommentCount(beerId);
+  // The server counts hidden comments too. Only who hides some needs the list.
+  const hidden = useHiddenContent();
+  const hidesSome =
+    hidden.blockedUserIds.length + hidden.reportedCommentIds.length > 0;
+  const { data: comments } = useComments(beerId, hidesSome && total > 0);
+  const count =
+    hidesSome && comments
+      ? filterVisibleComments(comments, hidden).length
+      : total;
 
   return (
     <TouchableOpacity

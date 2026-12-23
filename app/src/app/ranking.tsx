@@ -43,7 +43,7 @@ export default function RankingScreen() {
   // Live updates come through the shared query cache: the Home tab holds the
   // realtime subscription. Supabase channels are shared by name, so a second
   // subscription here would conflict with it.
-  const { beerCounts, leaderInfo, loading, refreshing, refresh } =
+  const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
     useHomeEventData(activeEvent?.id);
   const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
   const [moderationTarget, setModerationTarget] =
@@ -107,7 +107,7 @@ export default function RankingScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={refresh}
+            onRefresh={pullToRefresh}
             tintColor={colors.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
           />

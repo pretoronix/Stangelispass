@@ -2,6 +2,7 @@ import { supabase } from "../client";
 import { Beer } from "../types";
 import type { BadgeType } from "../achievements";
 import { isMissingTableError } from "../helpers";
+import { isTimeoutError } from "@/utils/timeoutFetch";
 import { logMissingTable } from "./beerUtils";
 
 const fetchOwnedBadges = async (
@@ -13,6 +14,7 @@ const fetchOwnedBadges = async (
       .select("badge_type")
       .eq("user_id", userId);
     if (error) {
+      if (isTimeoutError(error)) throw error;
       if (isMissingTableError(error)) {
         logMissingTable("achievements", "Skipping badge diff (expected)");
       }
@@ -20,6 +22,7 @@ const fetchOwnedBadges = async (
     }
     return new Set((data || []).map((b: any) => b.badge_type as BadgeType));
   } catch (e: any) {
+    if (isTimeoutError(e)) throw e;
     if (isMissingTableError(e)) {
       logMissingTable("achievements", "Skipping badge diff (expected)");
     }
@@ -27,11 +30,20 @@ const fetchOwnedBadges = async (
   }
 };
 
+/**
+ * Logs one beer. With a `beerId`, repeating the call (lost answer) cannot log
+ * it twice: `alreadySaved` tells that an earlier try had stored it.
+ */
 export const addBeer = async (
   userId: string,
   addedBy: string,
   eventId: string,
-): Promise<{ beer: Beer | null; newBadges: BadgeType[] }> => {
+  beerId?: string,
+): Promise<{
+  beer: Beer | null;
+  newBadges: BadgeType[];
+  alreadySaved?: boolean;
+}> => {
   if (!userId) {
     throw new Error("userId is required to log a beer");
   }
@@ -44,10 +56,12 @@ export const addBeer = async (
 
   // Snapshot owned badges before insert so we can diff what the server trigger
   // (`award_achievements_on_insert`) awards during this insert.
+  // A server that does not even answer this gets no insert.
   const ownedBefore = await fetchOwnedBadges(userId);
 
   const { data: newBeer, error } = await (supabase.from("beers") as any)
     .insert({
+      ...(beerId ? { id: beerId } : null),
       user_id: userId,
       added_by: addedBy,
       event_id: eventId,
@@ -60,6 +74,13 @@ export const addBeer = async (
       logMissingTable("beers", "addBeer skipped (expected)");
       return { beer: null, newBadges: [] };
     }
+    if (beerId && error.code === "23505") {
+      return {
+        beer: { id: beerId } as Beer,
+        newBadges: [],
+        alreadySaved: true,
+      };
+    }
     throw error;
   }
 
@@ -70,7 +91,10 @@ export const addBeer = async (
     );
   }
 
-  const ownedAfter = ownedBefore ? await fetchOwnedBadges(userId) : null;
+  // The beer is stored: from here on nothing may report a failure.
+  const ownedAfter = ownedBefore
+    ? await fetchOwnedBadges(userId).catch(() => null)
+    : null;
   const newBadges: BadgeType[] =
     ownedBefore && ownedAfter
       ? [...ownedAfter].filter((b) => !ownedBefore.has(b))

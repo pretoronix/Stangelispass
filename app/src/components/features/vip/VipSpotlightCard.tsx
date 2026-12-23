@@ -14,6 +14,7 @@ import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import {
   VIP_TITLE_PRESETS,
   addVipQuote,
@@ -41,8 +42,12 @@ interface VipSpotlightCardProps {
   vipUserId?: string | null;
   vipTitle?: string | null;
   members: VipMemberOption[];
+  /** Changes with every pull to refresh and reloads the quotes. */
+  refreshKey?: number;
   onVipUpdated?: () => void;
 }
+
+const QUOTE_WALL_REFRESH_MS = 15_000;
 
 export function VipSpotlightCard({
   eventId,
@@ -51,6 +56,7 @@ export function VipSpotlightCard({
   vipUserId,
   vipTitle,
   members,
+  refreshKey = 0,
   onVipUpdated,
 }: VipSpotlightCardProps) {
   const [quotes, setQuotes] = useState<VipQuote[]>([]);
@@ -88,7 +94,15 @@ export function VipSpotlightCard({
 
   useEffect(() => {
     loadQuotes();
-  }, [loadQuotes]);
+  }, [loadQuotes, refreshKey]);
+
+  // Quotes of the others: there is no realtime feed for them.
+  useEffect(() => {
+    if (!expanded) return;
+    loadQuotes();
+    const timer = setInterval(loadQuotes, QUOTE_WALL_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [expanded, loadQuotes]);
 
   const handleSelectVip = async (memberId: string | null) => {
     if (!currentUserId) return;
@@ -225,6 +239,8 @@ export function VipSpotlightCard({
                     onPress={handleAddQuote}
                     disabled={submitting || !quoteInput.trim()}
                     testID="vip.quote_submit"
+                    accessibilityRole="button"
+                    accessibilityLabel="Send quote"
                   >
                     <Ionicons
                       name="send"
@@ -305,7 +321,7 @@ export function VipSpotlightCard({
         animationType="slide"
         onRequestClose={() => setShowPicker(false)}
       >
-        <View style={styles.overlay}>
+        <KeyboardOverlay style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>👑 VIP Spotlight</Text>
@@ -353,7 +369,10 @@ export function VipSpotlightCard({
               maxLength={40}
             />
 
-            <ScrollView style={styles.memberList}>
+            <ScrollView
+              style={styles.memberList}
+              keyboardShouldPersistTaps="handled"
+            >
               {members.map((m) => (
                 <Pressable
                   key={m.userId}
@@ -382,7 +401,7 @@ export function VipSpotlightCard({
               />
             )}
           </View>
-        </View>
+        </KeyboardOverlay>
       </Modal>
       <ContentModerationSheet
         target={moderationTarget}
@@ -570,6 +589,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceLight,
   },
   memberList: {
+    flexShrink: 1,
     maxHeight: 240,
   },
   memberRow: {

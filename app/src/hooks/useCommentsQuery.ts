@@ -6,7 +6,8 @@ import {
   updateComment,
   deleteComment,
 } from "@/services/comments";
-import type { CommentInput, CommentUpdate } from "@/services/types";
+import type { CommentInput, CommentUpdate, User } from "@/services/types";
+import { isTimeoutError } from "@/utils/timeoutFetch";
 
 /**
  * React Query hooks for comments operations
@@ -53,6 +54,8 @@ export function useAddComment() {
 
   return useMutation({
     mutationFn: (input: CommentInput) => addComment(input),
+    // Waiting for a silent server a second time helps nobody.
+    retry: (failures, error) => failures < 1 && !isTimeoutError(error),
 
     // Optimistic update
     onMutate: async (input) => {
@@ -76,7 +79,9 @@ export function useAddComment() {
           text: input.text,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-          // User data will be filled by real response
+          user: queryClient
+            .getQueryData<User[]>(["users"])
+            ?.find((user) => user.id === input.user_id),
         };
         return [...old, optimisticComment];
       });
@@ -101,6 +106,8 @@ export function useAddComment() {
         } else {
           queryClient.setQueryData(queryKey, data);
         }
+        // The comment may have been stored although the answer is missing.
+        if (isTimeoutError(error)) queryClient.invalidateQueries({ queryKey });
       }
     },
 

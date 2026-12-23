@@ -50,6 +50,8 @@ export function CommentItem({
                 onDelete(comment.id, comment.user?.name || "this user")
               }
               style={styles.deleteButton}
+              accessibilityRole="button"
+              accessibilityLabel="Delete comment"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Ionicons name="trash-outline" size={16} color={colors.error} />

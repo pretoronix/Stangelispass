@@ -194,6 +194,8 @@ jest.mock("@/hooks/home/useScanHandler", () => ({
 jest.mock("@/hooks/home/useEventActions", () => ({
   useEventActions: jest.fn(() => ({
     openNamePrompt: jest.fn(),
+    // Submits the price prompt at once.
+    openPricePrompt: (submit: (price: number) => void) => submit(5),
     showStartRoundPrompt: false,
     pendingAction: null,
     startRoundName: "",

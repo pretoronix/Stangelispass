@@ -162,6 +162,8 @@ export type Comment = {
 };
 
 export type CommentInput = {
+  /** Client-generated; sending it again cannot store a second comment. */
+  id?: string;
   beer_id: string;
   user_id: string;
   text: string;

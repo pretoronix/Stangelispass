@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { colors, spacing, borderRadius } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import {
   PASS_TYPES,
   PASS_TYPE_LABELS,
@@ -22,6 +23,8 @@ interface StartEventModalProps {
   passType: PassType;
   onChangeEventName: (name: string) => void;
   onChangePassType: (type: PassType) => void;
+  beerPrice: string;
+  onChangeBeerPrice: (price: string) => void;
   onCancel: () => void;
   onStart: () => void;
 }
@@ -32,6 +35,8 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
   passType,
   onChangeEventName,
   onChangePassType,
+  beerPrice,
+  onChangeBeerPrice,
   onCancel,
   onStart,
 }) => {
@@ -46,7 +51,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={styles.modalOverlay}>
+      <KeyboardOverlay style={styles.modalOverlay}>
         <View style={styles.modalCard}>
           <Text style={styles.modalTitle}>Start New Event</Text>
           <TextInput
@@ -56,6 +61,17 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
             value={eventName}
             onChangeText={onChangeEventName}
             maxLength={120}
+          />
+          <Text style={styles.inputLabel}>Beer Price (CHF):</Text>
+          <TextInput
+            testID="start_event.price"
+            accessibilityLabel="Beer price in CHF"
+            style={styles.input}
+            placeholder="5.00"
+            placeholderTextColor={colors.textMuted}
+            value={beerPrice}
+            onChangeText={onChangeBeerPrice}
+            keyboardType="decimal-pad"
           />
           <View style={styles.passTypeRow}>
             {PASS_TYPES.map((type) => (
@@ -96,7 +112,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
             />
           </View>
         </View>
-      </View>
+      </KeyboardOverlay>
     </Modal>
   );
 };
@@ -131,6 +147,11 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 17,
     marginBottom: spacing.md,
+  },
+  inputLabel: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    marginBottom: spacing.xs,
   },
   passTypeRow: {
     flexDirection: "row",

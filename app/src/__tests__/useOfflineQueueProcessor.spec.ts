@@ -59,7 +59,12 @@ describe("useOfflineQueueProcessor", () => {
       {
         id: "mutation-1",
         type: "addBeer",
-        data: { userId: "user-1", addedBy: "user-2", eventId: "event-1" },
+        data: {
+          userId: "user-1",
+          addedBy: "user-2",
+          eventId: "event-1",
+          beerId: "id-1",
+        },
         timestamp: Date.now(),
       },
       {
@@ -88,7 +93,12 @@ describe("useOfflineQueueProcessor", () => {
     });
 
     await waitFor(() => {
-      expect(addBeer).toHaveBeenCalledWith("user-1", "user-2", "event-1");
+      expect(addBeer).toHaveBeenCalledWith(
+        "user-1",
+        "user-2",
+        "event-1",
+        "id-1",
+      );
       expect(removeBeer).toHaveBeenCalledWith("beer-1");
     });
 
@@ -143,7 +153,13 @@ describe("useOfflineQueueProcessor", () => {
       });
       await syncLocalBeer();
       expect(findRoundRunningAt).toHaveBeenCalledWith(loggedAt);
-      expect(addBeer).toHaveBeenCalledWith("user-1", "user-1", "event-9");
+      // Queued by an older version, without a beer id.
+      expect(addBeer).toHaveBeenCalledWith(
+        "user-1",
+        "user-1",
+        "event-9",
+        undefined,
+      );
     });
 
     it("are given up when no round was running", async () => {

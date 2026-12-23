@@ -109,7 +109,7 @@ export default function LegendsScreen() {
               />
             )}
             {entries.length > 0 && visibleEntries.length === 0 ? (
-              <View style={styles.centered}>
+              <View style={[styles.centered, styles.noMatch]}>
                 <Text style={styles.errorText}>
                   No rounds match your search.
                 </Text>
@@ -163,6 +163,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: spacing.xl,
+  },
+  // At the top: the keyboard of the search field covers the lower half.
+  noMatch: {
+    justifyContent: "flex-start",
   },
   errorText: {
     ...typography.subtitle,

@@ -28,6 +28,21 @@ describe("services/audio", () => {
     expect(reportError).toHaveBeenCalled();
   });
 
+  test("keeps the sound setting across a restart", async () => {
+    let storage = require("@react-native-async-storage/async-storage");
+    storage = storage.default ?? storage;
+    require("@/services/audio").audioService.setMuted(true);
+    expect(storage.setItem).toHaveBeenCalledWith("psst_sound_muted", "true");
+
+    jest.resetModules();
+    let restarted = require("@react-native-async-storage/async-storage");
+    restarted = restarted.default ?? restarted;
+    restarted.getItem.mockResolvedValueOnce("true");
+    const { audioService } = require("@/services/audio");
+    await audioService.ready;
+    expect(audioService.getMuted()).toBe(true);
+  });
+
   test("playPsst skips sound when muted but still triggers haptic punch", async () => {
     const expoAudio = require("expo-audio");
     const Haptics = require("expo-haptics");

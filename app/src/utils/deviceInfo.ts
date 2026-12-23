@@ -94,9 +94,20 @@ export async function shouldShowAnimations(): Promise<boolean> {
   }
 }
 
+const preferenceListeners = new Set<() => void>();
+
+/** Calls `listener` after every saved change; returns the unsubscribe. */
+export function onAnimationPreferenceChange(listener: () => void) {
+  preferenceListeners.add(listener);
+  return () => {
+    preferenceListeners.delete(listener);
+  };
+}
+
 export async function setAnimationPreference(enabled: boolean): Promise<void> {
   try {
     await AsyncStorage.setItem("enable_pour_animation", String(enabled));
+    preferenceListeners.forEach((listener) => listener());
   } catch (error) {
     reportError(new Error("Failed to save animation preference"), {
       scope: "deviceInfo",

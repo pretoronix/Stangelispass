@@ -72,7 +72,7 @@ export function SelectedUserCard({
         />
         {showParticipantQr && (
           <Button
-            title="Participant QR (Organizer Scan)"
+            title="Participant QR"
             icon="qr-code"
             variant="ghost"
             testID={labels.add.participantQr.testID}
@@ -88,10 +88,7 @@ export function SelectedUserCard({
 
 const styles = StyleSheet.create({
   selectedCard: {
-    position: "absolute",
-    bottom: spacing.md,
-    left: spacing.md,
-    right: spacing.md,
+    marginTop: spacing.sm,
     padding: spacing.lg,
     elevation: 10,
     shadowColor: "#000",

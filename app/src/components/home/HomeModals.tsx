@@ -79,6 +79,7 @@ export function HomeModals({
       {/* Start Round / Join Event Prompt */}
       <StartRoundPrompt
         visible={eventActions.showStartRoundPrompt}
+        asksForName={eventActions.asksForName}
         pendingAction={eventActions.pendingAction}
         startRoundName={eventActions.startRoundName}
         setStartRoundName={eventActions.setStartRoundName}

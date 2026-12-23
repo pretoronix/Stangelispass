@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import { useBlockUser, useReportContent } from "@/hooks/useModeration";
 import {
   REPORT_REASONS,
@@ -78,6 +80,8 @@ export function ContentModerationSheet({
   const [step, setStep] = useState<Step>({ kind: "menu" });
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState("");
+  const scrollRef = useRef<ScrollView>(null);
+  const noteFocused = useRef(false);
   const reportMutation = useReportContent();
   const blockMutation = useBlockUser();
 
@@ -172,8 +176,19 @@ export function ContentModerationSheet({
       onRequestClose={onClose}
       testID="moderation-sheet"
     >
+      <KeyboardOverlay>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.sheet}
+        contentContainerStyle={styles.sheetContent}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+        // The keyboard makes the sheet smaller: keep note and button in view.
+        onLayout={() => {
+          if (noteFocused.current) scrollRef.current?.scrollToEnd();
+        }}
+      >
         {step.kind === "menu" ? (
           <>
             <Text style={styles.title}>{target.userName}</Text>
@@ -274,6 +289,12 @@ export function ContentModerationSheet({
               placeholderTextColor={colors.textMuted}
               value={note}
               onChangeText={setNote}
+              onFocus={() => {
+                noteFocused.current = true;
+              }}
+              onBlur={() => {
+                noteFocused.current = false;
+              }}
               maxLength={500}
               multiline
               testID="moderation-note"
@@ -291,7 +312,8 @@ export function ContentModerationSheet({
             />
           </>
         )}
-      </View>
+      </ScrollView>
+      </KeyboardOverlay>
     </Modal>
   );
 }
@@ -329,11 +351,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
   },
   sheet: {
+    flexGrow: 0,
     backgroundColor: colors.surface,
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
     borderTopLeftRadius: borderRadius.lg,
     borderTopRightRadius: borderRadius.lg,
+  },
+  sheetContent: {
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
     gap: spacing.sm,
   },
   title: {

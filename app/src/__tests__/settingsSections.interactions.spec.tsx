@@ -464,6 +464,8 @@ it("StartEventModal selects a pass type", async () => {
   const onChangePassType = jest.fn();
   await render(
     <StartEventModal
+      beerPrice="5.00"
+      onChangeBeerPrice={jest.fn()}
       visible
       eventName=""
       passType="day"

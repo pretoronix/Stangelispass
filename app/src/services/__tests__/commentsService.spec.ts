@@ -93,6 +93,15 @@ describe("services/comments", () => {
     ]);
   });
 
+  it("treats a comment that is already stored as saved", async () => {
+    const input = { id: "c1", beer_id: "b1", user_id: "u1", text: "Prost" };
+    const duplicate = { code: "23505", message: "duplicate key" };
+    respond({ error: duplicate });
+    await expect(addComment(input)).resolves.toMatchObject({ id: "c1" });
+    respond({ error: denied });
+    await expect(addComment(input)).rejects.toBe(denied);
+  });
+
   it("rejects invalid comments before any request", async () => {
     await expect(
       addComment({ beer_id: "b1", user_id: "u1", text: "   " }),

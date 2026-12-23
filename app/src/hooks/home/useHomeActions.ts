@@ -2,12 +2,13 @@ import { useCallback } from "react";
 import { Platform, Alert, Share } from "react-native";
 import { reportError } from "@/utils/logger";
 import { buildRoundBillText } from "@/utils/roundBill";
+import { getStartFailureMessage } from "@/utils/startRound";
 
 interface UseHomeActionsProps {
   currentUser: any;
   activeEvent: any;
   eventPermissions: any;
-  startEvent: (name: string, type: string) => Promise<void>;
+  startEvent: (name: string, type: string, beerPrice: number) => Promise<void>;
   eventActions: any;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
@@ -77,7 +78,30 @@ export function useHomeActions({
     }
   }, [activeEvent, beerCounts, showNoActiveRound]);
 
-  const handleStartRound = useCallback(async (): Promise<void> => {
+  /** Resolves to true when the price prompt may close. */
+  const startRound = useCallback(
+    async (beerPrice: number): Promise<boolean> => {
+      try {
+        await startEvent("Night Out", "day", beerPrice);
+        return true;
+      } catch (e) {
+        if ((e as Error)?.message === "NO_EVENT_CREDITS") {
+          showPassRequired(() => {
+            startRound(beerPrice).catch(() => undefined);
+          });
+          return true;
+        }
+        Alert.alert(
+          "Error",
+          getStartFailureMessage(e, "Failed to start round. Please try again."),
+        );
+        return false;
+      }
+    },
+    [startEvent, showPassRequired],
+  );
+
+  const handleStartRound = useCallback(() => {
     if (!currentUser) {
       eventActions.openNamePrompt("start_round");
       return;
@@ -86,24 +110,13 @@ export function useHomeActions({
       showAdminRequired("Only admins can start a round and invite others.");
       return;
     }
-    try {
-      await startEvent("Night Out", "day");
-    } catch (_e) {
-      if ((_e as Error)?.message === "NO_EVENT_CREDITS") {
-        showPassRequired(() => {
-          handleStartRound().catch(() => undefined);
-        });
-        return;
-      }
-      Alert.alert("Error", "Failed to start round. Please try again.");
-    }
+    eventActions.openPricePrompt(startRound);
   }, [
     currentUser,
     eventActions,
     eventPermissions.canManageEvent,
-    startEvent,
     showAdminRequired,
-    showPassRequired,
+    startRound,
   ]);
 
   return {

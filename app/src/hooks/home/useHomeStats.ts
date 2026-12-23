@@ -7,6 +7,7 @@ import {
 } from "@/utils/home/homeHelpers";
 import { User, Event } from "@/services/supabase";
 import { useIapProducts } from "@/hooks/iap/useIapProducts";
+import { isRoundExpired } from "@/utils/roundExpiry";
 
 interface UseHomeStatsParams {
   activeEvent: Event | null;
@@ -38,6 +39,10 @@ export function useHomeStats({
     () => getEventDurationLabel(activeEvent?.pass_type),
     [activeEvent?.pass_type],
   );
+  // Not memoized: it depends on the clock.
+  const roundStatusLabel = isRoundExpired(activeEvent)
+    ? "Expired. Please end this round."
+    : activeEventDurationLabel;
 
   const currentUserStats = useMemo(
     () => beerCounts.find((b) => b.userId === currentUser?.id),
@@ -52,7 +57,7 @@ export function useHomeStats({
   return {
     totalBill,
     startRoundPriceLabel,
-    activeEventDurationLabel,
+    activeEventDurationLabel: roundStatusLabel,
     bacStats,
     roundHasBeers: totalBeers > 0 || queuedBeers > 0,
   };

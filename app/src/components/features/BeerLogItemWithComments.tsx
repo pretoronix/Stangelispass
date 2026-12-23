@@ -1,11 +1,5 @@
-import React, { useRef, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Animated,
-} from "react-native";
+import React, { useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
 import { CommentButton } from "./CommentButton";
@@ -31,24 +25,8 @@ export function BeerLogItemWithComments({
   onDelete,
 }: BeerLogItemWithCommentsProps) {
   const [commentsExpanded, setCommentsExpanded] = useState(false);
-  const animation = useRef(new Animated.Value(0)).current;
 
-  const toggleComments = () => {
-    const toValue = commentsExpanded ? 0 : 1;
-    setCommentsExpanded(!commentsExpanded);
-
-    Animated.spring(animation, {
-      toValue,
-      useNativeDriver: false,
-      damping: 20,
-      stiffness: 200,
-    }).start();
-  };
-
-  const heightInterpolate = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 400], // Max height for comments section
-  });
+  const toggleComments = () => setCommentsExpanded((expanded) => !expanded);
 
   const isOptimistic = beer.id.startsWith("temp-");
   const canDelete =
@@ -77,6 +55,8 @@ export function BeerLogItemWithComments({
         {canDelete && !isOptimistic && (
           <TouchableOpacity
             onPress={() => onDelete?.(beer.id)}
+            accessibilityRole="button"
+            accessibilityLabel="Remove beer"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Ionicons name="trash-outline" size={20} color={colors.error} />
@@ -92,17 +72,13 @@ export function BeerLogItemWithComments({
       />
 
       {/* Expandable Comments Section */}
-      <Animated.View style={{ height: heightInterpolate, overflow: "hidden" }}>
-        {commentsExpanded && (
-          <View style={styles.commentsContainer}>
-            <CommentsList
-              beerId={beer.id}
-              currentUserId={currentUserId}
-              currentUserIsAdmin={currentUserIsAdmin}
-            />
-          </View>
-        )}
-      </Animated.View>
+      {commentsExpanded && (
+        <CommentsList
+          beerId={beer.id}
+          currentUserId={currentUserId}
+          currentUserIsAdmin={currentUserIsAdmin}
+        />
+      )}
 
       {/* Optimistic Indicator */}
       {isOptimistic && (
@@ -150,10 +126,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textMuted,
   },
-  commentsContainer: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+
   optimisticIndicator: {
     position: "absolute",
     top: spacing.sm,

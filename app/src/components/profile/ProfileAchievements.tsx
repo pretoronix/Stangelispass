@@ -17,9 +17,6 @@ export function ProfileAchievements({
         achievements.map((ach) => (
           <View key={ach.id} style={styles.badgeItem}>
             <BadgeIcon type={ach.badge_type} size={60} />
-            <Text style={styles.badgeName}>
-              {ach.badge_type.replace(/_/g, " ")}
-            </Text>
           </View>
         ))
       ) : (
@@ -40,12 +37,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: spacing.md,
   },
-  badgeName: {
-    ...typography.caption,
-    textAlign: "center",
-    marginTop: 4,
-    textTransform: "capitalize",
-  },
+
   emptyText: {
     ...typography.body,
     color: colors.textMuted,

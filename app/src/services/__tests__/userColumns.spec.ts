@@ -53,6 +53,7 @@ it.each([
 it("addUser asks for the public columns and counts by id", async () => {
   await addUser("Bob");
   expect(mockSelect.mock.calls).toEqual([
+    ["name"],
     ["id", { count: "exact", head: true }],
     [PUBLIC_USER_COLUMNS],
   ]);
