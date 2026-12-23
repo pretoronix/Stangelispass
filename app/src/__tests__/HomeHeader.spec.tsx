@@ -65,6 +65,12 @@ describe("HomeHeader (responsible drinking)", () => {
     expect(screen.getByText("30.00 CHF")).toBeTruthy();
   });
 
+  it("puts Scan first, so it is visible without swiping", async () => {
+    const screen = await render(<HomeHeader {...props} />);
+    const [first] = screen.getAllByTestId(/^home\./);
+    expect(first?.props.testID).toBe("home.scan");
+  });
+
   it("offers the bill during a round only", async () => {
     const onShareBill = jest.fn();
     const screen = await render(

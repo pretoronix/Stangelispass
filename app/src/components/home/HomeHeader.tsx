@@ -86,8 +86,17 @@ export function HomeHeader({
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={styles.bannerActionsRow}
             contentContainerStyle={styles.bannerActions}
           >
+            <Button
+              title="Scan"
+              testID={labels.home.scan.testID}
+              accessibilityLabel={labels.home.scan.accessibilityLabel}
+              onPress={onScan}
+              icon="qr-code"
+              style={styles.scanButton}
+            />
             <Button
               title="Who Pays?"
               testID={labels.home.whoPays.testID}
@@ -116,14 +125,6 @@ export function HomeHeader({
               icon="download-outline"
               variant="ghost"
               style={styles.exportButton}
-            />
-            <Button
-              title="Scan"
-              testID={labels.home.scan.testID}
-              accessibilityLabel={labels.home.scan.accessibilityLabel}
-              onPress={onScan}
-              icon="qr-code"
-              style={styles.scanButton}
             />
             <Button
               title="End"

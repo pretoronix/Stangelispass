@@ -207,13 +207,11 @@ export const homeScreenStyles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: borderRadius.lg,
     marginBottom: spacing.md,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    gap: spacing.md,
     width: "100%",
   },
   eventInfo: {
-    flex: 1,
+    width: "100%",
   },
   activeEventName: {
     ...typography.headline,
@@ -223,6 +221,9 @@ export const homeScreenStyles = StyleSheet.create({
     ...typography.caption,
     color: colors.primary,
     opacity: 0.8,
+  },
+  bannerActionsRow: {
+    width: "100%",
   },
   bannerActions: {
     flexDirection: "row",
