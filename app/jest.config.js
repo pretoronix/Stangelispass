@@ -7,6 +7,10 @@ process.env.TZ = process.env.TZ || 'Europe/Zurich';
 
 module.exports = {
     preset: 'jest-expo',
+    // Without a cache, as in CI, the first render of a lazily loaded React Native
+    // component (e.g. Modal) is compiled inside the running test. That can exceed
+    // the default 5 s on a slow runner.
+    testTimeout: 15000,
     setupFiles: ['<rootDir>/jest/setupEnv.js'],
     setupFilesAfterEnv: ['<rootDir>/jest-setup.js'],
     coverageReporters: ['text', 'json-summary', 'lcov'],
