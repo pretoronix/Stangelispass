@@ -9,7 +9,12 @@
   other people are added or removed by tapping their name, at most 5 lines. A shown person keeps their
   colour when the ranking changes.
 - **Split:** one horizontal bar per person with count and percentage of the round.
-- Below three beers both views show a short hint instead of a chart.
+- **Lead line** (added on request), in every view: "Anna has led since 21:40 · 3 lead changes". The lead
+  changes only when someone overtakes; on a tie whoever got there first stays ahead, as on the server.
+  Hidden below three beers, from 1000 beers on, and while it would contradict the trophy.
+- **Who led when** (added on request), below the timeline: one row per person who has led, with horizontal
+  bars on the round's time axis. Hidden while the lead has never changed.
+- Below three beers Timeline and Split show a short hint instead of a chart.
 - The responsible-drinking notice stays in every view.
 
 **Non-goals:** any pace figure (beers per hour, "fastest"; ADR 0010), several rounds, the public

@@ -8,16 +8,18 @@ import {
 } from "react-native";
 import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
 import { format } from "date-fns";
-import { useBeersQuery } from "@/hooks/useBeersQuery";
+import { useBeersQuery } from "@/hooks/query";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import {
   MAX_LINES,
+  axisTimeFormat,
   buildTimeline,
   spreadLabels,
   type TimelinePoint,
   type TimelineSlots,
 } from "@/utils/rankingCharts";
 import type { UserBeerCount } from "@/utils/home/homeEventData";
+import { RankingLeadHistory } from "./RankingLeadHistory";
 import { RankingChartHint } from "./RankingChartHint";
 
 /** Checked for colour blindness in this order on `colors.surface`. */
@@ -27,7 +29,6 @@ const HEIGHT = 240;
 const PLOT = { top: 12, right: 104, bottom: 28, left: 28 };
 const LABEL_GAP = 16;
 const MAX_NAME_LENGTH = 9;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const shortName = (name: string) => {
   const chars = Array.from(name);
@@ -106,122 +107,125 @@ export function RankingTimeline({
     PLOT.top,
     plotBottom,
   );
-  const timeFormat = end - start < DAY_MS ? "HH:mm" : "d MMM";
+  const timeFormat = axisTimeFormat(start, end);
   const isFull = lines.length >= MAX_LINES;
 
   return (
-    <View style={styles.card} testID="ranking.timeline">
-      <Text style={styles.title}>Beers over time</Text>
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`Beers over time. ${lines
-          .map((line) => `${line.name} ${line.total}`)
-          .join(", ")}`}
-      >
-        <Svg width={width} height={HEIGHT}>
-          {ticks.map((tick) => (
-            <React.Fragment key={tick}>
-              <Line
-                x1={PLOT.left}
-                x2={plotRight}
-                y1={y(tick)}
-                y2={y(tick)}
-                stroke={colors.surfaceLight}
-                strokeWidth={1}
-              />
-              <SvgText
-                x={PLOT.left - 8}
-                y={y(tick) + 4}
-                fill={colors.textMuted}
-                fontSize={12}
-                textAnchor="end"
-              >
-                {tick}
-              </SvgText>
-            </React.Fragment>
-          ))}
-          <SvgText
-            x={PLOT.left}
-            y={HEIGHT - 8}
-            fill={colors.textMuted}
-            fontSize={12}
-          >
-            {format(start, timeFormat)}
-          </SvgText>
-          <SvgText
-            x={plotRight}
-            y={HEIGHT - 8}
-            fill={colors.textMuted}
-            fontSize={12}
-            textAnchor="end"
-          >
-            {format(end, timeFormat)}
-          </SvgText>
-          {lines.map((line, i) => {
-            const labelY = labelPositions[i] ?? y(line.total);
-            return (
-              <React.Fragment key={line.userId}>
-                <Path
-                  testID={`ranking.timeline.line.${line.userId}`}
-                  d={stepPath(line.points)}
-                  stroke={line.color}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-                <Circle
-                  cx={plotRight + 10}
-                  cy={labelY}
-                  r={4}
-                  fill={line.color}
+    <>
+      <View style={styles.card} testID="ranking.timeline">
+        <Text style={styles.title}>Beers over time</Text>
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`Beers over time. ${lines
+            .map((line) => `${line.name} ${line.total}`)
+            .join(", ")}`}
+        >
+          <Svg width={width} height={HEIGHT}>
+            {ticks.map((tick) => (
+              <React.Fragment key={tick}>
+                <Line
+                  x1={PLOT.left}
+                  x2={plotRight}
+                  y1={y(tick)}
+                  y2={y(tick)}
+                  stroke={colors.surfaceLight}
+                  strokeWidth={1}
                 />
                 <SvgText
-                  x={plotRight + 18}
-                  y={labelY + 4}
-                  fill={colors.textPrimary}
+                  x={PLOT.left - 8}
+                  y={y(tick) + 4}
+                  fill={colors.textMuted}
                   fontSize={12}
+                  textAnchor="end"
                 >
-                  {`${shortName(line.name)} ${line.total}`}
+                  {tick}
                 </SvgText>
               </React.Fragment>
+            ))}
+            <SvgText
+              x={PLOT.left}
+              y={HEIGHT - 8}
+              fill={colors.textMuted}
+              fontSize={12}
+            >
+              {format(start, timeFormat)}
+            </SvgText>
+            <SvgText
+              x={plotRight}
+              y={HEIGHT - 8}
+              fill={colors.textMuted}
+              fontSize={12}
+              textAnchor="end"
+            >
+              {format(end, timeFormat)}
+            </SvgText>
+            {lines.map((line, i) => {
+              const labelY = labelPositions[i] ?? y(line.total);
+              return (
+                <React.Fragment key={line.userId}>
+                  <Path
+                    testID={`ranking.timeline.line.${line.userId}`}
+                    d={stepPath(line.points)}
+                    stroke={line.color}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                  <Circle
+                    cx={plotRight + 10}
+                    cy={labelY}
+                    r={4}
+                    fill={line.color}
+                  />
+                  <SvgText
+                    x={plotRight + 18}
+                    y={labelY + 4}
+                    fill={colors.textPrimary}
+                    fontSize={12}
+                  >
+                    {`${shortName(line.name)} ${line.total}`}
+                  </SvgText>
+                </React.Fragment>
+              );
+            })}
+          </Svg>
+        </View>
+        <View style={styles.chips}>
+          {counts.map(({ userId, name }) => {
+            const slot = slots.indexOf(userId);
+            const selected = slot !== -1;
+            const disabled = !selected && isFull;
+            return (
+              <Pressable
+                key={userId}
+                testID={`ranking.timeline.toggle.${userId}`}
+                onPress={() => onToggle(userId)}
+                disabled={disabled}
+                accessibilityRole="checkbox"
+                accessibilityLabel={name}
+                accessibilityState={{ checked: selected, disabled }}
+                style={[
+                  styles.chip,
+                  selected && { borderColor: LINE_COLORS[slot] },
+                  disabled && styles.chipDisabled,
+                ]}
+              >
+                <Text style={styles.chipText} numberOfLines={1}>
+                  {name}
+                </Text>
+              </Pressable>
             );
           })}
-        </Svg>
+        </View>
+        {isFull && counts.length > MAX_LINES && (
+          <Text style={styles.note}>
+            Up to {MAX_LINES} people. Tap one to remove them.
+          </Text>
+        )}
       </View>
-      <View style={styles.chips}>
-        {counts.map(({ userId, name }) => {
-          const slot = slots.indexOf(userId);
-          const selected = slot !== -1;
-          const disabled = !selected && isFull;
-          return (
-            <Pressable
-              key={userId}
-              testID={`ranking.timeline.toggle.${userId}`}
-              onPress={() => onToggle(userId)}
-              disabled={disabled}
-              accessibilityRole="checkbox"
-              accessibilityLabel={name}
-              accessibilityState={{ checked: selected, disabled }}
-              style={[
-                styles.chip,
-                selected && { borderColor: LINE_COLORS[slot] },
-                disabled && styles.chipDisabled,
-              ]}
-            >
-              <Text style={styles.chipText} numberOfLines={1}>
-                {name}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {isFull && counts.length > MAX_LINES && (
-        <Text style={styles.note}>
-          Up to {MAX_LINES} people. Tap one to remove them.
-        </Text>
-      )}
-    </View>
+      <RankingLeadHistory beers={beers || []} counts={counts} />
+    </>
   );
 }
 

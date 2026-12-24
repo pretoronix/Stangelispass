@@ -5,10 +5,12 @@ const MIN_BEERS = 3;
 /** Supabase returns at most this many rows; getBeers sorts newest first. */
 const SERVER_ROW_LIMIT = 1000;
 const MIN_SPAN_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Person = { userId: string; name: string; count: number };
-type TimedBeer = { user_id: string; created_at: string };
+export type TimedBeer = { user_id: string; created_at: string };
 export type TimelinePoint = { time: number; total: number };
+export type LeadPhase = { userId: string; start: number; end: number };
 /** Position = colour; null is free. */
 export type TimelineSlots = (string | null)[];
 
@@ -43,17 +45,27 @@ export const assignSlots = (
   return slots;
 };
 
-export const buildTimeline = (beers: TimedBeer[], people: Person[]) => {
-  const sorted = beers
+const sortByTime = (beers: TimedBeer[]) =>
+  beers
     .map((b) => ({ userId: b.user_id, time: Date.parse(b.created_at) }))
     .filter((b) => Number.isFinite(b.time))
     .sort((a, b) => a.time - b.time);
-  const first = sorted[0];
-  const last = sorted.at(-1);
-  if (!first || !last || sorted.length < MIN_BEERS) return null;
 
-  const start = first.time;
-  const end = Math.max(last.time, start + MIN_SPAN_MS);
+/** From the first to the last beer, never empty. */
+const timeSpan = (sorted: { time: number }[]) => {
+  const start = sorted[0]?.time ?? 0;
+  const last = sorted.at(-1)?.time ?? start;
+  return { start, end: Math.max(last, start + MIN_SPAN_MS) };
+};
+
+export const axisTimeFormat = (start: number, end: number) =>
+  end - start < DAY_MS ? "HH:mm" : "d MMM";
+
+export const buildTimeline = (beers: TimedBeer[], people: Person[]) => {
+  const sorted = sortByTime(beers);
+  if (sorted.length < MIN_BEERS) return null;
+
+  const { start, end } = timeSpan(sorted);
   const isCut = beers.length >= SERVER_ROW_LIMIT;
 
   const series = new Map<string, TimelinePoint[]>();
@@ -66,6 +78,42 @@ export const buildTimeline = (beers: TimedBeer[], people: Person[]) => {
     ]);
   }
   return { start, end, series };
+};
+
+/**
+ * Who leads, since when, and every phase of the lead. Same rule as the
+ * server (update_event_game_stats): on a tie, whoever got there first leads.
+ */
+export const computeLead = (beers: TimedBeer[]) => {
+  // Without the oldest beers the changes cannot be counted.
+  if (beers.length >= SERVER_ROW_LIMIT) return null;
+  const sorted = sortByTime(beers);
+  if (sorted.length < MIN_BEERS) return null;
+
+  const { start, end } = timeSpan(sorted);
+  const totals = new Map<string, number>();
+  const phases: LeadPhase[] = [];
+  let leadTotal = 0;
+  for (const { userId, time } of sorted) {
+    const total = (totals.get(userId) ?? 0) + 1;
+    totals.set(userId, total);
+    if (total <= leadTotal) continue;
+    leadTotal = total;
+    const current = phases.at(-1);
+    if (current?.userId === userId) continue;
+    if (current) current.end = time;
+    phases.push({ userId, start: time, end });
+  }
+  const current = phases.at(-1);
+  if (!current) return null;
+  return {
+    userId: current.userId,
+    since: current.start,
+    changes: phases.length - 1,
+    start,
+    end,
+    phases,
+  };
 };
 
 export const computeSplit = (counts: Person[]) => {

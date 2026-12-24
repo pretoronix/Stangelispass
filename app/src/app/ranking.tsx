@@ -21,6 +21,7 @@ import {
 } from "@/components/features/moderation/ContentModerationSheet";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { HomeEmptyState } from "@/components/home/HomeEmptyState";
+import { RankingLead } from "@/components/ranking/RankingLead";
 import { RankingSplit } from "@/components/ranking/RankingSplit";
 import { RankingTimeline } from "@/components/ranking/RankingTimeline";
 import {
@@ -181,6 +182,9 @@ function RankingContent() {
             )}
             {hasCharts && (
               <RankingViewSwitch value={shownView} onChange={changeView} />
+            )}
+            {!!activeEvent && !!leaderInfo && (
+              <RankingLead eventId={activeEvent.id} leader={leaderInfo} />
             )}
           </View>
         }
