@@ -50,6 +50,10 @@ function NoActiveRound() {
   );
 }
 
+/** The number the list shows and sorts by. */
+const rankingValue = (person: { points?: number; count: number }) =>
+  person.points ?? person.count;
+
 export default function RankingScreen() {
   const { activeEvent } = useApp();
   // Another round starts over: list view, no selected people.
@@ -72,6 +76,7 @@ function RankingContent() {
   const [hasPickedPeople, setHasPickedPeople] = useState(false);
 
   const hasCharts = !!activeEvent && beerCounts.length > 0;
+  const topValue = Math.max(0, ...beerCounts.map(rankingValue));
   const shownView = hasCharts ? view : "list";
 
   const changeView = (next: RankingView) => {
@@ -147,6 +152,7 @@ function RankingContent() {
                   item={item}
                   index={index}
                   isLeader={item.userId === leaderInfo?.userId}
+                  barRatio={topValue > 0 ? rankingValue(item) / topValue : 0}
                 />
               </ErrorBoundary>
             </Pressable>
