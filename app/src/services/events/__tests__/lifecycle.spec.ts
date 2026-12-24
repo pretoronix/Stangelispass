@@ -1,11 +1,6 @@
 const mockReportError = jest.fn();
-const mockGetPassExpiresAt = jest.fn((...args: any[]) => "2099-01-01T00:00:00.000Z");
 
 const mockCreateLeaderEventSnapshot = jest.fn(async (...args: any[]) => null);
-const mockIsMissingTableError = jest.fn((...args: any[]) => {
-  const e = args[0];
-  return e?.code === "42P01";
-});
 
 const mockEventsSelect = jest.fn();
 const mockEventsInsert = jest.fn();
@@ -19,10 +14,6 @@ jest.mock("@/config/payments", () => ({ isPaymentsUiOnly: () => mockUiOnly }));
 
 jest.mock("@/utils/logger", () => ({
   reportError: (...args: any[]) => mockReportError(...args),
-}));
-
-jest.mock("@/providers/appProviderUtils", () => ({
-  getPassExpiresAt: (...args: any[]) => mockGetPassExpiresAt(...args),
 }));
 
 jest.mock("../../client", () => {
@@ -83,10 +74,6 @@ jest.mock("../../client", () => {
   return { supabase: { ...supabase, rpc: (...args: any[]) => mockRpc(...args) } };
 });
 
-jest.mock("../../helpers", () => ({
-  isMissingTableError: (...args: any[]) => mockIsMissingTableError(...args),
-}));
-
 jest.mock("../leaderSnapshots", () => ({
   createLeaderEventSnapshot: (...args: any[]) =>
     mockCreateLeaderEventSnapshot(...args),
@@ -126,7 +113,6 @@ describe("services/events/lifecycle", () => {
 
     it.each([
       ["no_credits", "NO_EVENT_CREDITS"],
-      ["not_allowed", "Only admins can start a round"],
       ["request_used", "This round was already closed"],
       ["something_new", "Round start rejected"],
     ])("maps the rejection %s", async (reason, message) => {
@@ -164,43 +150,16 @@ describe("services/events/lifecycle", () => {
     });
   });
 
-  it("ui_only: startEventInSupabase resolves pass_type to free if events table is empty", async () => {
+  it("never inserts a round itself, also not in the ui_only preview", async () => {
     mockUiOnly = true;
+    const event = { id: "e1", name: "Round" };
+    mockRpc.mockResolvedValue({ data: { ok: true, created: true, event }, error: null });
     const { startEventInSupabase } = require("../lifecycle");
-
-    await startEventInSupabase({
-      name: "Round",
-      userId: "u1",
-      passType: "day",
-      beerPrice: 7,
-    });
-
-    expect(mockEventsSelect).toHaveBeenCalled();
-    expect(mockEventsInsert).toHaveBeenCalled();
-    expect(mockGetPassExpiresAt).toHaveBeenCalledWith("free");
-    const insertArg = (mockEventsInsert as jest.Mock).mock.calls[0]?.[0];
-    expect(insertArg.pass_type).toBe("free");
-    expect(insertArg.beer_price).toBe(7);
-  });
-
-  it("ui_only: startEventInSupabase tolerates missing events table during pass_type resolve", async () => {
-    mockUiOnly = true;
-    const { supabase } = require("../../client");
-    (supabase.from as jest.Mock).mockImplementationOnce(() => ({
-      select: async () => ({ count: null, error: { code: "42P01" } }),
-    }));
-
-    const { startEventInSupabase } = require("../lifecycle");
-
-    await startEventInSupabase({
-      name: "Round",
-      userId: "u1",
-      passType: "weekend",
-    });
-
-    expect(mockIsMissingTableError).toHaveBeenCalled();
-    expect(mockReportError).not.toHaveBeenCalled();
-    expect(mockEventsInsert).toHaveBeenCalled();
+    await expect(
+      startEventInSupabase({ name: "Round", userId: "u1", passType: "day" }),
+    ).resolves.toEqual(event);
+    expect(mockRpc).toHaveBeenCalledWith("start_round", expect.any(Object));
+    expect(mockEventsInsert).not.toHaveBeenCalled();
   });
 
   it("startEventInSupabase rejects objectionable event names", async () => {

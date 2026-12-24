@@ -83,4 +83,80 @@ describe("HomeHeader (responsible drinking)", () => {
     );
     expect(screen.queryByTestId("home.share_bill")).toBeNull();
   });
+
+  describe("when the time of the round is over", () => {
+    const expired = {
+      ...props,
+      activeEvent: {
+        ...props.activeEvent,
+        expires_at: new Date(Date.now() - 1000).toISOString(),
+      },
+      activeEventDurationLabel: "Expired. Please end this round.",
+    };
+
+    it("asks the organizer to end it", async () => {
+      const screen = await render(<HomeHeader {...expired} />);
+      expect(screen.getByText("Expired. Please end this round.")).toBeTruthy();
+      expect(screen.queryByTestId("home.start_round")).toBeNull();
+    });
+
+    it("lets a member, who cannot end it, start an own round", async () => {
+      const onStartRound = jest.fn();
+      const screen = await render(
+        <HomeHeader
+          {...expired}
+          onStartRound={onStartRound}
+          eventPermissions={{ ...props.eventPermissions, canCloseEvent: false }}
+        />,
+      );
+      expect(screen.queryByText("Expired. Please end this round.")).toBeNull();
+      await fireEvent.press(screen.getByTestId("home.start_round"));
+      expect(onStartRound).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers members no start while the round is running", async () => {
+      const screen = await render(
+        <HomeHeader
+          {...props}
+          eventPermissions={{ ...props.eventPermissions, canCloseEvent: false }}
+        />,
+      );
+      expect(screen.queryByTestId("home.start_round")).toBeNull();
+    });
+  });
+
+  describe("without a round", () => {
+    const noRound = { ...props, activeEvent: null, leaderInfo: null };
+
+    it("offers starting one and joining one by QR code, also to members", async () => {
+      const onStartRound = jest.fn();
+      const onScan = jest.fn();
+      const none = Object.fromEntries(
+        Object.keys(props.eventPermissions).map((key) => [key, false]),
+      ) as any;
+      const screen = await render(
+        <HomeHeader
+          {...noRound}
+          eventPermissions={none}
+          onStartRound={onStartRound}
+          onScan={onScan}
+        />,
+      );
+      expect(screen.getByText("No active round")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("home.start_round"));
+      expect(onStartRound).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByTestId("home.join_round"));
+      expect(onScan).toHaveBeenCalledTimes(1);
+    });
+
+    it("claims nothing while the round is still being looked up", async () => {
+      const screen = await render(<HomeHeader {...noRound} activeEventLoading />);
+      expect(screen.getByTestId("home.round_loading")).toBeTruthy();
+      expect(screen.queryByText("No active round")).toBeNull();
+      expect(screen.queryByTestId("home.start_round")).toBeNull();
+      await screen.rerender(<HomeHeader {...props} activeEventLoading />);
+      expect(screen.queryByTestId("home.round_loading")).toBeNull();
+      expect(screen.getByText("Night Out")).toBeTruthy();
+    });
+  });
 });

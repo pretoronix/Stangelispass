@@ -69,7 +69,7 @@ const setup = async (opts: {
     })),
   }));
   jest.doMock("../../beers/beerQueries", () => ({
-    getBeerCountByUser: jest.fn(async () => opts.counts ?? []),
+    getBeerCountByEventMembers: jest.fn(async () => opts.counts ?? []),
   }));
 
   const mod = require("../leaderSnapshots");

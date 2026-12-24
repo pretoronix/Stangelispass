@@ -141,9 +141,20 @@ export const homeScreenStyles = StyleSheet.create({
     color: colors.textPrimary,
     marginVertical: spacing.sm,
   },
+  startEventHint: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textAlign: "center",
+    marginBottom: spacing.md,
+  },
   startButton: {
     width: "100%",
     height: 50,
+  },
+  joinButton: {
+    width: "100%",
+    height: 50,
+    marginTop: spacing.sm,
   },
   startRoundModal: {
     flex: 1,

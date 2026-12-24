@@ -8,13 +8,7 @@ import {
 jest.mock("@/services/client", () => {
   const chain: any = {};
 
-  chain.select = jest.fn((...args: any[]) => {
-    // Count/head pre-check: terminal promise
-    if (args?.[1]?.count === "exact" && args?.[1]?.head === true) {
-      return Promise.resolve({ count: 0, error: null });
-    }
-    return chain;
-  });
+  chain.select = jest.fn(() => chain);
 
   chain.order = jest.fn(async () => ({
     data: [{ id: "u1", name: "Alice", is_admin: true }],
@@ -67,17 +61,24 @@ describe("services/users", () => {
     await expect(getUsers()).rejects.toBe(dbError);
   });
 
-  test("addUser promotes first user to admin", async () => {
-    const user = await addUser("Bob", false);
+  test("addUser leaves the admin role to the server", async () => {
+    const { __chain: chain }: any = require("@/services/client");
+    chain.insert.mockClear();
+    chain.select.mockClear();
+    const user = await addUser("Bob");
     expect(user?.name).toBe("Bob");
-    expect(user?.is_admin).toBe(true);
+    expect(chain.insert).toHaveBeenCalledWith({ name: "Bob" });
+    // Not even a look at how many profiles there are.
+    for (const [, options] of chain.select.mock.calls) {
+      expect(options).toBeUndefined();
+    }
   });
 
   test("addUser rejects objectionable names before inserting", async () => {
     const client: any = require("@/services/client");
     client.__chain.insert.mockClear();
 
-    await expect(addUser("fuck you", false)).rejects.toThrow();
+    await expect(addUser("fuck you")).rejects.toThrow();
     expect(client.__chain.insert).not.toHaveBeenCalled();
   });
 
@@ -121,7 +122,7 @@ describe("services/users", () => {
       error: { code: "PGRST205" },
     });
 
-    const user = await addUser("Bob", false);
+    const user = await addUser("Bob");
     expect(user).toBe(null);
   });
 

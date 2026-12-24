@@ -24,12 +24,20 @@ const mockDb = {
 };
 const mockRequests: { table: string; calls: any[][] }[] = [];
 const mockRpc = jest.fn();
+/** Fires every realtime listener of a table. */
 const mockListeners: Record<string, () => void> = {};
+const mockSession = { available: true, onReady: (_id: string) => {} };
 const mockChannels: string[] = [];
 
 jest.mock("@/services/client", () => {
   const answer = (table: string, calls: any[][]) => {
     const has = (method: string) => calls.some((c) => c[0] === method);
+    const filter = (column: string) =>
+      calls.find((c) => c[0] === "eq" && c[1] === column)?.[2];
+    // What the client answers for a request without a session.
+    if (!mockSession.available) {
+      return { data: null, error: { message: "Error: Not signed in yet", code: "" } };
+    }
     if (table === "users") return { data: mockDb.users, error: null, count: 1 };
     if (table === "events") {
       if (has("insert")) {
@@ -40,6 +48,11 @@ jest.mock("@/services/client", () => {
         return { data: null, error: null };
       }
       return { data: mockDb.event, error: null, count: 1 };
+    }
+    if (table === "event_memberships" && filter("event.is_active")) {
+      const { user_id, status } = mockDb.membership ?? {};
+      const joined = user_id === filter("user_id") && status === "active";
+      return { data: joined && mockDb.event ? [{ event: mockDb.event }] : [], error: null };
     }
     if (table === "event_memberships") {
       return { data: has("maybeSingle") ? mockDb.membership : [mockDb.membership], error: null };
@@ -75,7 +88,11 @@ jest.mock("@/services/client", () => {
         mockChannels.push(name);
         const channel: any = {
           on: (_type: string, filter: any, listener: () => void) => {
-            mockListeners[filter.table] = listener;
+            const others = mockListeners[filter.table];
+            mockListeners[filter.table] = () => {
+              others?.();
+              listener();
+            };
             return channel;
           },
           subscribe: () => channel,
@@ -87,7 +104,12 @@ jest.mock("@/services/client", () => {
   };
 });
 jest.mock("@/services/authSession", () => ({
-  startAuthSessionBootstrap: () => () => undefined,
+  startAuthSessionBootstrap: ({ onReady }: any) => {
+    mockSession.onReady = onReady;
+    if (mockSession.available) onReady("auth-1");
+    return () => undefined;
+  },
+  ensureAnonymousSession: async () => ({ ok: true, userId: "auth-1" }),
 }));
 jest.mock("@/services/notifications", () => ({
   registerForPushNotificationsAsync: jest.fn(async () => null),
@@ -127,7 +149,7 @@ const loseResponse = async (_name: string, params: any) => {
   throw new TypeError("Network request failed");
 };
 
-const boot = async () => {
+const createWrapper = () => {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -137,12 +159,18 @@ const boot = async () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
+  return { client, wrapper };
+};
+const boot = async () => {
+  const { wrapper } = createWrapper();
   const view = await renderHook(() => useAppProviderState(), { wrapper });
   await waitFor(() => expect(view.result.current.loading).toBe(false));
   return view;
 };
 
 beforeEach(() => {
+  Object.keys(mockListeners).forEach((table) => delete mockListeners[table]);
+  mockSession.available = true;
   mockRequests.length = 0;
   mockChannels.length = 0;
   Object.assign(mockDb, {
@@ -173,6 +201,81 @@ describe("app state", () => {
     expect(result.current.activeEvent?.id).toBe("e1");
     expect(result.current.eventPermissions.canCloseEvent).toBe(true);
     expect(result.current.remoteAvailable).toBe(true);
+  });
+
+  it("never says there is no round before the server did", async () => {
+    const seen: [string | undefined, boolean][] = [];
+    const { wrapper } = createWrapper();
+    await renderHook(
+      () => {
+        const { activeEvent, activeEventLoading } = useAppProviderState();
+        seen.push([activeEvent?.id, activeEventLoading]);
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(seen.at(-1)).toEqual(["e1", false]));
+    expect(seen[0]).toEqual([undefined, true]);
+    expect(seen).not.toContainEqual([undefined, false]);
+  });
+
+  it("knows at once that there is no round without a profile", async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null);
+    const { result } = await boot();
+    expect(result.current.activeEventLoading).toBe(false);
+    expect(result.current.activeEvent).toBeNull();
+    expect(rpcCalls("claim_profile")).toHaveLength(0);
+  });
+
+  it("loads everything once the session exists", async () => {
+    mockSession.available = false;
+    const { client, wrapper } = createWrapper();
+    const { result } = await renderHook(() => useAppProviderState(), { wrapper });
+    await waitFor(() => expect(result.current.currentUser?.id).toBe("u1"));
+    await waitFor(() => expect(client.getQueryState(["users"])?.status).toBe("error"));
+    // Nothing from before the session counts as an answer.
+    expect(client.getQueryData(["users"])).toBeUndefined();
+    expect(client.getQueryData(["active-event", "u1"])).toBeUndefined();
+    expect(mockChannels).toEqual([]);
+
+    mockSession.available = true;
+    await act(async () => mockSession.onReady("auth-1"));
+    await waitFor(() => expect(result.current.users).toEqual([ann]));
+    await waitFor(() =>
+      expect(client.getQueryData(["active-event", "u1"])).toMatchObject({ event: round }),
+    );
+    expect(result.current.currentUser?.id).toBe("u1");
+    expect(mockChannels).toContain("app_users");
+    expect(mockChannels).toContain("own_memberships_u1");
+  });
+
+  it("shows a round as soon as the profile is in it, and hides it afterwards", async () => {
+    const membership = mockDb.membership;
+    mockDb.membership = null;
+    const { result } = await boot();
+    await waitFor(() => expect(result.current.activeEventLoading).toBe(false));
+    expect(result.current.activeEvent).toBeNull();
+
+    // Added by an organizer, or a beer was logged for the profile.
+    const guest = { id: "u7", name: "Gus" };
+    mockDb.membership = membership;
+    mockDb.users = [ann, guest];
+    await act(async () => mockListeners.event_memberships?.());
+    await waitFor(() => expect(result.current.activeEvent?.id).toBe("e1"));
+    await waitFor(() => expect(result.current.users).toContainEqual(guest));
+
+    mockDb.membership = { ...membership, status: "removed" };
+    await act(async () => mockListeners.event_memberships?.());
+    await waitFor(() => expect(result.current.activeEvent).toBeNull());
+  });
+
+  it("loads the round and the people in it after joining", async () => {
+    const membership = mockDb.membership;
+    mockDb.membership = null;
+    const { result } = await boot();
+    await waitFor(() => expect(result.current.activeEventLoading).toBe(false));
+    mockDb.membership = membership;
+    await act(async () => result.current.refreshMemberships());
+    await waitFor(() => expect(result.current.activeEvent?.id).toBe("e1"));
   });
 
   it("applies role changes of the server without a restart", async () => {
@@ -215,6 +318,18 @@ describe("app state", () => {
     expect(rpcCalls("consume_event_credit")).toHaveLength(0);
     expect(mockDb.passes).toBe(0);
     expect(enqueueNewRoundNotifications).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(result.current.activeEvent?.id).toBe("e2"));
+  });
+
+  it("lets a profile without admin rights start a round", async () => {
+    const guest = { ...ann, is_admin: false };
+    mockDb.event = null;
+    mockDb.users = [guest];
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(JSON.stringify(guest));
+    const { result } = await boot();
+    expect(result.current.eventPermissions.canManageEvent).toBe(false);
+    await act(async () => result.current.startEvent("Night Out", "day"));
+    expect(rpcCalls("start_round")).toHaveLength(1);
     await waitFor(() => expect(result.current.activeEvent?.id).toBe("e2"));
   });
 

@@ -15,6 +15,8 @@ export interface AppContextType {
   refreshUsers: () => Promise<void>;
   loading: boolean;
   activeEvent: Event | null;
+  /** The round is not known yet; an empty `activeEvent` means nothing. */
+  activeEventLoading: boolean;
   startEvent: (
     name: string,
     passType: Event["pass_type"],
@@ -30,6 +32,8 @@ export interface AppContextType {
   eventPermissions: EventPermissions;
   eventMembers: EventMembership[];
   refreshEventMembers: () => Promise<void>;
+  /** After joining or leaving: loads the round and its people. Never rejects. */
+  refreshMemberships: () => Promise<void>;
   offlineQueue: OfflineMutation[];
   addOfflineMutation: (
     mutation: Omit<OfflineMutation, "id" | "timestamp">,

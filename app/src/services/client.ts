@@ -6,6 +6,7 @@ import { assertSupabaseConfigured } from "@/utils/preflight";
 import { logWarn } from "@/utils/logger";
 import { fetchWithTimeout } from "@/utils/timeoutFetch";
 import { ExpoSecureStoreAdapter } from "./storage";
+import { createSessionFetch } from "./sessionFetch";
 
 /**
  * Supabase client initialization
@@ -108,7 +109,13 @@ try {
       persistSession: true,
       detectSessionInUrl: false,
     },
-    global: { fetch: fetchWithTimeout },
+    global: {
+      fetch: createSessionFetch(
+        fetchWithTimeout,
+        SUPABASE_ANON_KEY,
+        () => supabaseClient,
+      ),
+    },
   });
 } catch (e) {
   const errorMessage = (e && (e as any).message) || e;

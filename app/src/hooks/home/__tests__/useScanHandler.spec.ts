@@ -222,6 +222,28 @@ describe("useScanHandler", () => {
     expect(addBeer).not.toHaveBeenCalled();
   });
 
+  it("tells the organizer that somebody from outside has to join first", async () => {
+    (parseScanPayload as jest.Mock).mockReturnValueOnce({
+      type: "beer_log",
+      userId: "u2",
+      eventId: "e1",
+    });
+    (addBeer as jest.Mock).mockRejectedValueOnce({ code: "42501" });
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      { id: "e1" },
+      { canManageLogs: true },
+      jest.fn(),
+      jest.fn(),
+      jest.fn(),
+    );
+    await handleScan("x");
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Not Authorized",
+      expect.stringMatching(/scan the invite QR code/),
+    );
+  });
+
   it("alerts when organizer scans without an active event", async () => {
     (parseScanPayload as jest.Mock).mockReturnValueOnce({
       type: "beer_log",

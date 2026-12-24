@@ -27,7 +27,8 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 
 export default function HistoryScreen() {
-  const { activeEvent, eventPermissions, currentUser } = useApp();
+  const { activeEvent, activeEventLoading, eventPermissions, currentUser } =
+    useApp();
   const liveBeerLogPreference = useLiveBeerLogPreference();
   const inputAboveKeyboard = useInputAboveKeyboard<Beer>();
   const queryClient = useQueryClient();
@@ -172,7 +173,11 @@ export default function HistoryScreen() {
                   color={colors.surfaceLight}
                 />
                 <Text style={styles.emptyText}>
-                  {activeEvent ? "History is empty." : "No active round."}
+                  {activeEvent
+                    ? "History is empty."
+                    : activeEventLoading
+                      ? "Loading your round..."
+                      : "No active round."}
                 </Text>
               </View>
             )

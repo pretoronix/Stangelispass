@@ -91,6 +91,10 @@ jest.mock("@/hooks/useCurrentUser", () => ({
   })),
 }));
 
+jest.mock("@/hooks/useAuthBootstrap", () => ({
+  useAuthBootstrap: () => ({ sessionReady: true }),
+}));
+
 jest.mock("@/hooks/useNotifications", () => ({
   useNotifications: jest.fn(),
 }));
@@ -153,6 +157,7 @@ jest.mock("@/providers/appProviderLifecycle", () => ({
   ),
   subscribeUsersAndEvents: jest.fn(() => jest.fn()),
   subscribeEventMemberships: jest.fn(() => jest.fn()),
+  subscribeOwnMemberships: jest.fn(() => jest.fn()),
 }));
 
 jest.mock("@/providers/appProviderActions", () => ({

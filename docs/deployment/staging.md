@@ -93,11 +93,19 @@ Without that first line it stops with `refusing: set app.env=staging`.
 The editor runs as `postgres`. The privilege guard trigger on `users`
 (`guard_user_privilege_columns`) only rewrites protected columns for the
 client roles `anon`/`authenticated`, so `is_admin`, credits etc. are stored as
-seeded. All seeded profiles have `owner_auth_id = NULL` (unclaimed): when the
-simulator build selects one (app start, Settings → "Switch Member") the app
-calls `claim_profile()` and the profile becomes owned by the simulator's
-anonymous identity. Claim **Lena** first — she is the admin, so the simulator
-then sees Admin Tools.
+seeded. All seeded profiles have `owner_auth_id = NULL` (unclaimed) and are
+therefore invisible to the simulator: a device sees only its own profiles and the
+people in its rounds. Start the app once so that it signs in, then assign the
+members to that newest anonymous identity (**staging only**):
+
+```sql
+UPDATE public.users
+   SET owner_auth_id = (SELECT id FROM auth.users WHERE is_anonymous ORDER BY created_at DESC LIMIT 1)
+ WHERE id::text LIKE '5eed0000-%';
+```
+
+Restart the app and select **Lena** in Settings → "Switch Member": she organizes the
+round.
 
 ## Point a simulator build at staging
 
@@ -132,8 +140,8 @@ such profile yet; until there is one, TestFlight builds use production as in
 - **Demo data back to the screenshot state**: re-run the seed
   (`./scripts/push-staging.sh --yes --seed`, or the SQL editor steps). It
   deletes and recreates the two seeded rounds (including beers/comments the
-  simulator added to them), resets the five members (unclaimed again; the
-  simulator re-claims on next start), and makes the seeded round the only
+  simulator added to them), resets the five members (unclaimed again; repeat
+  the `UPDATE` above), and makes the seeded round the only
   active one.
 - **Remove the demo data**: uncomment the cleanup block at the end of
   `seed-staging.sql` (deletes only the `5eed0000-…` rows) and run it with

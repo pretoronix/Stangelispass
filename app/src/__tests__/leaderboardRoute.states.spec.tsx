@@ -89,6 +89,8 @@ describe("PublicLeaderboardScreen states", () => {
     mockParams = { eventId: "broken" };
     const view = await render(<PublicLeaderboardScreen />);
     expect(await screen.findByText("Event not found.")).toBeTruthy();
+    // The server shows a round only to its members.
+    expect(screen.getByText(/only people in the round/i)).toBeTruthy();
     mockParams = { eventId: "e1" };
     await view.rerender(<PublicLeaderboardScreen />);
     expect(await screen.findByText("Friday")).toBeTruthy();

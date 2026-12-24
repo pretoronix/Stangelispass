@@ -14,7 +14,7 @@ import {
   startEventInSupabase,
   closeEventInSupabase,
 } from "@/services/events";
-import { supabase } from "@/services/supabase";
+import { getActiveRound } from "@/services/events/activeRound";
 import { isMissingTableError } from "@/services/helpers";
 import { enqueueNewRoundNotifications } from "@/services/notifications";
 
@@ -23,7 +23,11 @@ import { enqueueNewRoundNotifications } from "@/services/notifications";
  */
 
 export const QUERY_KEYS = {
+  /** Prefix of `activeRound`, to invalidate it for every profile. */
   activeEvent: ["active-event"] as const,
+  // Per profile, so that a cached round of another one is never shown.
+  activeRound: (profileId: string | null) =>
+    ["active-event", profileId] as const,
   eventMembership: (eventId: string, userId: string) =>
     ["event-membership", eventId, userId] as const,
   eventGameStats: (eventId: string) => ["event-game-stats", eventId] as const,
@@ -38,32 +42,24 @@ type ActiveEventQueryResult = {
   missingSchema: boolean;
 };
 
-export function useActiveEventQuery(enabled = true) {
+/** The round the profile is in. Without a profile there is none. */
+export function useActiveEventQuery(
+  profileId: string | null | undefined,
+  enabled = true,
+) {
   return useQuery<ActiveEventQueryResult>({
-    queryKey: QUERY_KEYS.activeEvent,
+    queryKey: QUERY_KEYS.activeRound(profileId ?? null),
     queryFn: async () => {
-      const from = (supabase as any).from && (supabase as any).from("events");
-      if (!from || typeof from.select !== "function") {
+      // `refetch` also runs a disabled query.
+      if (!profileId) return { event: null, missingSchema: false };
+      try {
+        return { event: await getActiveRound(profileId), missingSchema: false };
+      } catch (error) {
+        if (!isMissingTableError(error)) throw error;
         return { event: null, missingSchema: true };
       }
-
-      const { data, error } = await from
-        .select("*")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        if (isMissingTableError(error)) {
-          return { event: null, missingSchema: true };
-        }
-        throw error;
-      }
-
-      return { event: (data as Event | null) || null, missingSchema: false };
     },
-    enabled,
+    enabled: enabled && !!profileId,
     staleTime: 10 * 1000,
   });
 }

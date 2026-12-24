@@ -3,7 +3,10 @@ import { Alert, Platform, Share } from "react-native";
 import { getLeaderboardLinks } from "@/utils/links";
 import { reportError } from "@/utils/logger";
 
-/** Shares the public leaderboard link of a round (copies it on web). */
+/**
+ * Shares the leaderboard link of a round (copies it on web). Only people in the
+ * round can open it.
+ */
 export function useShareLeaderboard(eventId: string | undefined) {
   return useCallback(async () => {
     if (!eventId) return;

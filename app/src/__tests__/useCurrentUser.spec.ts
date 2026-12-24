@@ -4,11 +4,21 @@ import * as SecureStore from "expo-secure-store";
 import { reportError } from "@/utils/logger";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { User } from "@/services/types";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import React from "react";
 
 const mockPrivateFields = jest.fn();
+const mockClaim = jest.fn();
+const mockGetUsers = jest.fn();
+jest.mock("@/services/users", () => ({
+  getUsers: (...args: any[]) => mockGetUsers(...args),
+}));
 jest.mock("@/services/profileOwnership", () => ({
+  claimProfile: (...args: any[]) => mockClaim(...args),
   getOwnPrivateFields: (...args: any[]) => mockPrivateFields(...args),
 }));
 
@@ -305,5 +315,50 @@ describe("useCurrentUser (server changes)", () => {
     });
     await act(async () => answer({ weight_kg: 70 }));
     expect(result.current.currentUser).toEqual({ id: "u2", name: "Bob" });
+  });
+
+  describe("without a row in the list", () => {
+    const others = [{ id: "u2", name: "Bob" }];
+    /** The list arrives without the profile; `claim` is the server's word. */
+    const listWithout = async (claim: object, list: object[] = others) => {
+      mockClaim.mockReset().mockResolvedValue(claim);
+      mockGetUsers.mockReset().mockResolvedValue(list);
+      const { result } = await renderHook(
+        () => {
+          useQuery({ queryKey: ["users"], queryFn: () => mockGetUsers() });
+          return useCurrentUser();
+        },
+        { wrapper },
+      );
+      await waitFor(() => expect(mockClaim).toHaveBeenCalledWith("u1"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      return result;
+    };
+
+    it.each([
+      ["among others", others],
+      ["alone, when nobody else is visible", []],
+    ])("signs out a deleted profile, %s", async (_name, list) => {
+      const result = await listWithout({ ok: false, reason: "invalid_user" }, list);
+      expect(result.current.currentUser).toBeNull();
+      expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(CURRENT_USER_KEY);
+    });
+
+    it.each(["not_owner", "unavailable"])(
+      "keeps the profile when the server answers %s",
+      async (reason) => {
+        const result = await listWithout({ ok: false, reason });
+        expect(result.current.currentUser).toEqual(stored);
+        expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps a profile newer than the list and loads the list once more", async () => {
+      const result = await listWithout({ ok: true });
+      expect(result.current.currentUser).toEqual(stored);
+      expect(mockGetUsers).toHaveBeenCalledTimes(2);
+    });
   });
 });

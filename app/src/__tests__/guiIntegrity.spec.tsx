@@ -231,8 +231,6 @@ jest.mock("@/hooks/settings", () => ({
   useUserManagement: () => ({
     newUserName: "",
     setNewUserName: jest.fn(),
-    isNewUserAdmin: false,
-    setIsNewUserAdmin: jest.fn(),
     loading: false,
     handleAddUser: jest.fn(),
     handleLogout: jest.fn(),

@@ -63,13 +63,14 @@ export const upsertEventMemberRole = async (
   role: EventRole,
   invitedBy?: string | null,
 ): Promise<EventMembership | null> => {
+  // `joined_at` is left to the server: it decides which round a profile sees, so
+  // a new role must not move it.
   const payload = {
     event_id: eventId,
     user_id: userId,
     role,
     status: "active",
     invited_by: invitedBy || null,
-    joined_at: new Date().toISOString(),
   };
 
   const { data, error } = await (supabase.from("event_memberships") as any)
@@ -120,7 +121,6 @@ export const joinEvent = async (
       role: "member",
       status: "active",
       invited_by: invitedBy || null,
-      joined_at: new Date().toISOString(),
     },
     { onConflict: "event_id,user_id", ignoreDuplicates: true },
   );

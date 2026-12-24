@@ -1,11 +1,8 @@
 import { supabase } from "../client";
 import { Event } from "../types";
-import { isMissingTableError } from "../helpers";
 import { checkCommentText } from "../contentFilter";
 import { createLeaderEventSnapshot } from "./leaderSnapshots";
 import { reportError } from "@/utils/logger";
-import { getPassExpiresAt } from "@/providers/appProviderUtils";
-import { isPaymentsUiOnly } from "@/config/payments";
 import { createUuid } from "@/utils/uuid";
 
 interface StartEventInput {
@@ -20,7 +17,6 @@ interface StartEventInput {
 /** Reasons of `start_round` (20261221001000_start_round.sql). */
 const START_REJECTED_MESSAGES: Record<string, string> = {
   no_credits: "NO_EVENT_CREDITS",
-  not_allowed: "Only admins can start a round",
   objectionable_name:
     "The round name contains language that isn't allowed here. Please choose another one.",
   invalid_name: "The round name is empty or too long",
@@ -42,8 +38,8 @@ export const getStartRejection = (error: unknown): string | undefined =>
 export const createStartRequestId = createUuid;
 
 /**
- * Starts a round. The server checks the permission, spends the pass and creates
- * the event in one transaction (ADR 0011).
+ * Starts a round of a profile this device owns. Anybody may start one; the
+ * server spends the pass and creates the event in one transaction (ADR 0011).
  */
 export async function startEventInSupabase(
   input: StartEventInput,
@@ -51,7 +47,6 @@ export async function startEventInSupabase(
   if (!checkCommentText(input.name).ok) {
     throw startRejected("objectionable_name");
   }
-  if (isPaymentsUiOnly()) return insertEventWithoutPass(input);
 
   const { data, error } = await (supabase as any).rpc("start_round", {
     p_user_id: input.userId,
@@ -78,60 +73,6 @@ export async function startEventInSupabase(
     );
   }
   return data.event as Event;
-}
-
-/** Development preview (EXPO_PUBLIC_PAYMENTS_MODE=ui_only): no pass is spent. */
-async function insertEventWithoutPass({
-  name,
-  userId,
-  passType,
-  beerPrice,
-}: StartEventInput): Promise<Event> {
-  let resolvedPassType: Event["pass_type"] = passType;
-
-  if (passType !== "free") {
-    try {
-      const { count, error: countError } = await (
-        supabase.from("events") as any
-      ).select("*", { count: "exact", head: true });
-      if (countError) {
-        if (!isMissingTableError(countError)) {
-          throw countError;
-        }
-      } else if ((count as number) === 0) {
-        resolvedPassType = "free";
-      }
-    } catch (countErr) {
-      reportError(countErr as Error, {
-        scope: "app_provider",
-        action: "resolve_pass_type",
-      });
-    }
-  }
-
-  const { data, error } = await (supabase.from("events") as any)
-    .insert({
-      name,
-      created_by: userId,
-      is_active: true,
-      pass_type: resolvedPassType,
-      beer_price: beerPrice ?? 5.0,
-      expires_at: getPassExpiresAt(resolvedPassType),
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data || !(data as any).id) {
-    throw new Error(
-      "Failed to create event: Supabase returned no data. Check database connection, migrations (beer_price), and RLS policies.",
-    );
-  }
-
-  return data as Event;
 }
 
 export async function closeEventInSupabase(activeEvent: Event): Promise<void> {

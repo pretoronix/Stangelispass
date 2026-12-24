@@ -21,6 +21,7 @@ Konsequenzen · Fundstellen.
 | [0010](0010-punkte-ohne-tempo-bonus.md) | Punkte belohnen kein Trinktempo | Akzeptiert | 2026-12-21 |
 | [0011](0011-rundenstart-atomar-serverseitig.md) | Rundenstart als eine Server-Transaktion | Akzeptiert | 2026-12-21 |
 | [0012](0012-promille-pro-bier-neutrale-texte.md) | Promille-Schätzung pro Bier, neutrale Texte | Akzeptiert | 2026-12-21 |
+| [0013](0013-unabhaengige-runden.md) | Jede Runde ist eine eigene Gruppe | Vorgeschlagen | 2026-12-24 |
 
 Auslöser für 0001–0008 war durchgehend `docs/deployment/pre-submission-audit.md`
 (Audit vom 2026-08-16). Der Umsetzungsstand steht in

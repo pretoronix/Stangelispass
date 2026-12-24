@@ -1,6 +1,6 @@
 import React from "react";
-import { View, Text, TextInput, StyleSheet, Switch } from "react-native";
-import { colors, spacing, borderRadius, typography } from "@/lib/theme";
+import { View, TextInput, StyleSheet } from "react-native";
+import { colors, spacing, borderRadius } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { labels } from "@/ui/labels";
@@ -9,13 +9,11 @@ import { MAX_NAME_LENGTH } from "@/utils/userName";
 interface AddUserSectionProps {
   newUserName: string;
   setNewUserName: (name: string) => void;
-  isNewUserAdmin: boolean;
-  setIsNewUserAdmin: (isAdmin: boolean) => void;
   loading: boolean;
   onAddUser: () => void;
   onStartEvent: () => void;
   onResetEvent: () => void;
-  canManageEvent: boolean;
+  /** Operator of the app; the reset concerns the rounds of everybody. */
   isAdmin: boolean;
   hasCurrentUser: boolean;
 }
@@ -23,13 +21,10 @@ interface AddUserSectionProps {
 export const AddUserSection: React.FC<AddUserSectionProps> = ({
   newUserName,
   setNewUserName,
-  isNewUserAdmin,
-  setIsNewUserAdmin,
   loading,
   onAddUser,
   onStartEvent,
   onResetEvent,
-  canManageEvent,
   isAdmin,
   hasCurrentUser,
 }) => {
@@ -44,21 +39,6 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
         onChangeText={setNewUserName}
         maxLength={MAX_NAME_LENGTH}
       />
-      {isAdmin && (
-        <View style={styles.adminToggle}>
-          <View>
-            <Text style={styles.toggleLabel}>Admin Privileges</Text>
-            <Text style={styles.toggleSublabel}>Can log beers for others</Text>
-          </View>
-          <Switch
-            value={isNewUserAdmin}
-            onValueChange={setIsNewUserAdmin}
-            trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-            thumbColor="#FFFFFF"
-            ios_backgroundColor={colors.surfaceLight}
-          />
-        </View>
-      )}
       <Button
         title={loading ? "Creating..." : "Add Member"}
         onPress={onAddUser}
@@ -74,18 +54,19 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
           onPress={onStartEvent}
           testID={labels.settings.startEvent.testID}
           accessibilityLabel={labels.settings.startEvent.accessibilityLabel}
-          disabled={!hasCurrentUser || !canManageEvent}
+          disabled={!hasCurrentUser}
           style={styles.adminActionButton}
         />
-        <Button
-          title="Reset Event Data"
-          variant="danger"
-          onPress={onResetEvent}
-          testID={labels.settings.resetEvent.testID}
-          accessibilityLabel={labels.settings.resetEvent.accessibilityLabel}
-          disabled={!isAdmin}
-          style={styles.adminActionButton}
-        />
+        {isAdmin && (
+          <Button
+            title="Reset Event Data"
+            variant="danger"
+            onPress={onResetEvent}
+            testID={labels.settings.resetEvent.testID}
+            accessibilityLabel={labels.settings.resetEvent.accessibilityLabel}
+            style={styles.adminActionButton}
+          />
+        )}
       </View>
     </Card>
   );
@@ -99,22 +80,6 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 17,
     marginBottom: spacing.md,
-  },
-  adminToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.lg,
-    paddingHorizontal: spacing.xs,
-  },
-  toggleLabel: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: colors.textPrimary,
-  },
-  toggleSublabel: {
-    fontSize: 13,
-    color: colors.textMuted,
   },
   adminActions: {
     marginTop: spacing.md,

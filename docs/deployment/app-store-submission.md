@@ -126,13 +126,10 @@ Name, Health (Gewicht/Geschlecht), User Content (Bier-Logs, Kommentare), Device 
 **Review Notes** (Kurzfassung; vollständiger, verbindlicher Text in
 `store-listing-copy.md` §8):
 
-> The app has no login. On first launch you confirm you are 18 or older. Then open
-> Settings → "Switch Member" and select the prepared reviewer profile (it has the
-> organizer rights needed to start a round; new profiles cannot give themselves these
-> rights). Every profile gets one free round; further rounds are unlocked with the
-> provided promo code under Settings → "Promo Codes" → "Redeem Code". In-app purchases
-> are disabled in this version. Start a round via Home → "Start a Round", log a beer
-> via the "Add" tab → "Add 1 Beer!". Account deletion: Settings → "Account" →
+> The app has no login. On first launch you confirm you are 18 or older. Start a round
+> via Home → "Start a Round" with any name; everybody can start their own round. Every
+> profile gets one free round; further rounds need an event pass (in-app purchase).
+> Log a beer via the "Add" tab → "Add 1 Beer". Account deletion: Settings → "Account" →
 > "Delete Account".
 
 Store-Texte und Screenshots: `docs/deployment/store-listing-copy.md`.

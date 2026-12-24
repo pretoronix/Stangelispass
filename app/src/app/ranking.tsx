@@ -39,7 +39,7 @@ function NoActiveRound() {
 }
 
 export default function RankingScreen() {
-  const { currentUser, activeEvent } = useApp();
+  const { currentUser, activeEvent, activeEventLoading } = useApp();
   // Live updates come through the shared query cache: the Home tab holds the
   // realtime subscription. Supabase channels are shared by name, so a second
   // subscription here would conflict with it.
@@ -49,7 +49,7 @@ export default function RankingScreen() {
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
 
-  if (loading && !refreshing) {
+  if (activeEventLoading || (loading && !refreshing)) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary} />

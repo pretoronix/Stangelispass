@@ -211,6 +211,7 @@ describe("UI labels", () => {
     const noEvent = await renderWithProviders(<HomeScreen />);
     await act(async () => {});
     expect(noEvent.getByTestId(labels.home.startRound.testID)).toBeTruthy();
+    expect(noEvent.getByTestId(labels.home.joinRound.testID)).toBeTruthy();
 
     mockUseAppState.activeEvent = activeEvent;
     const withEvent = await renderWithProviders(<HomeScreen />);

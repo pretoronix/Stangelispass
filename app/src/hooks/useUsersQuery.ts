@@ -22,8 +22,7 @@ export function useAddUser() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ name, isAdmin }: { name: string; isAdmin?: boolean }) =>
-      addUser(name, isAdmin),
+    mutationFn: ({ name }: { name: string }) => addUser(name),
     onSuccess: () => {
       // Invalidate and refetch users
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });

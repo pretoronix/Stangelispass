@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   ScrollView,
@@ -41,21 +41,19 @@ const showNoActiveRound = (message: string) => {
   Alert.alert("No Active Round", message);
 };
 
-const showAdminRequired = (message: string) => {
-  Alert.alert("Admin Required", message);
-};
-
 export default function HomeScreen() {
   const {
     currentUser,
     setCurrentUser,
     activeEvent,
+    activeEventLoading,
     startEvent,
     closeEvent,
     showRecap,
     setShowRecap,
     eventPermissions,
     refreshUsers,
+    refreshMemberships,
   } = useApp();
   const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
 
@@ -73,6 +71,12 @@ export default function HomeScreen() {
   } = useHomeEventData(activeEvent?.id);
 
   useHomeSubscriptions(activeEvent?.id, refresh);
+
+  // A scan or an invitation can put the profile into another round.
+  const refreshRound = useCallback(async () => {
+    refresh();
+    await refreshMemberships();
+  }, [refresh, refreshMemberships]);
 
   const [pullCount, setPullCount] = useState(0);
   const [scanning, setScanning] = useState(false);
@@ -132,7 +136,7 @@ export default function HomeScreen() {
   const eventActions = useEventActions(
     setCurrentUser,
     startEvent as any,
-    refresh,
+    refreshRound,
   );
   const { handleExportData } = useExportData();
   const { handleScan } = useScanHandler(
@@ -141,7 +145,7 @@ export default function HomeScreen() {
     eventPermissions,
     eventActions.openNamePrompt,
     setScanning,
-    refresh,
+    refreshRound,
   );
 
   // Derive all metrics and labels via hook
@@ -173,12 +177,10 @@ export default function HomeScreen() {
   const { handleWhoPays, handleShareBill, handleStartRound } = useHomeActions({
     currentUser,
     activeEvent,
-    eventPermissions,
     startEvent: startEvent as any,
     eventActions,
     beerCounts,
     selectRandomPayer,
-    showAdminRequired,
     showNoActiveRound,
     showPassRequired,
   });
@@ -232,6 +234,7 @@ export default function HomeScreen() {
             onRefresh={() => {
               setPullCount((count) => count + 1);
               pullToRefresh();
+              void refreshMemberships();
             }}
             tintColor={colors.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
@@ -241,6 +244,7 @@ export default function HomeScreen() {
         <ErrorBoundary name="home_header">
           <HomeHeader
             activeEvent={activeEvent}
+            activeEventLoading={activeEventLoading}
             currentUser={currentUser}
             eventPermissions={eventPermissions}
             onStartRound={handleStartRound}

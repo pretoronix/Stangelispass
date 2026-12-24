@@ -45,6 +45,14 @@ const buildPermissions = (
   return getPermissionsForRole(currentRole, !!user.is_admin);
 };
 
+/** Everything that depends on who is in which round. */
+const MEMBERSHIP_QUERY_KEYS = [
+  ["active-event"],
+  ["users"],
+  ["event-membership"],
+  ["event-members"],
+];
+
 type PendingStart = {
   userId: string;
   requestId: string;
@@ -60,8 +68,8 @@ export const useAppProviderState = (): AppContextType => {
 
   // Anonymous Supabase session for this installation + claim of the stored
   // profile (server authorizes writes via auth.uid()).
-  const { sessionReady } = useAuthBootstrap(currentUser?.id ?? null);
   const { isOnline } = useNetworkStatus();
+  const { sessionReady } = useAuthBootstrap(currentUser?.id ?? null, isOnline);
 
   // Throws in production when the config is missing; rendering must survive
   // that (ADR 0006). useAppSync reports it and switches to offline mode.
@@ -74,8 +82,19 @@ export const useAppProviderState = (): AppContextType => {
 
   // Primary Data Queries
   const usersQuery = useUsersQuery();
-  const activeEventQuery = useActiveEventQuery(initialSupabaseConfigured);
+  const activeEventQuery = useActiveEventQuery(
+    currentUser?.id,
+    initialSupabaseConfigured,
+  );
   const queryClient = useQueryClient();
+
+  // Queries fail until this installation is signed in; load them again then.
+  useEffect(() => {
+    if (!sessionReady) return;
+    void queryClient.invalidateQueries({
+      predicate: ({ state }) => state.status === "error",
+    });
+  }, [sessionReady, queryClient]);
 
   // Mutations
   const startEventMutation = useStartEvent();
@@ -105,6 +124,14 @@ export const useAppProviderState = (): AppContextType => {
     );
   }, [refetchActiveEvent]);
 
+  const refreshMemberships = useCallback(async () => {
+    await Promise.all(
+      MEMBERSHIP_QUERY_KEYS.map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+  }, [queryClient]);
+
   // The membership queries are declared below (they need the sync result), so
   // the subscription callbacks reach them through a ref.
   const membershipRefetch = useRef<{
@@ -112,9 +139,13 @@ export const useAppProviderState = (): AppContextType => {
     access?: () => Promise<unknown>;
   }>({});
 
+  // Somebody who joined is new in the list of people, too.
   const reloadEventMembers = useCallback(async () => {
-    await membershipRefetch.current.members?.();
-  }, []);
+    await Promise.all([
+      membershipRefetch.current.members?.(),
+      refreshUsers(),
+    ]);
+  }, [refreshUsers]);
 
   const reloadEventAccess = useCallback(async () => {
     await membershipRefetch.current.access?.();
@@ -131,12 +162,21 @@ export const useAppProviderState = (): AppContextType => {
     refreshActiveEvent,
     refreshEventMembers: reloadEventMembers,
     refreshEventAccess: reloadEventAccess,
+    refreshMemberships,
     activeEventId: activeEventQuery.data?.event?.id, // Use remote ID initially
+    currentUserId: currentUser?.id,
     isOnline,
+    sessionReady,
   });
 
   const effectiveActiveEvent =
     localActiveEventOverride || activeEventQuery.data?.event || null;
+  const activeEventLoading =
+    !effectiveActiveEvent &&
+    (userLoading ||
+      (initialSupabaseConfigured &&
+        !!currentUser &&
+        activeEventQuery.isPending));
 
   // Membership Queries dependent on active event
   const eventMembersQuery = useEventMembers(
@@ -206,10 +246,6 @@ export const useAppProviderState = (): AppContextType => {
     ) => {
       const actingUser = userOverride ?? currentUser;
       if (!actingUser) throw new Error("No current user selected");
-      const canManage = userOverride
-        ? !!userOverride.is_admin
-        : eventPermissions.canManageEvent;
-      if (!canManage) throw new Error("Only admins can start a round");
 
       // A start stays pending until the server confirms it. Repeating it (lost
       // response, double tap) uses the same request id, so it cannot cost a
@@ -260,7 +296,6 @@ export const useAppProviderState = (): AppContextType => {
     },
     [
       currentUser,
-      eventPermissions.canManageEvent,
       refreshUsers,
       startEventMutation,
       queryClient,
@@ -305,6 +340,7 @@ export const useAppProviderState = (): AppContextType => {
       loading:
         userLoading || usersQuery.isLoading || activeEventQuery.isLoading,
       activeEvent: effectiveActiveEvent,
+      activeEventLoading,
       startEvent,
       closeEvent,
       showRecap,
@@ -315,6 +351,7 @@ export const useAppProviderState = (): AppContextType => {
       eventPermissions,
       eventMembers: (eventMembersQuery.data as EventMembership[]) || [],
       refreshEventMembers,
+      refreshMemberships,
       offlineQueue: offlineMutations.queue,
       addOfflineMutation: offlineMutations.addToQueue,
       offlineQueueProcessing: offlineMutations.isProcessing,
@@ -325,6 +362,7 @@ export const useAppProviderState = (): AppContextType => {
       refreshUsers,
       userLoading,
       effectiveActiveEvent,
+      activeEventLoading,
       startEvent,
       closeEvent,
       showRecap,
@@ -332,6 +370,7 @@ export const useAppProviderState = (): AppContextType => {
       remoteAvailable,
       supabaseConfigured,
       refreshEventMembers,
+      refreshMemberships,
       offlineMutations.queue,
       offlineMutations.addToQueue,
       offlineMutations.isProcessing,

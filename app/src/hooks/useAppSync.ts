@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { supabase } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 import { assertSupabaseConfigured } from "@/utils/preflight";
 import {
   subscribeUsersAndEvents,
   subscribeEventMemberships,
+  subscribeOwnMemberships,
 } from "@/providers/appProviderLifecycle";
 import { buildLocalEvent } from "@/providers/appProviderUtils";
 import { Event } from "@/services/supabase";
 
 const RECONNECT_INTERVAL_MS = 15_000;
 
-// Lightweight health check; throws while the database is unreachable.
+// Lightweight health check; throws while the database is unreachable. The client
+// sends it with the session, so signing in is part of being reachable.
 const checkDatabase = async () => {
   const { error } = await (supabase as any)
     .from("users")
@@ -25,8 +27,13 @@ interface UseAppSyncParams {
   refreshActiveEvent: () => Promise<void>;
   refreshEventMembers: () => Promise<void>;
   refreshEventAccess: () => Promise<void>;
+  /** Loads again which round the profile is in, and who is in it. */
+  refreshMemberships?: () => Promise<void>;
   activeEventId?: string;
+  currentUserId?: string;
   isOnline?: boolean;
+  /** Without a session the server shows and reports nothing. */
+  sessionReady?: boolean;
 }
 
 export function useAppSync({
@@ -34,8 +41,11 @@ export function useAppSync({
   refreshActiveEvent,
   refreshEventMembers,
   refreshEventAccess,
+  refreshMemberships,
   activeEventId,
+  currentUserId,
   isOnline = true,
+  sessionReady = true,
 }: UseAppSyncParams) {
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [remoteAvailable, setRemoteAvailable] = useState(true);
@@ -87,19 +97,18 @@ export function useAppSync({
       }
     })();
 
-    // Prime queries on mount to match previous provider bootstrap behavior.
-    // Errors are handled inside the callbacks.
-    void refreshUsers();
-    void refreshActiveEvent();
-
-    const unsubscribe = subscribeUsersAndEvents(
-      refreshUsers,
-      refreshActiveEvent,
-    );
+    // Load (again) once the session exists. Errors are handled inside the
+    // callbacks.
+    let unsubscribe: (() => void) | undefined;
+    if (sessionReady) {
+      void refreshUsers();
+      void refreshActiveEvent();
+      unsubscribe = subscribeUsersAndEvents(refreshUsers, refreshActiveEvent);
+    }
     return () => {
       mounted = false;
       try {
-        unsubscribe();
+        unsubscribe?.();
       } catch (e) {
         reportError(e, {
           scope: "useAppSync",
@@ -107,7 +116,7 @@ export function useAppSync({
         });
       }
     };
-  }, [refreshUsers, refreshActiveEvent, markRemoteAvailable]);
+  }, [refreshUsers, refreshActiveEvent, markRemoteAvailable, sessionReady]);
 
   // Sync remoteAvailable down when device connectivity drops.
   useEffect(() => {
@@ -154,13 +163,34 @@ export function useAppSync({
 
   // Handle membership subscriptions when event changes
   useEffect(() => {
-    if (!activeEventId) return;
+    if (!activeEventId || !sessionReady) return;
     return subscribeEventMemberships(
       activeEventId,
       refreshEventMembers,
       refreshEventAccess,
     );
-  }, [activeEventId, refreshEventMembers, refreshEventAccess]);
+  }, [activeEventId, refreshEventMembers, refreshEventAccess, sessionReady]);
+
+  // Joining, being added and being removed change which round is shown.
+  useEffect(() => {
+    if (!currentUserId || !refreshMemberships || !sessionReady) return;
+    const unsubscribe = subscribeOwnMemberships(
+      currentUserId,
+      refreshMemberships,
+    );
+    // Changes made while the app was in the background are not reported.
+    let inBackground = false;
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "background") inBackground = true;
+      if (state !== "active" || !inBackground) return;
+      inBackground = false;
+      void refreshMemberships();
+    });
+    return () => {
+      unsubscribe();
+      appState.remove();
+    };
+  }, [currentUserId, refreshMemberships, sessionReady]);
 
   return {
     supabaseConfigured,

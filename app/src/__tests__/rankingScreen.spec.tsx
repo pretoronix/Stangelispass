@@ -113,6 +113,14 @@ describe("RankingScreen", () => {
     expect(screen.queryByTestId("ranking.share")).toBeNull();
   });
 
+  it("does not call the round missing while it is being looked up", async () => {
+    mockApp.activeEvent = null;
+    mockApp.activeEventLoading = true;
+    mockData.beerCounts = [];
+    await render(<RankingScreen />);
+    expect(screen.queryByText("No active round")).toBeNull();
+  });
+
   it("opens the report sheet for another member, not for yourself", async () => {
     const sheet = () => mockModeration.mock.calls.at(-1)?.[0];
     await render(<RankingScreen />);

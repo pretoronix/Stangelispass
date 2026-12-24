@@ -1,8 +1,8 @@
 -- User-generated content moderation (App Store Guideline 1.2), migration
 -- 20261219002000_ugc_reports_blocks.sql.
 --
--- Fixtures: A owns pa, B owns pb (author of comment cm), C owns admin profile
--- pc. Everything is rolled back.
+-- Fixtures: A owns pa, B owns pb (author of the comments) and both are in the
+-- same round; C owns admin profile pc. Everything is rolled back.
 
 BEGIN;
 SELECT plan(58);
@@ -27,6 +27,8 @@ INSERT INTO public.comments (id, beer_id, user_id, text) VALUES
    'b0000000-0000-4000-8000-0000000000b1', 'rude words'),
   ('90000000-0000-4000-8000-000000000092', 'f0000000-0000-4000-8000-0000000000f1',
    'b0000000-0000-4000-8000-0000000000b1', 'second comment');
+INSERT INTO public.event_memberships (event_id, user_id, role, status) VALUES
+  ('e0000000-0000-4000-8000-0000000000e1', 'a0000000-0000-4000-8000-0000000000a1', 'member', 'active');
 
 -- ---------------------------------------------------------------------------
 -- anon: no access at all

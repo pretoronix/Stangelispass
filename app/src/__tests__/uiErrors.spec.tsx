@@ -118,6 +118,7 @@ jest.mock("@/providers/appProviderLifecycle", () => ({
   ),
   subscribeUsersAndEvents: jest.fn(() => jest.fn()),
   subscribeEventMemberships: jest.fn(() => jest.fn()),
+  subscribeOwnMemberships: jest.fn(() => jest.fn()),
 }));
 
 jest.mock("@/hooks/useNotifications", () => ({

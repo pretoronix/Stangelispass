@@ -18,7 +18,8 @@ const APP_VERSION = Constants.expoConfig?.version || "1.0.0";
 // Increment when breaking changes to schema. v2: v1 caches may hold a flat
 // array under the infinite beer list key, which crashes the History tab.
 // v3: older caches hold whole `users` rows of other people.
-export const CACHE_VERSION = "v3";
+// v4: older caches hold people and rounds of other groups.
+export const CACHE_VERSION = "v4";
 export const QUERY_CACHE_KEY = `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`;
 
 const queryClient = new QueryClient({

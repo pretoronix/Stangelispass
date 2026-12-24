@@ -128,7 +128,7 @@ describe("useOfflineQueueProcessor", () => {
       const mutation: OfflineMutation = {
         id: "mutation-local",
         type: "addBeer",
-        data: { userId: "user-1", addedBy: "user-1", eventId: "local" },
+        data: { userId: "user-1", addedBy: "logger-1", eventId: "local" },
         timestamp: loggedAt,
       };
       let outcome: Promise<void> | undefined;
@@ -157,11 +157,11 @@ describe("useOfflineQueueProcessor", () => {
         newBadges: [],
       });
       await syncLocalBeer();
-      expect(findRoundRunningAt).toHaveBeenCalledWith(loggedAt);
+      expect(findRoundRunningAt).toHaveBeenCalledWith(loggedAt, "logger-1");
       // Queued by an older version, without a beer id.
       expect(addBeer).toHaveBeenCalledWith(
         "user-1",
-        "user-1",
+        "logger-1",
         "event-9",
         undefined,
       );

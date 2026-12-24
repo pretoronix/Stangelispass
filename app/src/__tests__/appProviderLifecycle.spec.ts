@@ -2,6 +2,7 @@ import { supabase } from "@/services/supabase";
 import {
   bootstrapAppProvider,
   subscribeEventMemberships,
+  subscribeOwnMemberships,
   subscribeUsersAndEvents,
 } from "@/providers/appProviderLifecycle";
 import { clearStoredUser, readStoredUser } from "@/providers/appProviderUtils";
@@ -102,5 +103,35 @@ describe("appProviderLifecycle", () => {
 
     expect(channelSpy).toHaveBeenCalledWith("event_memberships_event-1");
     expect(removeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test("subscribeOwnMemberships follows the memberships of one profile", () => {
+    let filter: any;
+    let fire: () => void = () => undefined;
+    const channel: any = {
+      on: (_type: string, options: any, listener: () => void) => {
+        filter = options;
+        fire = listener;
+        return channel;
+      },
+      subscribe: () => channel,
+    };
+    const channelSpy = jest.spyOn(supabase, "channel").mockReturnValue(channel);
+    const removeSpy = jest
+      .spyOn(supabase, "removeChannel")
+      .mockResolvedValue("ok" as any);
+    const onChange = jest.fn(async () => undefined);
+
+    const cleanup = subscribeOwnMemberships("u1", onChange);
+    expect(channelSpy).toHaveBeenCalledWith("own_memberships_u1");
+    expect(filter).toMatchObject({
+      event: "*",
+      table: "event_memberships",
+      filter: "user_id=eq.u1",
+    });
+    fire();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    cleanup();
+    expect(removeSpy).toHaveBeenCalledWith(channel);
   });
 });

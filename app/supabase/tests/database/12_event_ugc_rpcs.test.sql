@@ -199,11 +199,16 @@ INSERT INTO public.event_memberships (event_id, user_id, role, status, invited_b
 SELECT is((SELECT role || '/' || status FROM public.event_memberships WHERE event_id = 'e0000000-0000-4000-8000-0000000000e1' AND user_id = 'd0000000-0000-4000-8000-0000000000d1'), 'member/active', 'a role change from the event settings still applies');
 
 -- Account and event deletion still remove memberships ---------------------------
+-- Checked without the policies: without a profile there is nothing left to read.
 SELECT is(public.delete_user_account('d0000000-0000-4000-8000-0000000000d1') ->> 'ok', 'true', 'an account with a membership can be deleted');
+RESET ROLE;
 SELECT is((SELECT role || '/' || status FROM public.event_memberships WHERE event_id = 'e0000000-0000-4000-8000-0000000000e1' AND user_id = 'd0000000-0000-4000-8000-0000000000d1'), NULL, 'account deletion deletes the membership');
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
 SELECT is(public.delete_user_account('b0000000-0000-4000-8000-0000000000b1') ->> 'ok', 'true', 'a removed member can delete the account');
+RESET ROLE;
 SELECT is((SELECT role || '/' || status FROM public.event_memberships WHERE event_id = 'e0000000-0000-4000-8000-0000000000e1' AND user_id = 'b0000000-0000-4000-8000-0000000000b1'), NULL, 'account deletion deletes a removed membership');
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
 SELECT is(public.admin_reset_event_data() ->> 'ok', 'true', 'the event reset works with memberships');
 SELECT is((SELECT count(*)::int FROM public.event_memberships), 0, 'the event reset deletes all memberships');

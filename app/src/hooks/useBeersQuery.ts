@@ -40,6 +40,8 @@ export function useBeersQuery(eventId?: string) {
   return useQuery({
     queryKey: QUERY_KEYS.beers(eventId),
     queryFn: () => getBeers(eventId),
+    // Without a round there are no beers; an open query would load them all.
+    enabled: !!eventId,
     staleTime: 10 * 1000, // Fresh for 10s
   });
 }

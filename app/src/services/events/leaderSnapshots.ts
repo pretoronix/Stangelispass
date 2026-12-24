@@ -1,7 +1,7 @@
 import { supabase } from "../client";
 import { isMissingTableError } from "../helpers";
 import { getEventGameStats } from "./stats";
-import { getBeerCountByUser } from "../beers/beerQueries";
+import { getBeerCountByEventMembers } from "../beers/beerQueries";
 import type { EventLeaderSnapshot } from "../types";
 import { logExpected } from "@/utils/logger";
 
@@ -70,7 +70,7 @@ export const createLeaderEventSnapshot = async (
         last_beer_at: stat.last_beer_at || null,
       }));
     } else {
-      const counts = await getBeerCountByUser(eventId);
+      const counts = await getBeerCountByEventMembers(eventId);
       const lastBeerByUser = await buildLastBeerByUser(eventId);
       leaderboard = counts.map((row) => ({
         user_id: row.userId,

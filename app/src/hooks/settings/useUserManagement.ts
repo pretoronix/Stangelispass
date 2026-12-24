@@ -36,7 +36,6 @@ export const useUserManagement = ({
 }: UseUserManagementProps) => {
   const queryClient = useContext(QueryClientContext) ?? defaultQueryClient;
   const [newUserName, setNewUserName] = useState("");
-  const [isNewUserAdmin, setIsNewUserAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
@@ -115,7 +114,7 @@ export const useUserManagement = ({
     addingRef.current = true;
     setLoading(true);
     try {
-      const user = await addUser(newUserName.trim(), isNewUserAdmin);
+      const user = await addUser(newUserName.trim());
       if (!user) {
         Alert.alert(
           "Error",
@@ -144,7 +143,6 @@ export const useUserManagement = ({
       playHapticSuccess();
       await refreshUsers();
       setNewUserName("");
-      setIsNewUserAdmin(false);
       Alert.alert("Success", `Added ${user.name}!`);
     } catch (e) {
       playHapticError();
@@ -162,7 +160,7 @@ export const useUserManagement = ({
       addingRef.current = false;
       setLoading(false);
     }
-  }, [currentUser, newUserName, isNewUserAdmin, setCurrentUser, refreshUsers]);
+  }, [currentUser, newUserName, setCurrentUser, refreshUsers]);
 
   const handleLogout = useCallback(() => {
     playHapticImpact();
@@ -310,8 +308,6 @@ export const useUserManagement = ({
   return {
     newUserName,
     setNewUserName,
-    isNewUserAdmin,
-    setIsNewUserAdmin,
     loading,
     deletingAccount,
     handleSelectUser,

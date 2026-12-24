@@ -146,7 +146,7 @@ describe("useUserManagement", () => {
       await result.current.handleAddUser();
     });
 
-    await waitFor(() => expect(addUser).toHaveBeenCalledWith("Bob", false));
+    await waitFor(() => expect(addUser).toHaveBeenCalledWith("Bob"));
     expect(setCurrentUser).toHaveBeenCalledWith(
       expect.objectContaining({ id: "u2" }),
     );
@@ -182,7 +182,7 @@ describe("useUserManagement", () => {
       await result.current.handleAddUser();
     });
 
-    await waitFor(() => expect(addUser).toHaveBeenCalledWith("Bob", false));
+    await waitFor(() => expect(addUser).toHaveBeenCalledWith("Bob"));
     expect(setCurrentUser).not.toHaveBeenCalled();
     expect(registerForPushNotificationsAsync).not.toHaveBeenCalled();
     expect(refreshUsers).toHaveBeenCalled();

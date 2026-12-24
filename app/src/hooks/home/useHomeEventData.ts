@@ -117,6 +117,8 @@ export const useHomeEventData = (activeEventId?: string | null) => {
   const { refetch: refetchLeaderState } = leaderStateQuery;
 
   const refetchAll = React.useCallback(async () => {
+    // `refetch` also runs disabled queries.
+    if (!activeEventId) return;
     await Promise.allSettled([
       refetchBeers(),
       refetchCounts(),
@@ -127,6 +129,7 @@ export const useHomeEventData = (activeEventId?: string | null) => {
       queryClient.invalidateQueries({ queryKey: ["beers", "user"] }),
     ]);
   }, [
+    activeEventId,
     refetchBeers,
     refetchCounts,
     refetchMembers,

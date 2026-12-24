@@ -91,3 +91,32 @@ export const subscribeEventMemberships = (
     supabase.removeChannel(channel);
   };
 };
+
+/**
+ * Follows the memberships of one profile, so that a round appears or disappears
+ * when somebody else adds or removes it.
+ */
+export const subscribeOwnMemberships = (
+  userId: string,
+  onChange: () => Promise<void>,
+) => {
+  const channel = supabase
+    .channel(`own_memberships_${userId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "event_memberships",
+        filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        onChange();
+      },
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+};

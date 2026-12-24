@@ -14,8 +14,8 @@ SELECT is((SELECT count(*)::int FROM public.users WHERE id::text LIKE '5eed0000-
   5, 'exactly 5 seeded members (second run did not duplicate)');
 SELECT is((SELECT string_agg(name, ',' ORDER BY id) FROM public.users WHERE id::text LIKE '5eed0000-%'),
   'Lena,Jonas,Mira,Timo,Fabi', 'seeded member names');
-SELECT is((SELECT string_agg(name, ',') FROM public.users WHERE id::text LIKE '5eed0000-%' AND is_admin),
-  'Lena', 'Lena is the only seeded admin');
+SELECT is((SELECT count(*)::int FROM public.users WHERE id::text LIKE '5eed0000-%' AND is_admin),
+  0, 'no seeded operator: organizing a round needs no admin profile');
 SELECT is((SELECT count(*)::int FROM public.users WHERE id::text LIKE '5eed0000-%' AND owner_auth_id IS NULL),
   5, 'all seeded profiles are unclaimed (owner_auth_id NULL)');
 SELECT ok((SELECT bool_and(weight_kg > 0 AND gender IN ('male', 'female', 'neutral'))
@@ -66,15 +66,16 @@ SELECT is((SELECT string_agg(u.name || ':' || a.badge_type, ',' ORDER BY u.name,
             WHERE a.user_id::text LIKE '5eed0000-%'),
   'Jonas:hat_trick,Lena:early_bird,Lena:hat_trick,Mira:hat_trick', 'badges exactly as seeded');
 
--- A fresh simulator install (anonymous identity) can claim the seeded admin
--- profile and thereby becomes an admin identity.
+-- A simulator install (anonymous identity) can claim Lena and thereby organizes
+-- the seeded round, without becoming the operator.
 INSERT INTO auth.users (id, is_anonymous) VALUES ('5eedaaaa-0000-4000-8000-000000000001', true);
 SELECT set_config('request.jwt.claims',
   '{"sub":"5eedaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
 SET LOCAL ROLE authenticated;
 SELECT is((SELECT public.claim_profile('5eed0000-0000-4000-8000-000000000001') ->> 'claimed'),
   'true', 'simulator identity claims Lena via claim_profile()');
-SELECT ok(public.is_admin_identity(), 'claiming Lena makes the simulator an admin identity');
+SELECT ok(public.can_manage_event('5eed0000-0000-4000-8000-0000000000e1') AND NOT public.is_admin_identity(),
+  'claiming Lena makes the simulator the organizer of the round, not the operator');
 RESET ROLE;
 
 SELECT * FROM finish();

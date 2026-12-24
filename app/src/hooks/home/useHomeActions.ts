@@ -7,12 +7,10 @@ import { getStartFailureMessage } from "@/utils/startRound";
 interface UseHomeActionsProps {
   currentUser: any;
   activeEvent: any;
-  eventPermissions: any;
   startEvent: (name: string, type: string, beerPrice: number) => Promise<void>;
   eventActions: any;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
-  showAdminRequired: (msg: string) => void;
   showNoActiveRound: (msg: string) => void;
   /** Paywall; `retry` re-runs the action after a successful purchase. */
   showPassRequired: (retry: () => void) => void;
@@ -21,12 +19,10 @@ interface UseHomeActionsProps {
 export function useHomeActions({
   currentUser,
   activeEvent,
-  eventPermissions,
   startEvent,
   eventActions,
   beerCounts,
   selectRandomPayer,
-  showAdminRequired,
   showNoActiveRound,
   showPassRequired,
 }: UseHomeActionsProps) {
@@ -106,18 +102,8 @@ export function useHomeActions({
       eventActions.openNamePrompt("start_round");
       return;
     }
-    if (!eventPermissions.canManageEvent) {
-      showAdminRequired("Only admins can start a round and invite others.");
-      return;
-    }
     eventActions.openPricePrompt(startRound);
-  }, [
-    currentUser,
-    eventActions,
-    eventPermissions.canManageEvent,
-    showAdminRequired,
-    startRound,
-  ]);
+  }, [currentUser, eventActions, startRound]);
 
   return {
     handleWhoPays,

@@ -122,8 +122,13 @@ SELECT is(pg_temp.send('admin_broadcast', NULL), 0, 'a broadcast needs recipient
 CREATE FUNCTION pg_temp.act_as(p_sub TEXT) RETURNS TEXT LANGUAGE sql AS $$
   SELECT set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_sub), true)
 $$;
+-- Organizers add only people from a shared round, so the first row is a fixture.
+-- It is written with the claims of the host and does not count as an own join.
+RESET ROLE;
 INSERT INTO public.event_memberships (event_id, user_id, role, status) VALUES
-  ('e0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000012', 'member', 'active'),
+  ('e0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000012', 'member', 'active');
+SET LOCAL ROLE authenticated;
+INSERT INTO public.event_memberships (event_id, user_id, role, status) VALUES
   ('e0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000012', 'member', 'active');
 INSERT INTO public.beers (user_id, added_by, event_id) VALUES
   ('a0000000-0000-4000-8000-000000000012', 'a0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001');
@@ -202,8 +207,8 @@ SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 SELECT throws_ok($$SELECT public.get_own_profile_private('a0000000-0000-4000-8000-000000000001')$$,
   '42501', NULL, 'anon is refused');
 
--- Earlier app versions -----------------------------------------------------------------
-SELECT lives_ok($$SELECT * FROM public.users$$, 'compatible with earlier app versions');
+-- Private fields of everybody ------------------------------------------------------------
+SELECT throws_ok($$SELECT * FROM public.users$$, '42501', NULL, 'the table does not hand them out');
 
 RESET ROLE;
 SELECT * FROM finish();

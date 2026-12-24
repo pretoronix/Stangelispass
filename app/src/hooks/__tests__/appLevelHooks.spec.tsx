@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -71,6 +71,7 @@ const alertSpy = jest.spyOn(Alert, "alert");
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Object.keys(mockListeners).forEach((table) => delete mockListeners[table]);
   alertSpy.mockImplementation(() => undefined);
   mocked(AsyncStorage.getItem).mockResolvedValue(null);
   mocked(AsyncStorage.setItem).mockResolvedValue(undefined);
@@ -98,6 +99,83 @@ describe("useAppSync", () => {
     expect(props.refreshEventAccess).toHaveBeenCalledTimes(1);
     await unmount();
     expect(mockRemoveChannel).toHaveBeenCalledTimes(3);
+  });
+
+  it("loads and subscribes only with a session, and then again", async () => {
+    mockSelect.mockResolvedValue({ error: null });
+    const props = {
+      ...callbacks(),
+      activeEventId: "e1",
+      currentUserId: "u1",
+      refreshMemberships: jest.fn(async () => undefined),
+    };
+    const { result, rerender, unmount } = await renderHook(
+      ({ sessionReady }: { sessionReady: boolean }) =>
+        useAppSync({ ...props, sessionReady }),
+      { initialProps: { sessionReady: false } },
+    );
+    expect(mockSelect).toHaveBeenCalled();
+    expect(result.current.remoteAvailable).toBe(true);
+    expect(props.refreshUsers).not.toHaveBeenCalled();
+    expect(props.refreshActiveEvent).not.toHaveBeenCalled();
+    expect(Object.keys(mockListeners)).toEqual([]);
+
+    await rerender({ sessionReady: true });
+    expect(props.refreshUsers).toHaveBeenCalledTimes(1);
+    expect(props.refreshActiveEvent).toHaveBeenCalledTimes(1);
+    expect(Object.keys(mockListeners).sort()).toEqual([
+      "event_memberships",
+      "events",
+      "users",
+    ]);
+    await unmount();
+    expect(mockRemoveChannel).toHaveBeenCalledTimes(4);
+  });
+
+  describe("own memberships", () => {
+    const setup = async (currentUserId?: string) => {
+      mockSelect.mockResolvedValue({ error: null });
+      const refreshMemberships = jest.fn(async () => undefined);
+      const props = { ...callbacks(), currentUserId, refreshMemberships };
+      const { unmount } = await renderHook(() => useAppSync(props));
+      return { refreshMemberships, unmount };
+    };
+
+    it("are loaded again on every change", async () => {
+      const { refreshMemberships, unmount } = await setup("u1");
+      expect(refreshMemberships).not.toHaveBeenCalled();
+      mockListeners.event_memberships?.();
+      expect(refreshMemberships).toHaveBeenCalledTimes(1);
+      await unmount();
+      expect(mockRemoveChannel).toHaveBeenCalledTimes(3);
+    });
+
+    it("are not followed without a profile", async () => {
+      await setup();
+      expect(mockListeners.event_memberships).toBeUndefined();
+    });
+
+    it("are loaded again when the app comes back from the background", async () => {
+      const remove = jest.fn();
+      const addListener = jest
+        .spyOn(AppState, "addEventListener")
+        .mockReturnValue({ remove } as any);
+      try {
+        const { refreshMemberships, unmount } = await setup("u1");
+        const change = addListener.mock.calls.at(-1)?.[1] as (state: string) => void;
+        // A system dialog in front of the app is not the background.
+        change("inactive");
+        change("active");
+        expect(refreshMemberships).not.toHaveBeenCalled();
+        change("background");
+        change("active");
+        expect(refreshMemberships).toHaveBeenCalledTimes(1);
+        await unmount();
+        expect(remove).toHaveBeenCalled();
+      } finally {
+        addListener.mockRestore();
+      }
+    });
   });
 
   it("offers a local round while the server is unreachable", async () => {
