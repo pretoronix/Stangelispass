@@ -93,6 +93,22 @@ describe("RankingScreen", () => {
     expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
   });
 
+  it("gives everyone a bar relative to the top, none at zero", async () => {
+    mockData.beerCounts = [
+      { userId: "u1", name: "Alice", count: 4 },
+      { userId: "u2", name: "Bob", count: 1 },
+      { userId: "u3", name: "Cleo", count: 0 },
+    ];
+    await render(<RankingScreen />);
+    expect(screen.getByTestId("leaderboard.bar.u1")).toHaveStyle({
+      width: "100%",
+    });
+    expect(screen.getByTestId("leaderboard.bar.u2")).toHaveStyle({
+      width: "25%",
+    });
+    expect(screen.queryByTestId("leaderboard.bar.u3")).toBeNull();
+  });
+
   it("shows only a spinner on the first load, not on refresh", async () => {
     mockData.loading = true;
     const view = await render(<RankingScreen />);

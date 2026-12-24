@@ -4,7 +4,9 @@
 
 ## Design (approved)
 
-- The Ranking tab gets a switch: List (default, unchanged), Timeline, Split. Active round only.
+- The Ranking tab gets a switch: List (default), Timeline, Split. Active round only.
+- **List:** as before, plus a horizontal bar per person relative to the top (added on request). The public
+  leaderboard link stays without bars.
 - **Timeline:** one step line per person, beers added up over time. It opens with the top 4 plus yourself;
   other people are added or removed by tapping their name, at most 5 lines. A shown person keeps their
   colour when the ranking changes.

@@ -9,10 +9,12 @@ interface LeaderboardItemProps {
   item: UserBeerCount;
   index: number;
   isLeader?: boolean;
+  /** Length of the bar, 0 to 1 of the top person. No bar when omitted. */
+  barRatio?: number;
 }
 
 export const LeaderboardItem = memo(
-  ({ item, index, isLeader }: LeaderboardItemProps) => {
+  ({ item, index, isLeader, barRatio = 0 }: LeaderboardItemProps) => {
     const isTopThree = index < 3;
     const medalColor =
       index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : "#CD7F32";
@@ -60,6 +62,15 @@ export const LeaderboardItem = memo(
             <Text style={styles.subCountText}>{item.count} BEERS</Text>
           )}
         </View>
+
+        {barRatio > 0 && (
+          <View style={styles.barTrack}>
+            <View
+              testID={`leaderboard.bar.${item.userId}`}
+              style={[styles.bar, { width: `${barRatio * 100}%` }]}
+            />
+          </View>
+        )}
       </View>
     );
   },
@@ -76,6 +87,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     minHeight: 80,
+  },
+  // Sits in the bottom padding, so the row keeps its height.
+  barTrack: {
+    position: "absolute",
+    left: spacing.md,
+    right: spacing.md,
+    bottom: 6,
+  },
+  bar: {
+    height: 6,
+    backgroundColor: colors.primary,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
   },
   rankContainer: {
     width: 40,
