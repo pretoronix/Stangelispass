@@ -272,6 +272,55 @@ describe("iapService", () => {
       expect(result).toEqual({ restored: 1, failed: 0 });
     });
 
+    it("returns pending without verifying or finishing when purchaseState is pending", async () => {
+      const { store } = makeStore({
+        purchase: jest.fn(async () => tx({ purchaseState: "pending" })),
+      });
+      const verify = jest.fn();
+      await expect(
+        createIapService({ store, verify }).purchase("eventPass1", PROFILE),
+      ).resolves.toEqual({ status: "pending" });
+      expect(verify).not.toHaveBeenCalled();
+      expect(store.finish).not.toHaveBeenCalled();
+    });
+
+    it("does not verify or finish a pending transaction emitted by update listener", async () => {
+      const { store, emit } = makeStore();
+      const verify = jest.fn();
+      createIapService({ store, verify }).startListening(() => PROFILE);
+      emit(tx({ purchaseState: "pending" }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(verify).not.toHaveBeenCalled();
+      expect(store.finish).not.toHaveBeenCalled();
+    });
+
+    it("re-verifies the same transaction id when switching profiles or restoring", async () => {
+      const OTHER_PROFILE = "b0000000-0000-4000-8000-0000000000b1";
+      const { store } = makeStore({
+        restore: jest.fn(async () => [tx({ transactionId: "life", productId: LIFETIME })]),
+      });
+      const verify = jest.fn(async () => ok("restored"));
+      const service = createIapService({ store, verify });
+
+      await service.processTransaction(tx({ transactionId: "life", productId: LIFETIME }), PROFILE);
+      // Same profile cached outside restore:
+      await service.processTransaction(tx({ transactionId: "life", productId: LIFETIME }), PROFILE);
+      expect(verify).toHaveBeenCalledTimes(1);
+
+      // Different profile must verify again:
+      await service.processTransaction(
+        tx({ transactionId: "life", productId: LIFETIME }),
+        OTHER_PROFILE,
+      );
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(verify).toHaveBeenLastCalledWith("header.payload.sig", OTHER_PROFILE);
+
+      // Explicit restore bypasses completed cache even for the same profile:
+      await service.restore(PROFILE);
+      expect(verify).toHaveBeenCalledTimes(3);
+      expect(verify).toHaveBeenLastCalledWith("header.payload.sig", PROFILE);
+    });
+
     it("reports a store failure", async () => {
       const { store } = makeStore({
         restore: jest.fn(async () => {

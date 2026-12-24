@@ -5,6 +5,7 @@ import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { OfflineMutation } from "@/hooks/useOfflineMutations";
 import { BADGES } from "@/services/achievements";
 import { addBeer, removeBeer } from "@/services/beers";
+import { ensureAnonymousSession } from "@/services/authSession";
 import { findRoundRunningAt } from "@/services/events/activeRound";
 
 type OfflineMutationsApi = {
@@ -19,7 +20,10 @@ type OfflineMutationsApi = {
  * Processes queued offline mutations when the device is online.
  * Keep this hook mounted at the app root (AppProvider).
  */
-export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
+export function useOfflineQueueProcessor(
+  offline: OfflineMutationsApi,
+  sessionReady = true,
+) {
   const { isOnline } = useNetworkStatus();
   const queryClient = useQueryClient();
   const { queue, processQueue, isProcessing } = offline;
@@ -35,48 +39,56 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
 
   const execute = useCallback(
     async (mutation: OfflineMutation) => {
-      if (mutation.type === "addBeer") {
-        const { userId, addedBy, eventId, beerId } = mutation.data || {};
-        if (!userId || !addedBy || !eventId) {
-          throw new Error("Invalid addBeer payload");
+      try {
+        if (mutation.type === "addBeer") {
+          const { userId, addedBy, eventId, beerId } = mutation.data || {};
+          if (!userId || !addedBy || !eventId) {
+            throw new Error("Invalid addBeer payload");
+          }
+          const roundId =
+            eventId === "local"
+              ? await findRoundRunningAt(mutation.timestamp)
+              : eventId;
+          if (!roundId) {
+            // Retryable: a round may not have synced or started yet.
+            throw new Error("No active round found yet for offline beer sync");
+          }
+          const result = await addBeer(userId, addedBy, roundId, beerId);
+          invalidateBeerCaches();
+          const newBadges = result?.newBadges ?? [];
+          if (newBadges.length > 0) {
+            const badgeNames = newBadges
+              .map((b) => BADGES[b]?.name || b)
+              .join(", ");
+            Alert.alert(
+              "🏆 Achievement Unlocked!",
+              `You earned: ${badgeNames}\n\nYour queued beer has been synced!`,
+              [{ text: "Awesome!" }],
+            );
+          }
+          return;
         }
-        const roundId =
-          eventId === "local"
-            ? await findRoundRunningAt(mutation.timestamp)
-            : eventId;
-        if (!roundId) {
-          throw new Error("Invalid addBeer payload: no round to sync to");
-        }
-        const result = await addBeer(userId, addedBy, roundId, beerId);
-        invalidateBeerCaches();
-        const newBadges = result?.newBadges ?? [];
-        if (newBadges.length > 0) {
-          const badgeNames = newBadges
-            .map((b) => BADGES[b]?.name || b)
-            .join(", ");
-          Alert.alert(
-            "🏆 Achievement Unlocked!",
-            `You earned: ${badgeNames}\n\nYour queued beer has been synced!`,
-            [{ text: "Awesome!" }],
-          );
-        }
-        return;
-      }
 
-      if (mutation.type === "removeBeer") {
-        const { beerId } = mutation.data || {};
-        if (!beerId) {
-          throw new Error("Invalid removeBeer payload");
+        if (mutation.type === "removeBeer") {
+          const { beerId } = mutation.data || {};
+          if (!beerId) {
+            throw new Error("Invalid removeBeer payload");
+          }
+          await removeBeer(beerId);
+          invalidateBeerCaches();
         }
-        await removeBeer(beerId);
-        invalidateBeerCaches();
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === "42501") {
+          await ensureAnonymousSession().catch(() => undefined);
+        }
+        throw error;
       }
     },
     [invalidateBeerCaches],
   );
 
   useEffect(() => {
-    if (!isOnline || queue.length === 0 || isProcessing) return;
+    if (!isOnline || !sessionReady || queue.length === 0 || isProcessing) return;
 
     const now = Date.now();
     const hasReadyMutation = queue.some(
@@ -103,7 +115,7 @@ export function useOfflineQueueProcessor(offline: OfflineMutationsApi) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [execute, isOnline, isProcessing, processQueue, queue]);
+  }, [execute, isOnline, isProcessing, processQueue, queue, sessionReady]);
 
   return {
     queueLength: queue.length,

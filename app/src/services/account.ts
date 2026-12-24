@@ -43,44 +43,42 @@ export const deleteAccount = async (
     }
   }
 
-  // Best-effort cleanup of uploaded moment photos before the DB rows cascade.
+  // Collect uploaded moment photo paths before the DB rows cascade, but only
+  // delete them from Storage AFTER the deletion RPC succeeds.
+  const MOMENT_BATCH_SIZE = 500;
+  const MAX_MOMENT_PAGES = 50;
+  const momentPaths: string[] = [];
+
   try {
     const fromFn = (supabase as any)?.from;
     if (typeof fromFn === "function") {
       const table = fromFn.call(supabase, "event_moments");
       if (table && typeof table.select === "function") {
-        const { data: moments, error: momentsError } = await table
-          .select("storage_path")
-          .eq("user_id", userId);
-        if (!momentsError && Array.isArray(moments) && moments.length > 0) {
-          const paths = moments
-            .map((m: { storage_path?: string | null }) => m?.storage_path)
-            .filter((p): p is string => typeof p === "string" && p.length > 0);
-          const storage = (supabase as any)?.storage;
-          if (paths.length > 0 && storage && typeof storage.from === "function") {
-            const { error: removeError } =
-              (await storage.from("event-moments").remove(paths)) ?? {};
-            if (removeError) {
-              reportError(
-                removeError instanceof Error
-                  ? removeError
-                  : new Error(
-                      (removeError as any)?.message ||
-                        "Failed to remove user moment photos from storage",
-                    ),
-                {
-                  scope: "account",
-                  action: "cleanup_moments",
-                  metadata: { count: paths.length },
-                },
-              );
+        for (let page = 0; page < MAX_MOMENT_PAGES; page++) {
+          let query = table.select("storage_path").eq("user_id", userId);
+          if (typeof query?.order === "function") {
+            query = query.order("id", { ascending: true });
+          }
+          const supportsRange = typeof query?.range === "function";
+          if (supportsRange) {
+            const offset = page * MOMENT_BATCH_SIZE;
+            query = query.range(offset, offset + MOMENT_BATCH_SIZE - 1);
+          }
+          const { data: moments, error: momentsError } = await query;
+          if (momentsError || !Array.isArray(moments) || moments.length === 0) {
+            break;
+          }
+          for (const m of moments as { storage_path?: string | null }[]) {
+            if (typeof m?.storage_path === "string" && m.storage_path.length > 0) {
+              momentPaths.push(m.storage_path);
             }
           }
+          if (!supportsRange || moments.length < MOMENT_BATCH_SIZE) break;
         }
       }
     }
   } catch (e) {
-    reportError(e as Error, { scope: "account", action: "cleanup_moments" });
+    reportError(e as Error, { scope: "account", action: "collect_moments" });
   }
 
   try {
@@ -106,6 +104,41 @@ export const deleteAccount = async (
         ok: false,
         reason: result.reason === "invalid_user" ? "invalid_user" : "failed",
       };
+    }
+
+    // Best-effort Storage cleanup AFTER the account deletion has committed.
+    if (momentPaths.length > 0) {
+      const storage = (supabase as any)?.storage;
+      if (storage && typeof storage.from === "function") {
+        const bucket = storage.from("event-moments");
+        for (let i = 0; i < momentPaths.length; i += MOMENT_BATCH_SIZE) {
+          const batch = momentPaths.slice(i, i + MOMENT_BATCH_SIZE);
+          try {
+            const { error: removeError } = (await bucket.remove(batch)) ?? {};
+            if (removeError) {
+              reportError(
+                removeError instanceof Error
+                  ? removeError
+                  : new Error(
+                      (removeError as any)?.message ||
+                        "Failed to remove user moment photos from storage",
+                    ),
+                {
+                  scope: "account",
+                  action: "cleanup_moments",
+                  metadata: { count: batch.length },
+                },
+              );
+            }
+          } catch (e) {
+            reportError(e as Error, {
+              scope: "account",
+              action: "cleanup_moments",
+              metadata: { count: batch.length },
+            });
+          }
+        }
+      }
     }
 
     return { ok: true };

@@ -111,7 +111,7 @@ describe("services/account deleteAccount", () => {
     await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
   });
 
-  test("removes the user's event_moments storage objects before deleting", async () => {
+  test("removes the user's event_moments storage objects only AFTER the deletion RPC succeeds", async () => {
     const order: string[] = [];
     const eq = jest.fn().mockResolvedValue({
       data: [{ storage_path: "e1/a.jpg" }, { storage_path: "e1/b.jpg" }],
@@ -134,7 +134,46 @@ describe("services/account deleteAccount", () => {
     expect(eq).toHaveBeenCalledWith("user_id", "u1");
     expect(mockStorageFrom).toHaveBeenCalledWith("event-moments");
     expect(mockStorageRemove).toHaveBeenCalledWith(["e1/a.jpg", "e1/b.jpg"]);
-    expect(order).toEqual(["storage_remove", "rpc"]);
+    expect(order).toEqual(["rpc", "storage_remove"]);
+  });
+
+  test("does NOT delete storage objects when the deletion RPC fails", async () => {
+    const eq = jest.fn().mockResolvedValue({
+      data: [{ storage_path: "e1/keep.jpg" }],
+      error: null,
+    });
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({ eq })),
+    });
+    mockRpc.mockResolvedValueOnce({ data: { ok: false, reason: "failed" }, error: null });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: false, reason: "failed" });
+    expect(mockStorageRemove).not.toHaveBeenCalled();
+  });
+
+  test("paginates moment path collection and batches storage removals in chunks of 500", async () => {
+    const page1 = Array.from({ length: 500 }, (_, i) => ({
+      storage_path: `e1/p1-${i}.jpg`,
+    }));
+    const page2 = [{ storage_path: "e1/p2-0.jpg" }];
+    const range = jest
+      .fn()
+      .mockResolvedValueOnce({ data: page1, error: null })
+      .mockResolvedValueOnce({ data: page2, error: null });
+    const orderFn = jest.fn(() => ({ range }));
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({
+        eq: jest.fn(() => ({ order: orderFn })),
+      })),
+    });
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(range).toHaveBeenNthCalledWith(1, 0, 499);
+    expect(range).toHaveBeenNthCalledWith(2, 500, 999);
+    expect(mockStorageRemove).toHaveBeenCalledTimes(2);
+    expect(mockStorageRemove.mock.calls[0][0]).toHaveLength(500);
+    expect(mockStorageRemove.mock.calls[1][0]).toEqual(["e1/p2-0.jpg"]);
   });
 
   test("logs storage remove errors and still deletes account", async () => {

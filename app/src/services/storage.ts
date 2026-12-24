@@ -88,10 +88,16 @@ const deleteSlot = async (key: string, slot: Slot, knownCount = 0) => {
 const queues = new Map<string, Promise<unknown>>();
 const serialized = <T>(key: string, task: () => Promise<T>): Promise<T> => {
   const result = (queues.get(key) ?? Promise.resolve()).then(task, task);
-  queues.set(
-    key,
-    result.catch(() => undefined),
+  const tail = result.then(
+    () => undefined,
+    () => undefined,
   );
+  queues.set(key, tail);
+  tail.then(() => {
+    if (queues.get(key) === tail) {
+      queues.delete(key);
+    }
+  });
   return result;
 };
 
@@ -107,8 +113,12 @@ export type StorageAdapter = {
 export const ExpoSecureStoreAdapter: StorageAdapter = {
   getItem: async (key: string) => {
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined") {
-        return window.localStorage.getItem(key);
+      try {
+        if (typeof window !== "undefined") {
+          return window.localStorage.getItem(key);
+        }
+      } catch {
+        return null;
       }
       return null;
     }
@@ -133,8 +143,12 @@ export const ExpoSecureStoreAdapter: StorageAdapter = {
   },
   setItem: async (key: string, value: string) => {
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(key, value);
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(key, value);
+        }
+      } catch {
+        // Ignore unavailable/full localStorage (e.g. private browsing).
       }
       return;
     }
@@ -169,8 +183,12 @@ export const ExpoSecureStoreAdapter: StorageAdapter = {
   },
   removeItem: async (key: string) => {
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined") {
-        window.localStorage.removeItem(key);
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore unavailable localStorage (e.g. private browsing).
       }
       return;
     }

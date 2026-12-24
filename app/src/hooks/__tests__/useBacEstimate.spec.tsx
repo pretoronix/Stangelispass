@@ -55,6 +55,19 @@ describe("useBacEstimate", () => {
     expect(queuedBeers).toBe(1);
   });
 
+  it("subtracts queued removeBeer items from the estimate", async () => {
+    mockBeers.data = [
+      { id: "b1", event_id: "e1", created_at: new Date(NOW).toISOString() },
+      { id: "b2", event_id: "e1", created_at: new Date(NOW).toISOString() },
+    ];
+    mockQueue = [
+      { type: "removeBeer", data: { beerId: "b1" }, timestamp: NOW },
+    ];
+    const { stats } = await estimate();
+    // 1 remaining beer instead of 2
+    expect(stats.bac).toBe(0.24);
+  });
+
   it.each([
     ["loading", { data: undefined }, undefined],
     ["not refreshed", { data: [beer(0)], isError: true }, undefined],

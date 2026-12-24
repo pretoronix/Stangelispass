@@ -78,18 +78,31 @@ class AudioService {
 
     try {
       if (this.player.seekTo) {
-        this.player.seekTo(0);
+        await Promise.resolve(this.player.seekTo(0));
       }
       if (this.player.play) {
         this.player.play();
       }
-    } catch (e) {
+    } catch {
       // If sound was unloaded or failed, try reloading once
-      await this.loadSound();
-      if (this.player?.seekTo) {
-        this.player.seekTo(0);
+      try {
+        await this.loadSound();
+        if (this.player?.seekTo) {
+          await Promise.resolve(this.player.seekTo(0));
+        }
+        this.player?.play?.();
+      } catch (retryError) {
+        reportError(new Error("Failed to replay sound"), {
+          scope: "audio",
+          action: "play_psst",
+          metadata: {
+            cause:
+              retryError instanceof Error
+                ? retryError.message
+                : String(retryError),
+          },
+        });
       }
-      this.player?.play?.();
     }
   }
 

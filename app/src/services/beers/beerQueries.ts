@@ -56,14 +56,41 @@ export const getBeers = async (
   return (data as unknown as Beer[]) || [];
 };
 
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 50;
+
+const fetchAllPages = async <T>(
+  buildQuery: () => any,
+): Promise<{ data: T[]; error: any }> => {
+  const rows: T[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const baseQuery = buildQuery();
+    const supportsRange = typeof baseQuery?.range === "function";
+    const query = supportsRange
+      ? baseQuery.range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+      : baseQuery;
+    const { data, error } = await query;
+    if (error) return { data: [], error };
+    if (!Array.isArray(data) || data.length === 0) break;
+    rows.push(...(data as T[]));
+    if (!supportsRange || data.length < PAGE_SIZE) break;
+  }
+  return { data: rows, error: null };
+};
+
 export const getBeersByUser = async (userId: string): Promise<Beer[]> => {
-  const { data, error } = await supabase
-    .from("beers")
-    .select("*")
-    .eq("user_id", userId)
-    // The server caps the row count: read newest first so the cap can only cut
-    // old beers. Callers get them oldest first.
-    .order("created_at", { ascending: false });
+  const { data, error } = await fetchAllPages<Beer>(() => {
+    const base = supabase
+      .from("beers")
+      .select("*")
+      .eq("user_id", userId)
+      // Read newest first with a stable tie-breaker so pagination never skips
+      // or duplicates rows. Callers get them oldest first.
+      .order("created_at", { ascending: false });
+    return typeof base.order === "function"
+      ? base.order("id", { ascending: false })
+      : base;
+  });
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -72,7 +99,7 @@ export const getBeersByUser = async (userId: string): Promise<Beer[]> => {
     }
     throw error;
   }
-  return [...((data as Beer[]) || [])].reverse();
+  return [...data].reverse();
 };
 
 export const removeBeer = async (beerId: string): Promise<void> => {
@@ -104,13 +131,16 @@ export const getBeerCountByUser = async (
     throw usersError;
   }
 
-  let beersQuery = (supabase.from("beers") as any).select("user_id");
-
-  if (eventId) {
-    beersQuery = beersQuery.eq("event_id", eventId);
-  }
-
-  const { data: beers, error: beersError } = await beersQuery;
+  const { data: beers, error: beersError } = await fetchAllPages<any>(() => {
+    let beersQuery = (supabase.from("beers") as any).select("user_id");
+    if (eventId) {
+      beersQuery = beersQuery.eq("event_id", eventId);
+    }
+    if (typeof beersQuery?.order === "function") {
+      beersQuery = beersQuery.order("id", { ascending: true });
+    }
+    return beersQuery;
+  });
   const safeUsers =
     (users as { id: string; name: string; is_admin: boolean }[] | null) || [];
   if (beersError) {
@@ -153,11 +183,14 @@ export const getBeerCountByEventMembers = async (
         !!user?.id,
     );
 
-  const { data: beers, error: beersError } = await (
-    supabase.from("beers") as any
-  )
-    .select("user_id, user:users!user_id(id,name,is_admin)")
-    .eq("event_id", eventId);
+  const { data: beers, error: beersError } = await fetchAllPages<any>(() => {
+    const query = (supabase.from("beers") as any)
+      .select("user_id, user:users!user_id(id,name,is_admin)")
+      .eq("event_id", eventId);
+    return typeof query?.order === "function"
+      ? query.order("id", { ascending: true })
+      : query;
+  });
 
   if (beersError) {
     if (isMissingTableError(beersError)) {

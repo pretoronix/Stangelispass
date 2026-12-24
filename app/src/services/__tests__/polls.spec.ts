@@ -1,5 +1,6 @@
 import {
   createEventPoll,
+  getEventPolls,
   tallyPollVotes,
   type EventPoll,
 } from "@/services/polls";
@@ -80,5 +81,62 @@ describe("services/polls", () => {
     expect(tpl.title).toContain("Patrick");
     expect(tpl.body).toBe("Kebab vs. pizza?");
     expect(tpl.data?.type).toBe("event_poll");
+  });
+
+  it("paginates event_poll_votes across 1000-row pages", async () => {
+    const { supabase } = require("@/services/client");
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({
+      poll_id: "p1",
+      user_id: `u-${i}`,
+      option_index: 0,
+      created_at: "",
+    }));
+    const page2 = [
+      { poll_id: "p1", user_id: "u-1000", option_index: 1, created_at: "" },
+    ];
+    const range = jest
+      .fn()
+      .mockResolvedValueOnce({ data: page1, error: null })
+      .mockResolvedValueOnce({ data: page2, error: null });
+
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "event_polls") {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: async () => ({
+                data: [
+                  {
+                    id: "p1",
+                    event_id: "e1",
+                    created_by: "u1",
+                    question: "Food?",
+                    options: ["A", "B"],
+                    is_closed: false,
+                    created_at: "",
+                    closed_at: null,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          in: () => ({
+            order: () => ({
+              order: () => ({ range }),
+            }),
+          }),
+        }),
+      };
+    });
+
+    const polls = await getEventPolls("e1");
+    expect(range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(range).toHaveBeenNthCalledWith(2, 1000, 1999);
+    expect(polls[0]?.votes).toHaveLength(1001);
   });
 });

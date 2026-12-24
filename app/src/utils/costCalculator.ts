@@ -20,25 +20,26 @@ export function calculateUserCost(
   eventPrice?: number,
 ): number {
   const price = eventPrice ?? DEFAULT_BEER_PRICE;
-  if (beerCount < 0) {
+  if (!Number.isFinite(beerCount) || beerCount < 0) {
     reportError(
       new Error(
-        `calculateUserCost called with negative beerCount: ${beerCount}. Returning 0.`,
+        `calculateUserCost called with invalid beerCount: ${beerCount}. Returning 0.`,
       ),
       { scope: "costCalculator", action: "replace_console" },
     );
     return 0;
   }
-  if (price <= 0) {
+  if (!Number.isFinite(price) || price <= 0) {
     reportError(
       new Error(
-        `calculateUserCost called with non-positive price: ${price}. Returning 0.`,
+        `calculateUserCost called with invalid price: ${price}. Returning 0.`,
       ),
       { scope: "costCalculator", action: "replace_console" },
     );
     return 0;
   }
-  return beerCount * price;
+  const total = beerCount * price;
+  return Number.isFinite(total) ? total : 0;
 }
 
 /**
@@ -84,6 +85,7 @@ export function formatCost(
   cost: number,
   includeSymbol: boolean = true,
 ): string {
-  const formatted = cost.toFixed(2);
+  const safeCost = Number.isFinite(cost) ? cost : 0;
+  const formatted = safeCost.toFixed(2);
   return includeSymbol ? `${formatted} CHF` : formatted;
 }

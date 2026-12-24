@@ -1,12 +1,5 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Clipboard,
-  Alert,
-} from "react-native";
+import { View, Text, StyleSheet, Pressable, Share, Alert } from "react-native";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import { reportError } from "@/utils/logger";
 
@@ -50,13 +43,16 @@ export class AppErrorBoundary extends React.Component<
     this.setState({ hasError: false, message: "", stack: undefined });
   };
 
-  private handleCopyError = () => {
+  private handleShareError = async () => {
     const detail = `Message: ${this.state.message}\n\nStack: ${this.state.stack || "No stack available"}`;
-    Clipboard.setString(detail);
-    Alert.alert(
-      "Copied",
-      "Error details copied to clipboard. Please share this with the developers.",
-    );
+    try {
+      await Share.share({ message: detail });
+    } catch {
+      Alert.alert(
+        "Could not share",
+        "Error details could not be shared. Please try again.",
+      );
+    }
   };
 
   render() {
@@ -66,20 +62,26 @@ export class AppErrorBoundary extends React.Component<
           <View style={styles.card}>
             <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.subtitle}>
-              {this.state.message || "Please retry."}
+              An unexpected error occurred. Please try again or share the error
+              details with support.
             </Text>
 
             <View style={styles.buttonContainer}>
-              <Pressable onPress={this.handleRetry} style={styles.button}>
+              <Pressable
+                onPress={this.handleRetry}
+                style={styles.button}
+                accessibilityRole="button"
+              >
                 <Text style={styles.buttonText}>Try again</Text>
               </Pressable>
 
               <Pressable
-                onPress={this.handleCopyError}
+                onPress={this.handleShareError}
                 style={styles.secondaryButton}
+                accessibilityRole="button"
               >
                 <Text style={styles.secondaryButtonText}>
-                  Copy Error Details
+                  Share Error Details
                 </Text>
               </Pressable>
             </View>
@@ -121,6 +123,7 @@ const styles = StyleSheet.create({
   },
   buttonContainer: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing.sm,
   },
   button: {

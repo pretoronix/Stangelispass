@@ -24,6 +24,7 @@ export function useEventActions(
     userOverride?: User,
   ) => Promise<void>,
   refresh: () => void,
+  onNoEventCredits?: () => void,
 ) {
   const [showStartRoundPrompt, setShowStartRoundPrompt] = useState(false);
   const [startRoundName, setStartRoundName] = useState("");
@@ -46,6 +47,7 @@ export function useEventActions(
     joinEventName?: string,
     joinEventId?: string,
   ) => {
+    createdUser.current = null;
     setPendingAction(action);
     setPendingJoinEventName(joinEventName || "");
     setPendingJoinEventId(joinEventId);
@@ -56,6 +58,7 @@ export function useEventActions(
   };
 
   const openPricePrompt = (onSubmit: PriceSubmit) => {
+    createdUser.current = null;
     setPendingAction("start_round");
     setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
     setPriceSubmit(() => onSubmit);
@@ -99,13 +102,20 @@ export function useEventActions(
         await startEvent("Night Out", "day", price as number, user);
       } else {
         if (pendingJoinEventId) {
-          await joinEventService(pendingJoinEventId, user.id).catch((e) => {
+          try {
+            await joinEventService(pendingJoinEventId, user.id);
+          } catch (e) {
             reportError(new Error("Failed to join event membership"), {
               scope: "useEventActions",
               action: "join_event",
               metadata: { cause: e instanceof Error ? e.message : String(e) },
             });
-          });
+            Alert.alert(
+              "Error",
+              "Failed to join the round. Please try again.",
+            );
+            return;
+          }
         }
         Alert.alert(
           "Joined!",
@@ -119,6 +129,17 @@ export function useEventActions(
       setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
       refresh();
     } catch (e) {
+      if ((e as Error)?.message === "NO_EVENT_CREDITS") {
+        if (onNoEventCredits) {
+          onNoEventCredits();
+        } else {
+          Alert.alert(
+            "Event Pass Required",
+            "You have no event passes left. Open Settings to get an event pass.",
+          );
+        }
+        return;
+      }
       const nameError = getNameErrorMessage(e);
       if (nameError) {
         Alert.alert("Name Not Available", nameError);

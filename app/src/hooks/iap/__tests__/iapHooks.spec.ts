@@ -172,6 +172,24 @@ describe("useIapPurchases", () => {
     });
     expect(result.current.restoring).toBe(false);
   });
+
+  it("prevents concurrent buy and restore calls", async () => {
+    let finishPurchase: (v: unknown) => void = () => undefined;
+    mocked(iapService.purchase).mockReturnValueOnce(
+      new Promise((r) => (finishPurchase = r)),
+    );
+    const { result } = await setup();
+    let pending: Promise<unknown>;
+    await act(async () => {
+      pending = result.current.buy("eventPass1");
+      await result.current.restore();
+    });
+    expect(iapService.restore).not.toHaveBeenCalled();
+    await act(async () => {
+      finishPurchase({ status: "cancelled" });
+      await pending;
+    });
+  });
 });
 
 describe("useIapTransactionObserver", () => {

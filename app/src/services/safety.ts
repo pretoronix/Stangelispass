@@ -28,16 +28,21 @@ export const estimateBAC = (
   if (!user || !beerTimestamps || user.weight_kg === undefined)
     return { bac: 0, canDrive: false, clearInHours: 0 };
 
-  const bac = estimateBacFromTimestamps(
+  const rawBac = estimateBacFromTimestamps(
     beerTimestamps,
     user.weight_kg,
     user.gender,
   );
+  if (!Number.isFinite(rawBac)) {
+    return { bac: 0, canDrive: false, clearInHours: 0 };
+  }
+
+  const bac = Number(rawBac.toFixed(2));
 
   return {
-    bac: Number(bac.toFixed(2)),
+    bac,
     canDrive: bac < LEGAL_LIMIT_PER_MILLE,
     // Rounded up, so the time shown is never too short.
-    clearInHours: Math.ceil((bac / ELIMINATION_PER_MILLE_PER_HOUR) * 10) / 10,
+    clearInHours: Math.ceil((rawBac / ELIMINATION_PER_MILLE_PER_HOUR) * 10) / 10,
   };
 };

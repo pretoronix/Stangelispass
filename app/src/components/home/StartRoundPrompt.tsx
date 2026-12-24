@@ -1,5 +1,5 @@
-import React from "react";
-import { Modal, View, Text, TextInput, Platform } from "react-native";
+import React, { useRef } from "react";
+import { Modal, View, Text, TextInput } from "react-native";
 import { colors } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
@@ -34,12 +34,16 @@ export function StartRoundPrompt({
   onSubmit,
   onCancel,
 }: StartRoundPromptProps) {
+  const priceInputRef = useRef<TextInput>(null);
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!promptSubmitting) onCancel();
+      }}
     >
       <KeyboardOverlay style={styles.startRoundModal}>
         <View style={styles.startRoundCard}>
@@ -62,11 +66,16 @@ export function StartRoundPrompt({
                 autoFocus
                 autoCapitalize="words"
                 maxLength={MAX_NAME_LENGTH}
+                accessibilityLabel="Your name"
                 returnKeyType={
                   pendingAction === "start_round" ? "next" : "done"
                 }
                 onSubmitEditing={() => {
-                  if (pendingAction === "join_event") onSubmit();
+                  if (pendingAction === "join_event") {
+                    onSubmit();
+                  } else {
+                    priceInputRef.current?.focus();
+                  }
                 }}
               />
             </>
@@ -75,6 +84,7 @@ export function StartRoundPrompt({
             <View>
               <Text style={styles.startRoundLabel}>Beer Price (CHF):</Text>
               <TextInput
+                ref={priceInputRef}
                 testID="start_round.price"
                 accessibilityLabel="Beer price in CHF"
                 value={beerPrice}
@@ -93,6 +103,7 @@ export function StartRoundPrompt({
               title="Cancel"
               variant="ghost"
               onPress={onCancel}
+              disabled={promptSubmitting}
               style={styles.startRoundButton}
             />
             <Button

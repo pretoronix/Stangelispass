@@ -178,5 +178,52 @@ describe("scanPayload (utils)", () => {
         ),
       ).toEqual({ type: "unknown" });
     });
+
+    it("rejects all-hyphen ids, malformed join eventIds, and extra pipe segments", () => {
+      expect(
+        parseScanPayload(
+          JSON.stringify({
+            type: QR_ACTIONS.STAMP_BEER,
+            stampId: "--------",
+          }),
+        ),
+      ).toEqual({ type: "unknown" });
+      expect(
+        parseScanPayload(
+          JSON.stringify({
+            type: QR_ACTIONS.JOIN_EVENT,
+            eventId: "   ",
+          }),
+        ),
+      ).toEqual({ type: "unknown" });
+      expect(
+        parseScanPayload(
+          JSON.stringify({
+            type: QR_ACTIONS.JOIN_EVENT,
+            eventId: "not valid id!",
+          }),
+        ),
+      ).toEqual({ type: "unknown" });
+      expect(parseScanPayload("a12345678|b12345678|extra")).toEqual({
+        type: "unknown",
+      });
+    });
+
+    it("trims and caps join_event eventName to 80 characters", () => {
+      const longName = `  ${"X".repeat(120)}  `;
+      const result = parseScanPayload(
+        JSON.stringify({
+          type: QR_ACTIONS.JOIN_EVENT,
+          eventId: "b12345678",
+          eventName: longName,
+        }),
+      );
+      expect(result).toEqual({
+        type: "join_event",
+        eventId: "b12345678",
+        eventName: "X".repeat(80),
+        version: undefined,
+      });
+    });
   });
 });

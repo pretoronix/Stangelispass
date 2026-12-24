@@ -1,12 +1,15 @@
 const REST_TIMEOUT_MS = 15_000;
+// Edge functions (e.g. IAP receipt verification) may wait on upstream verification.
+const EDGE_FUNCTION_TIMEOUT_MS = 25_000;
 // Server functions such as account deletion may work longer.
 const RPC_TIMEOUT_MS = 30_000;
 
 export const TIMEOUT_ERROR_NAME = "TimeoutError";
 
-/** No limit for file transfers, realtime and edge functions. */
+/** No limit for file transfers and realtime. */
 const getTimeoutMs = (url: string): number | null => {
   if (url.includes("/rest/v1/rpc/")) return RPC_TIMEOUT_MS;
+  if (url.includes("/functions/v1/")) return EDGE_FUNCTION_TIMEOUT_MS;
   if (url.includes("/rest/v1/") || url.includes("/auth/v1/")) {
     return REST_TIMEOUT_MS;
   }

@@ -21,6 +21,7 @@ const transaction = {
   transactionId: "t1",
   productId: purchase.productId,
   signedTransaction: "jws",
+  purchaseState: "unknown",
   raw: purchase,
 };
 

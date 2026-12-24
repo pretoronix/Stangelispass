@@ -78,6 +78,10 @@ jest.mock("@/utils/preflight", () => ({
   assertSupabaseConfigured: jest.fn(() => true),
 }));
 
+jest.mock("@/hooks/useNetworkStatus", () => ({
+  useNetworkStatus: jest.fn(() => ({ isOnline: true, isReconnecting: false })),
+}));
+
 jest.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: jest.fn(() => ({
     currentUser: mockUser,

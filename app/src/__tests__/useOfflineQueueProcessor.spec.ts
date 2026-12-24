@@ -7,10 +7,15 @@ import { addBeer, removeBeer } from "@/services/beers";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
 import { findRoundRunningAt } from "@/services/events/activeRound";
+import { ensureAnonymousSession } from "@/services/authSession";
 
 jest.mock("@/services/beers", () => ({
   addBeer: jest.fn(),
   removeBeer: jest.fn(),
+}));
+
+jest.mock("@/services/authSession", () => ({
+  ensureAnonymousSession: jest.fn(async () => ({ ok: true, userId: "anon-1" })),
 }));
 
 jest.mock("@/services/events/activeRound", () => ({
@@ -162,10 +167,49 @@ describe("useOfflineQueueProcessor", () => {
       );
     });
 
-    it("are given up when no round was running", async () => {
+    it("stays retryable when no round was running yet", async () => {
       (findRoundRunningAt as jest.Mock).mockResolvedValueOnce(null);
-      await expect(syncLocalBeer()).rejects.toThrow("Invalid addBeer payload");
+      await expect(syncLocalBeer()).rejects.toThrow(
+        "No active round found yet for offline beer sync",
+      );
+      await expect(
+        Promise.reject(
+          new Error("No active round found yet for offline beer sync"),
+        ),
+      ).rejects.not.toThrow(/invalid\s+.*payload/i);
       expect(addBeer).not.toHaveBeenCalled();
+    });
+
+    it("attempts to refresh the anonymous session on 42501 before rethrowing", async () => {
+      mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+      const rlsError = Object.assign(new Error("permission denied"), {
+        code: "42501",
+      });
+      (addBeer as jest.Mock).mockRejectedValueOnce(rlsError);
+      const mutation: OfflineMutation = {
+        id: "mutation-42501",
+        type: "addBeer",
+        data: { userId: "user-1", addedBy: "user-1", eventId: "event-1" },
+        timestamp: loggedAt,
+      };
+      let outcome: Promise<void> | undefined;
+      const processQueue = jest.fn(async (executor) => {
+        outcome = executor(mutation);
+        await outcome?.catch(() => undefined);
+      });
+      const { wrapper } = createWrapper();
+      await renderHook(
+        () =>
+          useOfflineQueueProcessor({
+            queue: [mutation],
+            processQueue,
+            isProcessing: false,
+          }),
+        { wrapper },
+      );
+      await waitFor(() => expect(outcome).toBeDefined());
+      await expect(outcome).rejects.toBe(rlsError);
+      expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
     });
 
     it("stay queued when the round cannot be looked up", async () => {
@@ -238,6 +282,36 @@ describe("useOfflineQueueProcessor", () => {
 
     await waitFor(() => {
       expect(processQueue).not.toHaveBeenCalled();
+    });
+  });
+
+  it("skips processing until sessionReady is true", async () => {
+    mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+    const queue: OfflineMutation[] = [
+      {
+        id: "mutation-wait-session",
+        type: "addBeer",
+        data: { userId: "user-1", addedBy: "user-2", eventId: "event-1" },
+        timestamp: Date.now(),
+      },
+    ];
+    const processQueue = jest.fn();
+    const { wrapper } = createWrapper();
+
+    const { rerender } = await renderHook(
+      ({ ready }: { ready: boolean }) =>
+        useOfflineQueueProcessor(
+          { queue, processQueue, isProcessing: false },
+          ready,
+        ),
+      { wrapper, initialProps: { ready: false } },
+    );
+
+    expect(processQueue).not.toHaveBeenCalled();
+
+    await rerender({ ready: true });
+    await waitFor(() => {
+      expect(processQueue).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -94,7 +94,8 @@ export function BroadcastModal({
   }, [eventId, isValid, message, onClose, senderId, sendBroadcast]);
 
   const handleClose = useCallback(() => {
-    if (message.trim() && !sendBroadcast.isPending) {
+    if (sendBroadcast.isPending) return;
+    if (message.trim()) {
       Alert.alert("Discard Message?", "Your message will be lost.", [
         { text: "Cancel", style: "cancel" },
         {
@@ -129,6 +130,7 @@ export function BroadcastModal({
             <TouchableOpacity
               onPress={handleClose}
               disabled={sendBroadcast.isPending}
+              hitSlop={12}
               style={styles.closeButton}
               accessibilityRole="button"
               accessibilityLabel="Close"

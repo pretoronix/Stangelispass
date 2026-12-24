@@ -24,6 +24,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useAuthBootstrap } from "@/hooks/useAuthBootstrap";
 import { useOfflineMutations } from "@/hooks/useOfflineMutations";
 import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useAppSync } from "@/hooks/useAppSync";
 import {
   createStartRequestId,
@@ -59,7 +60,8 @@ export const useAppProviderState = (): AppContextType => {
 
   // Anonymous Supabase session for this installation + claim of the stored
   // profile (server authorizes writes via auth.uid()).
-  useAuthBootstrap(currentUser?.id ?? null);
+  const { sessionReady } = useAuthBootstrap(currentUser?.id ?? null);
+  const { isOnline } = useNetworkStatus();
 
   // Throws in production when the config is missing; rendering must survive
   // that (ADR 0006). useAppSync reports it and switches to offline mode.
@@ -130,6 +132,7 @@ export const useAppProviderState = (): AppContextType => {
     refreshEventMembers: reloadEventMembers,
     refreshEventAccess: reloadEventAccess,
     activeEventId: activeEventQuery.data?.event?.id, // Use remote ID initially
+    isOnline,
   });
 
   const effectiveActiveEvent =
@@ -188,7 +191,7 @@ export const useAppProviderState = (): AppContextType => {
 
   // Infrastructure Hooks
   const offlineMutations = useOfflineMutations();
-  useOfflineQueueProcessor(offlineMutations);
+  useOfflineQueueProcessor(offlineMutations, sessionReady);
   useNotifications(currentUser?.id || null);
 
   // Actions

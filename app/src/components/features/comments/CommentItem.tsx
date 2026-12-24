@@ -14,6 +14,12 @@ type CommentItemProps = {
   onOpenActions?: (comment: Comment) => void;
 };
 
+const formatCommentTime = (raw: string) => {
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "Recently";
+  return formatDistanceToNow(parsed, { addSuffix: true });
+};
+
 export function CommentItem({
   comment,
   canDelete,
@@ -29,7 +35,7 @@ export function CommentItem({
     >
       <View style={styles.commentHeader}>
         <View style={styles.commentUserInfo}>
-          <Text style={styles.userName}>
+          <Text style={styles.userName} numberOfLines={1}>
             {comment.user?.name || "Unknown User"}
           </Text>
           {comment.user?.is_admin && (
@@ -40,9 +46,7 @@ export function CommentItem({
         </View>
         <View style={styles.commentHeaderRight}>
           <Text style={styles.timestamp}>
-            {formatDistanceToNow(new Date(comment.created_at), {
-              addSuffix: true,
-            })}
+            {formatCommentTime(comment.created_at)}
           </Text>
           {canDelete && (
             <TouchableOpacity

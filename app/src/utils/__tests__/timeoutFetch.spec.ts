@@ -24,6 +24,18 @@ describe("fetchWithTimeout", () => {
     expect(mockFetch.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
+  it("gives up on a silent edge function after 25s and aborts the request", async () => {
+    mockFetch.mockReturnValue(new Promise(() => undefined));
+    const result = fetchWithTimeout(
+      "https://x.co/functions/v1/verify-iap-purchase",
+    ).catch((e) => e);
+    jest.advanceTimersByTime(24_999);
+    expect(mockFetch.mock.calls[0][1].signal.aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(isTimeoutError(await result)).toBe(true);
+    expect(mockFetch.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
   it("passes the answer on and leaves no timer behind", async () => {
     mockFetch.mockResolvedValue("answer");
     await expect(fetchWithTimeout("https://x.co/rest/v1/beers")).resolves.toBe(

@@ -161,6 +161,19 @@ describe("optimistic updates", () => {
     });
     expect(client.getQueryData(QUERY_KEYS.beers("e1")) ?? []).toEqual([]);
   });
+
+  it("invalidates user beers and achievements when removing succeeds", async () => {
+    service.removeBeer.mockResolvedValue(undefined as any);
+    const { client, wrapper } = createWrapper();
+    client.setQueryData(QUERY_KEYS.beersByUser("u1"), [beer]);
+    client.setQueryData(QUERY_KEYS.achievements("u1"), []);
+    const { result } = await renderHook(() => useRemoveBeer(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync("b1");
+    });
+    expect(isStale(client, QUERY_KEYS.beersByUser("u1"))).toBe(true);
+    expect(isStale(client, QUERY_KEYS.achievements("u1"))).toBe(true);
+  });
 });
 
 it("infinite list pages with a tie-safe cursor", async () => {

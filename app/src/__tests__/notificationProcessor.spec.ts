@@ -193,6 +193,14 @@ describe("processNotificationsBatch", () => {
       const calls: any[] = [];
       const fetchFn = jest.fn(async (url: string, init?: any) => {
         calls.push({ url, init });
+        if (url.includes("/rpc/claim_pending_notifications")) {
+          return {
+            ok: false,
+            status: 404,
+            json: async (): Promise<any> => null,
+            text: async (): Promise<string> => "not found",
+          };
+        }
         if (url.includes("processed=eq.false")) {
           return {
             ok: true,
@@ -641,9 +649,10 @@ describe("processNotificationsBatch", () => {
     expect(res.processed).toBe(1);
     expect(res.results[0].success).toBe(true);
     expect(Array.isArray(res.results[0].sendResults)).toBe(true);
-    // ensure two pushes were sent
+    // ensure both tokens were sent in a single batched Expo POST
     const pushCalls = calls.filter((c) => c.url.includes("exp.host"));
-    expect(pushCalls.length).toBe(2);
+    expect(pushCalls.length).toBe(1);
+    expect(JSON.parse(pushCalls[0].init.body)).toHaveLength(2);
 
     const patchCall = calls.find(
       (c) =>
@@ -887,6 +896,14 @@ describe("processNotificationsBatch", () => {
     const calls: any[] = [];
     const fetchFn = jest.fn(async (url: string, init?: any) => {
       calls.push({ url, init });
+      if (url.includes("/rpc/claim_pending_notifications")) {
+        return {
+          ok: false,
+          status: 404,
+          json: async (): Promise<any> => null,
+          text: async (): Promise<string> => "not found",
+        };
+      }
       if (url.includes("processed=eq.false")) {
         return {
           ok: true,

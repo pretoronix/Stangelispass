@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import type { User } from "@/services/supabase";
 import {
@@ -26,18 +26,40 @@ export const useLifetimePasses = ({
   const [redeeming, setRedeeming] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
 
+  const mountedRef = useRef(true);
+  const refreshGenRef = useRef(0);
+  const generatingRef = useRef(false);
+  const redeemingRef = useRef(false);
+  const latestUser = useRef(currentUser);
+
+  useEffect(() => {
+    latestUser.current = currentUser;
+  }, [currentUser]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const refreshCodes = useCallback(async () => {
     if (!currentUser?.is_admin) return;
+    const gen = ++refreshGenRef.current;
     setLoading(true);
     try {
       // Die RPC gibt nur die selbst ausgegebenen Codes zurück — der Bestand
       // anderer Ausgeber ist für den Client nicht mehr sichtbar.
       const list = await listLifetimePassCodes(currentUser?.id);
+      if (!mountedRef.current || refreshGenRef.current !== gen) return;
       setCodes(list);
     } catch (e) {
+      if (!mountedRef.current || refreshGenRef.current !== gen) return;
       reportError(e as Error, { scope: "lifetime_pass", action: "list_codes" });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && refreshGenRef.current === gen) {
+        setLoading(false);
+      }
     }
   }, [currentUser?.id, currentUser?.is_admin]);
 
@@ -46,6 +68,7 @@ export const useLifetimePasses = ({
   }, [refreshCodes]);
 
   const handleGenerateCode = useCallback(async () => {
+    if (generatingRef.current) return;
     if (!currentUser?.is_admin) {
       Alert.alert(
         "Not Authorized",
@@ -53,9 +76,11 @@ export const useLifetimePasses = ({
       );
       return;
     }
+    generatingRef.current = true;
     setGenerating(true);
     try {
       const created = await createLifetimePassCode(currentUser.id);
+      if (!mountedRef.current) return;
       if (!created) {
         Alert.alert(
           "Unavailable",
@@ -66,17 +91,22 @@ export const useLifetimePasses = ({
       setCodes((prev) => [created, ...prev]);
       Alert.alert("Code Generated", `Share this code: ${created.code}`);
     } catch (e) {
+      if (!mountedRef.current) return;
       Alert.alert("Error", "Failed to generate code.");
       reportError(e as Error, {
         scope: "lifetime_pass",
         action: "generate_code",
       });
     } finally {
-      setGenerating(false);
+      generatingRef.current = false;
+      if (mountedRef.current) {
+        setGenerating(false);
+      }
     }
   }, [currentUser]);
 
   const handleRedeemCode = useCallback(async () => {
+    if (redeemingRef.current) return;
     if (!currentUser) {
       Alert.alert(
         "Select User",
@@ -89,6 +119,7 @@ export const useLifetimePasses = ({
       Alert.alert("Enter Code", "Please enter a lifetime pass code.");
       return;
     }
+    redeemingRef.current = true;
     setRedeeming(true);
     try {
       const result = await redeemLifetimePassCode(trimmed, currentUser.id);
@@ -104,11 +135,13 @@ export const useLifetimePasses = ({
         Alert.alert("Redeem Failed", message);
         return;
       }
-      if (result.user) {
+      if (result.user && latestUser.current?.id === currentUser.id) {
         setCurrentUser(result.user);
       }
       await refreshUsers();
-      setRedeemCode("");
+      if (mountedRef.current) {
+        setRedeemCode("");
+      }
       Alert.alert("Success", "Lifetime pass activated. Enjoy!");
     } catch (e) {
       Alert.alert("Error", "Failed to redeem code.");
@@ -117,7 +150,10 @@ export const useLifetimePasses = ({
         action: "redeem_code",
       });
     } finally {
-      setRedeeming(false);
+      redeemingRef.current = false;
+      if (mountedRef.current) {
+        setRedeeming(false);
+      }
     }
   }, [currentUser, redeemCode, refreshUsers, setCurrentUser]);
 

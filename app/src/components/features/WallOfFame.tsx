@@ -120,7 +120,12 @@ export function WallOfFame({
               {item.event?.name || item.event_name || "Round"}
             </Text>
             <Text style={styles.dateText}>
-              {format(new Date(item.created_at), "MMMM d, yyyy")}
+              {(() => {
+                const parsed = new Date(item.created_at);
+                return Number.isNaN(parsed.getTime())
+                  ? "Unknown date"
+                  : format(parsed, "MMMM d, yyyy");
+              })()}
             </Text>
           </View>
 

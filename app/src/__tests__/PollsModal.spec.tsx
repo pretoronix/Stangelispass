@@ -192,9 +192,14 @@ describe("PollsModal: closing and reporting", () => {
     expect(screen.queryByTestId("polls.close_poll.p1")).toBeNull();
   });
 
-  it("closes a poll as organizer and reloads", async () => {
+  it("closes a poll as organizer after confirmation and reloads", async () => {
     await renderPolls({ canManageEvent: true });
     await fireEvent.press(await screen.findByTestId("polls.close_poll.p1"));
+    expect(mocked.close).not.toHaveBeenCalled();
+    const buttons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    await act(async () =>
+      buttons.find((b) => b.text === "Close Poll").onPress(),
+    );
     expect(mocked.close).toHaveBeenCalledWith("p1", "me");
     await waitFor(() => expect(mocked.get).toHaveBeenCalledTimes(2));
   });
@@ -206,13 +211,18 @@ describe("PollsModal: closing and reporting", () => {
     mocked.close.mockResolvedValue({ success: false, error });
     await renderPolls({ canManageEvent: true });
     await fireEvent.press(await screen.findByTestId("polls.close_poll.p1"));
-    expect(alertSpy).toHaveBeenCalledWith("Error", shown);
+    const buttons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    await act(async () =>
+      buttons.find((b) => b.text === "Close Poll").onPress(),
+    );
+    expect(alertSpy).toHaveBeenLastCalledWith("Error", shown);
     expect(mocked.get).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the report sheet for polls of others and dismisses it", async () => {
+  it("opens the inline moderation overlay for polls of others and dismisses it", async () => {
     await renderPolls();
     await fireEvent.press(await screen.findByTestId("polls.report.p1"));
+    expect(mockSheet.mock.calls.at(-1)?.[0].inlineOverlay).toBe(true);
     expect(lastTarget()).toEqual({
       pollId: "p1",
       userId: "bob",
@@ -221,6 +231,14 @@ describe("PollsModal: closing and reporting", () => {
     expect(mockSheet.mock.calls.at(-1)?.[0].reporterId).toBe("me");
     await act(async () => mockSheet.mock.calls.at(-1)?.[0].onClose());
     expect(lastTarget()).toBeNull();
+  });
+
+  it("shows an error and retries when loading polls fails", async () => {
+    mocked.get.mockRejectedValueOnce(new Error("offline"));
+    await renderPolls();
+    expect(await screen.findByText(/Could not load polls/i)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("polls.retry"));
+    expect(await screen.findByText("3 votes")).toBeTruthy();
   });
 
   it("does not offer reporting the viewer's own poll", async () => {

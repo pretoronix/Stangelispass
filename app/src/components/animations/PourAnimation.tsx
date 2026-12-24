@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Modal, StyleSheet, Dimensions, Platform } from "react-native";
+import {
+  View,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Dimensions,
+  Platform,
+} from "react-native";
 import LottieView from "lottie-react-native";
 import * as Haptics from "expo-haptics";
 import { BlurView } from "expo-blur";
@@ -199,49 +206,56 @@ export function PourAnimation({ visible, onComplete }: PourAnimationProps) {
       onRequestClose={handleComplete}
     >
       <Animated.View style={[styles.container, animatedStyle]}>
-        {/* Blurred background with error boundary */}
-        {Platform.OS !== "web" ? (
-          <BlurView intensity={80} style={styles.blur} tint="dark">
-            <View style={styles.content}>
-              <LottieView
-                ref={animationRef}
-                source={require("@/assets/animations/beer-pour.json")}
-                style={[
-                  styles.animation,
-                  {
-                    width: dimensions.width * 0.8,
-                    height: dimensions.height * 0.6,
-                  },
-                ]}
-                autoPlay={false}
-                loop={false}
-                speed={1.0}
-                resizeMode="contain"
-              />
+        <Pressable
+          style={styles.dismissFill}
+          onPress={handleComplete}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss pour animation"
+        >
+          {/* Blurred background with error boundary */}
+          {Platform.OS !== "web" ? (
+            <BlurView intensity={80} style={styles.blur} tint="dark">
+              <View style={styles.content}>
+                <LottieView
+                  ref={animationRef}
+                  source={require("@/assets/animations/beer-pour.json")}
+                  style={[
+                    styles.animation,
+                    {
+                      width: dimensions.width * 0.8,
+                      height: dimensions.height * 0.6,
+                    },
+                  ]}
+                  autoPlay={false}
+                  loop={false}
+                  speed={1.0}
+                  resizeMode="contain"
+                />
+              </View>
+            </BlurView>
+          ) : (
+            // Fallback for web (no BlurView)
+            <View style={styles.blur}>
+              <View style={styles.content}>
+                <LottieView
+                  ref={animationRef}
+                  source={require("@/assets/animations/beer-pour.json")}
+                  style={[
+                    styles.animation,
+                    {
+                      width: dimensions.width * 0.8,
+                      height: dimensions.height * 0.6,
+                    },
+                  ]}
+                  autoPlay={false}
+                  loop={false}
+                  speed={1.0}
+                  resizeMode="contain"
+                />
+              </View>
             </View>
-          </BlurView>
-        ) : (
-          // Fallback for web (no BlurView)
-          <View style={styles.blur}>
-            <View style={styles.content}>
-              <LottieView
-                ref={animationRef}
-                source={require("@/assets/animations/beer-pour.json")}
-                style={[
-                  styles.animation,
-                  {
-                    width: dimensions.width * 0.8,
-                    height: dimensions.height * 0.6,
-                  },
-                ]}
-                autoPlay={false}
-                loop={false}
-                speed={1.0}
-                resizeMode="contain"
-              />
-            </View>
-          </View>
-        )}
+          )}
+        </Pressable>
       </Animated.View>
     </Modal>
   );
@@ -251,6 +265,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.8)",
+  },
+  dismissFill: {
+    flex: 1,
   },
   blur: {
     flex: 1,

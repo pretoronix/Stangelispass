@@ -4,6 +4,7 @@ import type { User } from "@/services/supabase";
 import { isCustomCodeRedemptionEnabled } from "@/config/payments";
 import { getNoEventCreditsMessage } from "@/services/iap";
 import { useIapPurchases } from "@/hooks/iap/useIapPurchases";
+import { reportError } from "@/utils/logger";
 
 // Required lazily: expo-router pulls native modules that many screen tests
 // do not provide, and the paywall only navigates on a button press.
@@ -34,8 +35,19 @@ export function usePassPaywall({ currentUser, refreshUsers }: UsePassPaywallProp
         buttons.push({
           text: `Buy Event Pass (${price})`,
           onPress: async () => {
-            const outcome = await buy("eventPass1");
-            if (outcome?.status === "success") onPurchased?.();
+            try {
+              const outcome = await buy("eventPass1");
+              if (outcome?.status === "success") onPurchased?.();
+            } catch (e) {
+              reportError(e instanceof Error ? e : new Error(String(e)), {
+                scope: "usePassPaywall",
+                action: "buy_event_pass",
+              });
+              Alert.alert(
+                "Purchase Failed",
+                "Could not complete the purchase. Please try again later.",
+              );
+            }
           },
         });
       }

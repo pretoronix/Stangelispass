@@ -103,6 +103,7 @@ export default function SettingsScreen() {
         action: "update_gender",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
+      Alert.alert("Error", "Failed to save gender. Please try again.");
     }
   };
 
@@ -141,8 +142,13 @@ export default function SettingsScreen() {
         onChangePassType={eventManagement.setNewEventPassType}
         beerPrice={eventManagement.newEventBeerPrice}
         onChangeBeerPrice={eventManagement.setNewEventBeerPrice}
-        onCancel={() => eventManagement.setShowEventModal(false)}
+        onCancel={() => {
+          if (!eventManagement.isStarting) {
+            eventManagement.setShowEventModal(false);
+          }
+        }}
         onStart={eventManagement.handleStartEvent}
+        starting={eventManagement.isStarting}
       />
     </SafeAreaView>
   );

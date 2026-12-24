@@ -76,11 +76,14 @@ export default function HistoryScreen() {
 
   const removeBeer = async (beerId: string) => {
     try {
+      await removeBeerMutation.mutateAsync(beerId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => null,
       );
-      await removeBeerMutation.mutateAsync(beerId);
-    } catch (e) {
+    } catch {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => null,
+      );
       Alert.alert("Error", "Failed to remove beer.");
     }
   };
@@ -168,7 +171,9 @@ export default function HistoryScreen() {
                   size={64}
                   color={colors.surfaceLight}
                 />
-                <Text style={styles.emptyText}>History is empty.</Text>
+                <Text style={styles.emptyText}>
+                  {activeEvent ? "History is empty." : "No active round."}
+                </Text>
               </View>
             )
           }

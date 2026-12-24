@@ -50,4 +50,59 @@ describe("logger", () => {
     expect(message(undefined)).toBe("error");
     expect(message("text")).toBe("text");
   });
+
+  it("recursively redacts sensitive PII and secret keys in metadata", () => {
+    const circular: any = { token: "secret-top" };
+    circular.self = circular;
+    const payload = logger.reportError("boom", {
+      scope: "iap",
+      action: "verify",
+      metadata: {
+        authorization: "Bearer jwt",
+        signedTransaction: "jws-payload",
+        pushToken: "ExponentPushToken[abc]",
+        nested: {
+          apiKey: "sb_secret",
+          weight_kg: 82,
+          email: "user@example.com",
+          password: "pw",
+          jws: "x.y.z",
+          safe: "visible",
+        },
+        circular,
+      },
+    });
+    expect(payload.metadata.authorization).toBe("[REDACTED]");
+    expect(payload.metadata.signedTransaction).toBe("[REDACTED]");
+    expect(payload.metadata.pushToken).toBe("[REDACTED]");
+    expect(payload.metadata.nested).toEqual({
+      apiKey: "[REDACTED]",
+      weight_kg: "[REDACTED]",
+      email: "[REDACTED]",
+      password: "[REDACTED]",
+      jws: "[REDACTED]",
+      safe: "visible",
+    });
+    expect(payload.metadata.circular.token).toBe("[REDACTED]");
+    expect(payload.metadata.circular.self).toBe("[circular]");
+  });
+
+  it("suppresses info/logExpected output and drops raw errors when __DEV__ is false", () => {
+    const originalDev = (global as any).__DEV__;
+    (global as any).__DEV__ = false;
+    try {
+      logger.logInfo("quiet", { scope: "a", action: "b" });
+      logger.logExpected("missing", "users");
+      expect(log).not.toHaveBeenCalled();
+
+      const payload = logger.reportError(new Error("prod boom"), {
+        scope: "a",
+        action: "b",
+      });
+      expect(payload.metadata.raw).toBeUndefined();
+      expect(error).toHaveBeenCalled();
+    } finally {
+      (global as any).__DEV__ = originalDev;
+    }
+  });
 });

@@ -1,11 +1,12 @@
 import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
-import { colors, spacing, borderRadius, typography } from "@/lib/theme";
+import { colors, spacing, borderRadius } from "@/lib/theme";
 import { EventMembership, EventRole } from "@/services/supabase";
 
 interface EventMemberRowProps {
   member: EventMembership;
   isOwner: boolean;
+  busy?: boolean;
   onRoleChange: (role: EventRole) => void;
   onRemove: () => void;
 }
@@ -13,13 +14,17 @@ interface EventMemberRowProps {
 export const EventMemberRow: React.FC<EventMemberRowProps> = ({
   member,
   isOwner,
+  busy = false,
   onRoleChange,
   onRemove,
 }) => {
+  const isAdmin = member.role === "admin";
+  const isMember = member.role === "member";
+
   return (
     <View style={styles.eventMemberRow}>
       <View style={styles.eventMemberInfo}>
-        <Text style={styles.eventMemberName}>
+        <Text style={styles.eventMemberName} numberOfLines={1}>
           {member.user?.name || member.user_id.slice(0, 8)}
         </Text>
         <Text style={styles.eventMemberRole}>{member.role}</Text>
@@ -29,19 +34,57 @@ export const EventMemberRow: React.FC<EventMemberRowProps> = ({
           <>
             <Pressable
               onPress={() => onRoleChange("admin")}
-              style={styles.roleActionButton}
+              disabled={busy || isAdmin}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isAdmin, disabled: busy || isAdmin }}
+              style={[
+                styles.roleActionButton,
+                isAdmin && styles.roleActionActive,
+                busy && styles.roleActionDisabled,
+              ]}
             >
-              <Text style={styles.roleActionText}>Admin</Text>
+              <Text
+                style={[
+                  styles.roleActionText,
+                  isAdmin && styles.roleActionTextActive,
+                ]}
+              >
+                Admin
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => onRoleChange("member")}
-              style={styles.roleActionButton}
+              disabled={busy || isMember}
+              accessibilityRole="button"
+              accessibilityState={{
+                selected: isMember,
+                disabled: busy || isMember,
+              }}
+              style={[
+                styles.roleActionButton,
+                isMember && styles.roleActionActive,
+                busy && styles.roleActionDisabled,
+              ]}
             >
-              <Text style={styles.roleActionText}>Member</Text>
+              <Text
+                style={[
+                  styles.roleActionText,
+                  isMember && styles.roleActionTextActive,
+                ]}
+              >
+                Member
+              </Text>
             </Pressable>
             <Pressable
               onPress={onRemove}
-              style={[styles.roleActionButton, styles.roleActionDanger]}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              style={[
+                styles.roleActionButton,
+                styles.roleActionDanger,
+                busy && styles.roleActionDisabled,
+              ]}
             >
               <Text style={styles.roleActionText}>Remove</Text>
             </Pressable>
@@ -55,6 +98,7 @@ export const EventMemberRow: React.FC<EventMemberRowProps> = ({
 const styles = StyleSheet.create({
   eventMemberRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: spacing.sm,
@@ -64,6 +108,7 @@ const styles = StyleSheet.create({
   },
   eventMemberInfo: {
     flex: 1,
+    minWidth: 110,
     gap: 2,
   },
   eventMemberName: {
@@ -78,16 +123,26 @@ const styles = StyleSheet.create({
   },
   eventRoleActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: spacing.xs,
   },
   roleActionButton: {
+    minHeight: 36,
+    justifyContent: "center",
     paddingVertical: 6,
     paddingHorizontal: spacing.sm,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
     borderColor: colors.surfaceLight,
     backgroundColor: colors.surface,
+  },
+  roleActionActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  roleActionDisabled: {
+    opacity: 0.45,
   },
   roleActionDanger: {
     borderColor: colors.error,
@@ -96,5 +151,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textPrimary,
     fontWeight: "700",
+  },
+  roleActionTextActive: {
+    color: colors.background,
   },
 });

@@ -25,6 +25,7 @@ interface StartEventModalProps {
   onChangePassType: (type: PassType) => void;
   beerPrice: string;
   onChangeBeerPrice: (price: string) => void;
+  starting?: boolean;
   onCancel: () => void;
   onStart: () => void;
 }
@@ -37,6 +38,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
   onChangePassType,
   beerPrice,
   onChangeBeerPrice,
+  starting = false,
   onCancel,
   onStart,
 }) => {
@@ -103,11 +105,13 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
               title="Cancel"
               variant="ghost"
               onPress={onCancel}
+              disabled={starting}
               style={styles.modalButton}
             />
             <Button
-              title="Start"
+              title={starting ? "Starting..." : "Start"}
               onPress={onStart}
+              disabled={starting}
               style={styles.modalButton}
             />
           </View>

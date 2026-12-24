@@ -39,6 +39,7 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
         style={styles.input}
         placeholder="New member name..."
         placeholderTextColor={colors.textMuted}
+        accessibilityLabel="New member name"
         value={newUserName}
         onChangeText={setNewUserName}
         maxLength={MAX_NAME_LENGTH}
@@ -64,7 +65,7 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
         icon="person-add"
         testID={labels.settings.addUser.testID}
         accessibilityLabel={labels.settings.addUser.accessibilityLabel}
-        disabled={loading}
+        disabled={loading || !newUserName.trim()}
       />
       <View style={styles.adminActions}>
         <Button

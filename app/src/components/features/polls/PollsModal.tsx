@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
@@ -39,6 +40,15 @@ interface PollsModalProps {
   canManageEvent: boolean;
 }
 
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+function useSafeInsets() {
+  try {
+    return useSafeAreaInsets?.() ?? ZERO_INSETS;
+  } catch {
+    return ZERO_INSETS;
+  }
+}
+
 export function PollsModal({
   visible,
   onClose,
@@ -46,9 +56,12 @@ export function PollsModal({
   currentUserId,
   canManageEvent,
 }: PollsModalProps) {
+  const insets = useSafeInsets();
   const [polls, setPolls] = useState<EventPoll[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [closingPollId, setClosingPollId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState<string[]>(["", ""]);
@@ -89,9 +102,15 @@ export function PollsModal({
   const loadPolls = useCallback(async () => {
     if (!eventId) return;
     setLoading(true);
-    const data = await getEventPolls(eventId);
-    setPolls(data);
-    setLoading(false);
+    setLoadError(null);
+    try {
+      const data = await getEventPolls(eventId);
+      setPolls(data);
+    } catch {
+      setLoadError("Could not load polls. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }, [eventId]);
 
   useEffect(() => {
@@ -157,13 +176,30 @@ export function PollsModal({
     await loadPolls();
   };
 
-  const handleClosePoll = async (poll: EventPoll) => {
-    const res = await closeEventPoll(poll.id, currentUserId);
-    if (!res.success) {
-      Alert.alert("Error", res.error || "Could not close poll.");
-      return;
-    }
-    await loadPolls();
+  const handleClosePoll = (poll: EventPoll) => {
+    if (closingPollId === poll.id) return;
+    Alert.alert("Close Poll", `Close "${poll.question}" to new votes?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Close Poll",
+        style: "destructive",
+        onPress: async () => {
+          setClosingPollId(poll.id);
+          try {
+            const res = await closeEventPoll(poll.id, currentUserId);
+            if (!res.success) {
+              Alert.alert("Error", res.error || "Could not close poll.");
+              return;
+            }
+            await loadPolls();
+          } catch {
+            Alert.alert("Error", "Could not close poll.");
+          } finally {
+            setClosingPollId(null);
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -171,10 +207,21 @@ export function PollsModal({
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (moderationTarget) {
+          setModerationTarget(null);
+          return;
+        }
+        onClose();
+      }}
     >
       <KeyboardOverlay style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            { paddingBottom: Math.max(spacing.xl, insets.bottom + spacing.md) },
+          ]}
+        >
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <Ionicons name="stats-chart" size={20} color={colors.primary} />
@@ -182,6 +229,8 @@ export function PollsModal({
             </View>
             <Pressable
               onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
               accessibilityLabel="Close polls"
               testID="polls.close"
             >
@@ -210,7 +259,16 @@ export function PollsModal({
               ))}
               <Pressable
                 style={styles.presetChip}
-                onPress={() => setShowForm((v) => !v)}
+                onPress={() => {
+                  setShowForm((v) => {
+                    if (v) {
+                      setQuestion("");
+                      setOptions(["", ""]);
+                    }
+                    return !v;
+                  });
+                }}
+                accessibilityRole="button"
                 testID="polls.toggle_form"
               >
                 <Text style={styles.presetText}>
@@ -290,6 +348,16 @@ export function PollsModal({
                 color={colors.primary}
                 style={styles.loader}
               />
+            ) : loadError ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.emptyText}>{loadError}</Text>
+                <Button
+                  title="Retry"
+                  variant="secondary"
+                  onPress={loadPolls}
+                  testID="polls.retry"
+                />
+              </View>
             ) : visiblePolls.length === 0 ? (
               <Text style={styles.emptyText}>
                 No polls yet. Tap a preset above to ask the group!
@@ -314,9 +382,15 @@ export function PollsModal({
                         ) : canClose ? (
                           <Pressable
                             onPress={() => handleClosePoll(poll)}
+                            disabled={closingPollId === poll.id}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Close poll"
                             testID={`polls.close_poll.${poll.id}`}
                           >
-                            <Text style={styles.closePollText}>Close</Text>
+                            <Text style={styles.closePollText}>
+                              {closingPollId === poll.id ? "Closing..." : "Close"}
+                            </Text>
                           </Pressable>
                         ) : null}
                         {canReport && (
@@ -400,6 +474,7 @@ export function PollsModal({
       <ContentModerationSheet
         target={moderationTarget}
         reporterId={currentUserId}
+        inlineOverlay
         onClose={() => setModerationTarget(null)}
       />
     </Modal>
@@ -504,6 +579,11 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: spacing.xl,
+  },
+  errorBox: {
+    alignItems: "center",
+    gap: spacing.sm,
+    marginVertical: spacing.md,
   },
   emptyText: {
     ...typography.body,

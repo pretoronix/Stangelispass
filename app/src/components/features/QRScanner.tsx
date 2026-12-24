@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, spacing, typography } from "@/lib/theme";
 import * as Haptics from "expo-haptics";
 
@@ -17,7 +18,17 @@ interface QRScannerProps {
   onClose: () => void;
 }
 
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+function useSafeInsets() {
+  try {
+    return useSafeAreaInsets?.() ?? ZERO_INSETS;
+  } catch {
+    return ZERO_INSETS;
+  }
+}
+
 export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
+  const insets = useSafeInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -86,19 +97,36 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
         </Text>
 
         {permission.canAskAgain ? (
-          <TouchableOpacity onPress={requestPermission} style={styles.button}>
+          <TouchableOpacity
+            onPress={requestPermission}
+            style={styles.button}
+            accessibilityRole="button"
+          >
             <Text style={styles.buttonText}>Grant Permission</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            onPress={() => Linking.openSettings()}
+            onPress={() => {
+              Linking.openSettings().catch(() => {
+                Alert.alert(
+                  "Unable to open Settings",
+                  "Please open your device Settings app and enable camera access.",
+                );
+              });
+            }}
             style={styles.button}
+            accessibilityRole="button"
           >
             <Text style={styles.buttonText}>Open Settings</Text>
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+        <TouchableOpacity
+          onPress={onClose}
+          style={styles.closeButton}
+          accessibilityRole="button"
+          hitSlop={12}
+        >
           <Text style={styles.closeButtonText}>Cancel</Text>
         </TouchableOpacity>
       </View>
@@ -109,12 +137,14 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
     if (scanned || scanLockRef.current) return;
     scanLockRef.current = true;
     setScanned(true);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-      () => null,
-    );
 
     if (data && data.trim().length > 0) {
       Promise.resolve(onScan(data))
+        .then(() => {
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          ).catch(() => null);
+        })
         .catch(() => null)
         .finally(() => {
           if (isMountedRef.current) {
@@ -124,7 +154,7 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
     } else {
       Alert.alert(
         "Invalid QR",
-        "This code is not recognized by Stangelispass.",
+        "This code is not recognized by Stängelispass.",
       );
       scheduleScannerReset(2000);
     }
@@ -141,7 +171,13 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScan, onClose }) => {
         enableTorch={torch}
       />
       <View style={styles.overlay}>
-        <View style={[styles.unfocusedContainer, styles.headerOverlay]}>
+        <View
+          style={[
+            styles.unfocusedContainer,
+            styles.headerOverlay,
+            { paddingTop: Math.max(spacing.xl, insets.top + spacing.md) },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => setTorch((t) => !t)}
             style={styles.torchButton}
@@ -203,7 +239,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     ...typography.headline,
-    color: "#FFFFFF",
+    color: colors.background,
   },
   closeButton: {
     marginTop: spacing.lg,

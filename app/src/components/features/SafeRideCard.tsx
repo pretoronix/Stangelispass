@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -28,7 +29,12 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
     Linking.canOpenURL(url)
       .then((supported) => Linking.openURL(supported ? url : webUrl))
       .catch(() => {
-        Linking.openURL(webUrl).catch(() => {});
+        Linking.openURL(webUrl).catch(() => {
+          Alert.alert(
+            "Unable to open Uber",
+            "Please open the Uber app or visit uber.com manually.",
+          );
+        });
       });
   };
 
@@ -51,9 +57,12 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
         ),
       )
       .catch(() => {
-        Linking.openURL("https://www.google.com/maps/search/Taxi").catch(
-          () => {},
-        );
+        Linking.openURL("https://www.google.com/maps/search/Taxi").catch(() => {
+          Alert.alert(
+            "Unable to open Maps",
+            "Please open your Maps app and search for a taxi.",
+          );
+        });
       });
   };
 
@@ -111,6 +120,7 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
         <TouchableOpacity
           style={[styles.button, styles.uberButton]}
           onPress={openUber}
+          accessibilityRole="button"
         >
           <MaterialCommunityIcons
             name="car"
@@ -123,13 +133,16 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
         <TouchableOpacity
           style={[styles.button, styles.taxiButton]}
           onPress={findTaxi}
+          accessibilityRole="button"
         >
           <MaterialCommunityIcons
             name="map-marker"
             size={20}
-            color={colors.textPrimary}
+            color={colors.background}
           />
-          <Text style={styles.buttonText}>Find a Taxi</Text>
+          <Text style={[styles.buttonText, styles.taxiButtonText]}>
+            Find a Taxi
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -218,5 +231,8 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     fontWeight: "600",
+  },
+  taxiButtonText: {
+    color: colors.background,
   },
 });

@@ -93,6 +93,7 @@ export const PhysiologySection: React.FC<PhysiologySectionProps> = ({
           style={styles.bioInput}
           keyboardType="numeric"
           returnKeyType="done"
+          accessibilityLabel="Weight in kilograms"
           value={
             draft ??
             // Empty while the stored weight has not been loaded.
@@ -118,6 +119,9 @@ export const PhysiologySection: React.FC<PhysiologySectionProps> = ({
                 onUpdateGender(g);
                 playHapticSelection();
               }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: currentUser.gender === g }}
+              accessibilityLabel={`Gender ${capitalizeFirst(g)}`}
               style={[
                 styles.genderButton,
                 currentUser.gender === g && styles.genderButtonActive,
@@ -181,7 +185,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   genderButtonTextActive: {
-    color: "#FFFFFF",
+    color: colors.background,
     fontWeight: "bold",
   },
   bioDisclaimer: {

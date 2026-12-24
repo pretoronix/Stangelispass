@@ -55,15 +55,36 @@ describe("expo-iap store adapter", () => {
       transactionId: purchase.transactionId,
       productId: purchase.productId,
       signedTransaction: "jws.from.storekit",
+      purchaseState: "unknown",
       raw: purchase,
     });
+  });
+
+  it("preserves purchaseState from StoreKit purchases", async () => {
+    mockIap.requestPurchase.mockResolvedValue({ ...purchase, purchaseState: "pending" });
+    const pendingTx = await createExpoIapStore().purchase(purchase.productId, {});
+    expect(pendingTx?.purchaseState).toBe("pending");
+
+    mockIap.requestPurchase.mockResolvedValue({ ...purchase, purchaseState: "purchased" });
+    const purchasedTx = await createExpoIapStore().purchase(purchase.productId, {});
+    expect(purchasedTx?.purchaseState).toBe("purchased");
   });
 
   it("maps store errors", () => {
     expect(mapStoreError({ code: "user-cancelled" }).code).toBe("cancelled");
     expect(mapStoreError({ code: "deferred-payment" }).code).toBe("pending");
+    expect(mapStoreError({ code: "already-owned" }).code).toBe("already_owned");
     expect(mapStoreError({ code: "iap-not-available" }).code).toBe("unavailable");
     expect(mapStoreError(new Error("x")).code).toBe("failed");
+  });
+
+  it("resets connecting promise after a failed initConnection so connect retries", async () => {
+    mockIap.initConnection.mockRejectedValueOnce(new Error("init failed"));
+    mockIap.initConnection.mockResolvedValueOnce(true);
+    const store = createExpoIapStore();
+    await expect(store.connect()).rejects.toThrow("init failed");
+    await expect(store.connect()).resolves.toBeUndefined();
+    expect(mockIap.initConnection).toHaveBeenCalledTimes(2);
   });
 
   it("throws a StoreError when the purchase is cancelled", async () => {

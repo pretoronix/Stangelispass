@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  ActivityIndicator,
   Pressable,
   Text,
   StyleSheet,
@@ -17,6 +18,7 @@ interface ButtonProps {
   icon?: keyof typeof Ionicons.glyphMap;
   variant?: "primary" | "secondary" | "danger" | "ghost";
   disabled?: boolean;
+  loading?: boolean;
   style?: StyleProp<ViewStyle>;
   haptic?: boolean;
   testID?: string;
@@ -29,11 +31,14 @@ export const Button = ({
   icon,
   variant = "primary",
   disabled,
+  loading = false,
   style,
   haptic = true,
   testID,
   accessibilityLabel,
 }: ButtonProps) => {
+  const isDisabled = !!(disabled || loading);
+
   const handlePress = () => {
     if (haptic && Platform.OS === "ios") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => null);
@@ -58,8 +63,8 @@ export const Button = ({
         styles_list.push(styles.buttonPrimary);
     }
 
-    if (disabled) styles_list.push(styles.disabled);
-    if (pressed && !disabled) styles_list.push(styles.pressed);
+    if (isDisabled) styles_list.push(styles.disabled);
+    if (pressed && !isDisabled) styles_list.push(styles.pressed);
 
     return styles_list as StyleProp<ViewStyle>;
   };
@@ -73,13 +78,17 @@ export const Button = ({
     <Pressable
       style={({ pressed }) => [getButtonStyle(pressed), style]}
       onPress={handlePress}
-      disabled={disabled}
+      disabled={isDisabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled }}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
       accessibilityLabel={accessibilityLabel}
     >
-      {icon && <Ionicons name={icon} size={20} color={getIconColor()} />}
+      {loading ? (
+        <ActivityIndicator size="small" color={getIconColor()} />
+      ) : (
+        icon && <Ionicons name={icon} size={20} color={getIconColor()} />
+      )}
       <Text
         style={[
           styles.text,
@@ -99,7 +108,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    height: 50,
+    minHeight: 50,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: borderRadius.md,
     gap: spacing.sm,

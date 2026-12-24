@@ -169,4 +169,28 @@ describe("useNotificationPreferences", () => {
     await act(async () => fail(new Error("offline")));
     expect(setCurrentUser).not.toHaveBeenCalled();
   });
+
+  it("preserves both changes during rapid back-to-back toggles", async () => {
+    (updateUser as jest.Mock).mockResolvedValue(true);
+    const setCurrentUser = jest.fn();
+    const currentUser = {
+      id: "u1",
+      name: "A",
+      notification_prefs: { admin_broadcasts: true, new_round: true },
+    } as any;
+    const { result } = await renderHook(() =>
+      useNotificationPreferences({
+        currentUser,
+        setCurrentUser,
+        notificationPrefs: { admin_broadcasts: true, new_round: true },
+      }),
+    );
+    await act(async () => {
+      result.current.toggleAdminBroadcasts(false);
+      result.current.toggleNewRound(false);
+    });
+    expect(updateUser).toHaveBeenLastCalledWith("u1", {
+      notification_prefs: { admin_broadcasts: false, new_round: false },
+    });
+  });
 });

@@ -21,7 +21,10 @@ describe("AppErrorBoundary", () => {
     );
 
     expect(getByText("Something went wrong")).toBeTruthy();
-    expect(getByText("boom")).toBeTruthy();
+    expect(
+      getByText(/An unexpected error occurred\. Please try again/i),
+    ).toBeTruthy();
+    expect(getByText("Share Error Details")).toBeTruthy();
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(reportError).toHaveBeenCalledWith(
       expect.any(Error),

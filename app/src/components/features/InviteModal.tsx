@@ -1,8 +1,17 @@
-import React from "react";
-import { View, Text, StyleSheet, Modal, Pressable } from "react-native";
+import React, { useMemo } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { Button } from "@/components/ui/Button";
 
 interface InviteModalProps {
   visible: boolean;
@@ -17,13 +26,35 @@ export const InviteModal = ({
   eventId,
   eventName,
 }: InviteModalProps) => {
+  const expire = useMemo(
+    () => (visible ? new Date(Date.now() + 2 * 3600000).toISOString() : ""),
+    [visible],
+  );
+
   // Encodes the join data. In a real app, this would be a deep link.
-  const joinData = JSON.stringify({
-    type: "JOIN_EVENT",
-    eventId,
-    eventName,
-    expire: new Date(Date.now() + 2 * 3600000).toISOString(), // 2 hours validity
-  });
+  const joinData = useMemo(
+    () =>
+      JSON.stringify({
+        type: "JOIN_EVENT",
+        eventId,
+        eventName,
+        expire,
+      }),
+    [eventId, eventName, expire],
+  );
+
+  const handleShareInvite = async () => {
+    try {
+      await Share.share({
+        message: `Join "${eventName}" on Stängelispass! Scan the QR code in the app to join this round.`,
+      });
+    } catch {
+      Alert.alert(
+        "Could not share",
+        "Unable to open the share sheet. Please try again.",
+      );
+    }
+  };
 
   return (
     <Modal
@@ -34,7 +65,13 @@ export const InviteModal = ({
     >
       <View style={styles.overlay}>
         <View style={styles.content}>
-          <Pressable style={styles.closeButton} onPress={onClose}>
+          <Pressable
+            style={styles.closeButton}
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Close invite modal"
+          >
             <Ionicons name="close" size={24} color={colors.textSecondary} />
           </Pressable>
 
@@ -47,18 +84,27 @@ export const InviteModal = ({
             <QRCode
               value={joinData}
               size={200}
-              color={colors.primary}
-              backgroundColor="transparent"
+              color="#000000"
+              backgroundColor="#FFFFFF"
             />
           </View>
 
+          <Button
+            title="Share Invite"
+            icon="share-outline"
+            variant="secondary"
+            onPress={handleShareInvite}
+            style={styles.shareButton}
+            testID="invite.share"
+          />
+
           <View style={styles.footer}>
             <Ionicons
-              name="shield-checkmark"
+              name="qr-code-outline"
               size={16}
               color={colors.success}
             />
-            <Text style={styles.secureText}>Secure Peer-to-Peer Invite</Text>
+            <Text style={styles.secureText}>Scan to Join This Round</Text>
           </View>
         </View>
       </View>
@@ -100,9 +146,13 @@ const styles = StyleSheet.create({
   },
   qrContainer: {
     padding: spacing.lg,
-    backgroundColor: "#FFF", // White BG for the QR to be scannable
+    backgroundColor: "#FFFFFF", // White BG for the QR to be scannable
     borderRadius: borderRadius.lg,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
+  },
+  shareButton: {
+    width: "100%",
+    marginBottom: spacing.md,
   },
   footer: {
     flexDirection: "row",

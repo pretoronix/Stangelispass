@@ -194,7 +194,7 @@ describe("useEventActions", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("reports joinEvent errors but still completes", async () => {
+  it("reports joinEvent errors and alerts instead of pretending Joined!", async () => {
     (joinEvent as jest.Mock).mockRejectedValueOnce("fail");
 
     const setCurrentUser = jest.fn();
@@ -215,7 +215,66 @@ describe("useEventActions", () => {
     });
 
     expect(reportError).toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledWith("Joined!", expect.any(String));
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Error",
+      "Failed to join the round. Please try again.",
+    );
+    expect(alertSpy).not.toHaveBeenCalledWith("Joined!", expect.anything());
+  });
+
+  it("routes NO_EVENT_CREDITS to onNoEventCredits callback or fallback alert", async () => {
+    const startEvent = jest
+      .fn()
+      .mockRejectedValue(new Error("NO_EVENT_CREDITS"));
+    const onNoEventCredits = jest.fn();
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn(), onNoEventCredits),
+    );
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("Alice");
+    });
+    await act(async () => {
+      await result.current.submitNamePrompt();
+    });
+    expect(onNoEventCredits).toHaveBeenCalledTimes(1);
+
+    const { result: fallback } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+    await act(() => {
+      fallback.current.openNamePrompt("start_round");
+      fallback.current.setStartRoundName("Alice");
+    });
+    await act(async () => {
+      await fallback.current.submitNamePrompt();
+    });
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Event Pass Required",
+      expect.any(String),
+    );
+  });
+
+  it("resets cached createdUser when reopening the prompt", async () => {
+    const startEvent = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(undefined);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("X");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    // Reopen prompt with the same name -> must create user again rather than reusing stale ref
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("X");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    expect(addUser).toHaveBeenCalledTimes(2);
   });
 
   it("does nothing when name is empty", async () => {

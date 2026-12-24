@@ -75,4 +75,26 @@ describe("Safe Ride: BAC Estimation", () => {
       estimateBAC(beers(4), { ...mockUser, weight_kg: undefined }),
     ).toEqual(unknown);
   });
+
+  test("computes canDrive consistently with the rounded bac value", () => {
+    // 1 beer (13g) on weight giving raw BAC = 0.496 -> rounds to 0.50 -> canDrive must be false.
+    const weightFor496 = 13 / (0.68 * 0.496);
+    const stats = estimateBAC(beers(1), {
+      ...mockUser,
+      weight_kg: weightFor496,
+      gender: "male",
+    } as any);
+    expect(stats.bac).toBe(0.5);
+    expect(stats.canDrive).toBe(false);
+  });
+
+  test("returns a finite conservative estimate for non-finite weight", () => {
+    const stats = estimateBAC(beers(2), {
+      ...mockUser,
+      weight_kg: Number.NaN,
+    } as any);
+    expect(Number.isFinite(stats.bac)).toBe(true);
+    expect(stats.bac).toBeGreaterThan(0);
+    expect(stats.canDrive).toBe(false);
+  });
 });

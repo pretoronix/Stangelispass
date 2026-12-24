@@ -1,26 +1,17 @@
 import React, { useState } from "react";
 import {
   View,
-  Text,
   ScrollView,
   RefreshControl,
   ActivityIndicator,
   Platform,
   Alert,
-  Modal,
-  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useHomeSubscriptions } from "@/hooks/home/useHomeSubscriptions";
 import { useApp } from "@/providers/AppProvider";
-import { BlurView } from "expo-blur";
-import { MVPModal } from "@/components/features/MVPModal";
-import { QRScanner } from "@/components/features/QRScanner";
-import { InviteModal } from "@/components/features/InviteModal";
-import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { HomeModals } from "@/components/home/HomeModals";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -33,15 +24,10 @@ import { useHomeStats } from "@/hooks/home/useHomeStats";
 import { usePassPaywall } from "@/hooks/home/usePassPaywall";
 
 // Extracted components
-import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { HomeHeader } from "@/components/home/HomeHeader";
 
 // Extracted utilities
-import {
-  selectRandomPayer,
-  calculateBill,
-  getEventDurationLabel,
-} from "@/utils/home/homeHelpers";
+import { selectRandomPayer } from "@/utils/home/homeHelpers";
 
 // Extracted styles
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
@@ -122,13 +108,21 @@ export default function HomeScreen() {
         {
           text: "End Round",
           style: "destructive",
-          onPress: () => {
+          onPress: async () => {
             setRecapSnapshot({
               eventName: activeEvent.name,
               vipName: vipMemberName,
               vipTitle: activeEvent.vip_title ?? null,
             });
-            closeEvent();
+            try {
+              await closeEvent();
+            } catch {
+              setRecapSnapshot(null);
+              Alert.alert(
+                "Error",
+                "Could not end the round. Please try again.",
+              );
+            }
           },
         },
       ],
@@ -198,7 +192,10 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView
+      edges={["top"]}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <HomeModals
         showRecap={showRecap}
         setShowRecap={handleSetShowRecap}
@@ -223,23 +220,6 @@ export default function HomeScreen() {
           recapSnapshot ? recapSnapshot.vipTitle : activeEvent?.vip_title
         }
       />
-
-      {/* iOS Style Translucent Header Background */}
-      {Platform.OS === "ios" && (
-        <BlurView
-          intensity={80}
-          tint="dark"
-          style={
-            {
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-            } as any
-          }
-        />
-      )}
 
       <ScrollView
         testID="home.scroll"

@@ -1,20 +1,18 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   Modal,
   Pressable,
-  Dimensions,
   Share,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import * as Haptics from "expo-haptics";
 import { reportError } from "@/utils/logger";
-
-const { width } = Dimensions.get("window");
 
 interface MVPModalProps {
   visible: boolean;
@@ -39,10 +37,14 @@ export function MVPModal({
   vipTitle,
   featuredQuote,
 }: MVPModalProps) {
+  const { width } = useWindowDimensions();
+  const [sharing, setSharing] = useState(false);
   const isVipRecap = !!vipName;
   const resolvedTitle = vipTitle || "Groom";
 
   const handleShare = async () => {
+    if (sharing) return;
+    setSharing(true);
     Haptics.selectionAsync().catch(() => null);
     try {
       const message = isVipRecap
@@ -64,6 +66,8 @@ export function MVPModal({
         scope: "MVPModal",
         action: "replace_console",
       });
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -75,7 +79,7 @@ export function MVPModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.container}>
+        <View style={[styles.container, { width: Math.min(width * 0.85, 420) }]}>
           <View style={styles.card}>
             <View style={styles.iconContainer}>
               {isVipRecap ? (
@@ -108,11 +112,17 @@ export function MVPModal({
 
           <View style={styles.actions}>
             <Button
-              title="Share & Close"
+              title={sharing ? "Sharing..." : "Share & Close"}
               onPress={handleShare}
+              disabled={sharing}
               variant="primary"
             />
-            <Pressable onPress={onClose} style={styles.closeLink}>
+            <Pressable
+              onPress={onClose}
+              style={styles.closeLink}
+              accessibilityRole="button"
+              hitSlop={8}
+            >
               <Text style={styles.closeText}>Close</Text>
             </Pressable>
           </View>
@@ -130,7 +140,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   container: {
-    width: width * 0.85,
     alignItems: "center",
   },
   card: {

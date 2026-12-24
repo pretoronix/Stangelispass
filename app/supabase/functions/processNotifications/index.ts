@@ -10,10 +10,10 @@ const env = (name: string): string =>
   "";
 
 const timingSafeEqual = (a: string, b: string): boolean => {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   }
   return diff === 0;
 };
@@ -35,6 +35,10 @@ const jsonResponse = (body: unknown, status: number): Response =>
 const serve = (globalThis as any).Deno?.serve;
 
 export const handler = async (req: Request): Promise<Response> => {
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405);
+  }
+
   const SUPABASE_URL =
     env("SUPABASE_URL") || env("NEXT_PUBLIC_SUPABASE_URL");
   const SERVICE_KEY =

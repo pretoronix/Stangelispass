@@ -20,6 +20,28 @@ export const useNotificationHandler = () => {
   const responseListener = useRef<any>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    const handleResponse = (
+      response: Notifications.NotificationResponse | null | undefined,
+    ) => {
+      if (!response) return;
+      const data = response.notification?.request?.content?.data;
+
+      // Navigate based on notification type
+      if (data?.type === "admin_broadcast") {
+        // Navigate to home screen for broadcasts
+        router.push("/");
+      } else if (data?.type === "new_round") {
+        router.push("/");
+      } else if (data?.type === "event_poll") {
+        // Navigate to home screen where active event polls live
+        router.push("/");
+      } else {
+        // Default: navigate to home
+        router.push("/");
+      }
+    };
+
     // Configure how notifications are presented when app is in foreground
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
@@ -55,25 +77,20 @@ export const useNotificationHandler = () => {
 
     // Handle notification taps (when user taps notification)
     responseListener.current =
-      Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data;
+      Notifications.addNotificationResponseReceivedListener(handleResponse);
 
-        // Navigate based on notification type
-        if (data?.type === "admin_broadcast") {
-          // Navigate to home screen for broadcasts
-          router.push("/");
-        } else if (data?.type === "new_round") {
-          router.push("/");
-        } else if (data?.type === "event_poll") {
-          // Navigate to home screen where active event polls live
-          router.push("/");
-        } else {
-          // Default: navigate to home
-          router.push("/");
-        }
-      });
+    // Handle cold-start notification taps
+    if (typeof Notifications.getLastNotificationResponseAsync === "function") {
+      Notifications.getLastNotificationResponseAsync()
+        .then((response) => {
+          if (cancelled || !response) return;
+          handleResponse(response);
+        })
+        .catch(() => undefined);
+    }
 
     return () => {
+      cancelled = true;
       // Cleanup listeners on unmount
       if (notificationListener.current) {
         notificationListener.current.remove();

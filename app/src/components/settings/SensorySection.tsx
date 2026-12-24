@@ -25,6 +25,9 @@ export const SensorySection: React.FC<SensorySectionProps> = ({
           value={isAudioEnabled}
           onValueChange={onToggleAudio}
           trackColor={{ false: colors.surfaceLight, true: colors.primary }}
+          accessibilityLabel='Play "Psst!" Sound'
+          accessibilityRole="switch"
+          accessibilityState={{ checked: isAudioEnabled }}
         />
       </View>
       <Text style={styles.bioDisclaimer}>
@@ -43,6 +46,8 @@ export const SensorySection: React.FC<SensorySectionProps> = ({
         <Switch
           testID={labels.settings.pourAnimation.testID}
           accessibilityLabel={labels.settings.pourAnimation.accessibilityLabel}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: pourAnimationEnabled }}
           value={pourAnimationEnabled}
           onValueChange={onTogglePourAnimation}
           trackColor={{ false: colors.surfaceLight, true: colors.primary }}

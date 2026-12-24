@@ -105,4 +105,17 @@ describe("useRealtimeComments", () => {
       subscribeHandlers[0]?.("CLOSED");
     });
   });
+
+  it("uses unique channel names per hook instance for the same beerId", async () => {
+    const { supabase } = require("@/services/client");
+    const h1 = await renderHook(() => useRealtimeComments("b1", true));
+    const h2 = await renderHook(() => useRealtimeComments("b1", true));
+    const names = (supabase.channel as jest.Mock).mock.calls.map((c) => c[0]);
+    expect(names).toHaveLength(2);
+    expect(names[0]).toMatch(/^comments:b1:/);
+    expect(names[1]).toMatch(/^comments:b1:/);
+    expect(names[0]).not.toBe(names[1]);
+    await h1.unmount();
+    await h2.unmount();
+  });
 });

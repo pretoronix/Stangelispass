@@ -8,6 +8,7 @@ import { audioService } from "@/services/audio";
 import { reportError, addBreadcrumb } from "@/utils/logger";
 import { confirmBeerForMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
+import { createUuid } from "@/utils/uuid";
 
 interface User {
   id: string;
@@ -23,9 +24,9 @@ interface EventPermissions {
   canCloseEvent?: boolean;
 }
 
-const refreshSafely = async (refresh: () => void) => {
+const refreshSafely = async (refresh: () => void | Promise<unknown>) => {
   try {
-    refresh();
+    await refresh();
   } catch (refreshError) {
     reportError(refreshError as Error, {
       scope: "useScanHandler",
@@ -96,6 +97,7 @@ export function useScanHandler(
   // whenever logging a beer triggers a re-render, allowing the same QR code to
   // be processed multiple times in quick succession.
   const lastScan = useRef<{ data: string; ts: number } | null>(null);
+  const inFlightRef = useRef(false);
   const handleUnknownPayload = (data: string) => {
     addBreadcrumb("handleScan_unknown_payload", { data });
     Alert.alert("Invalid QR", "This code is not recognized by Stangelispass.");
@@ -110,6 +112,7 @@ export function useScanHandler(
       if (payload.eventId) {
         try {
           await joinEvent(payload.eventId, currentUser.id);
+          await refreshSafely(refresh);
           Alert.alert(
             "Joined!",
             `You are now part of ${payload.eventName || "the round"}.`,
@@ -224,6 +227,15 @@ export function useScanHandler(
       return;
     }
 
+    if (effectiveEventId === "local") {
+      Alert.alert(
+        "You're Offline",
+        "QR beer logging requires a live round connection.",
+      );
+      setScanning(false);
+      return;
+    }
+
     if (!eventPermissions.canManageLogs && payload.userId !== currentUser.id) {
       Alert.alert(
         "Not Authorized",
@@ -243,6 +255,7 @@ export function useScanHandler(
         payload.userId,
         currentUser.id,
         effectiveEventId,
+        createUuid(),
       );
       const newBadges = result?.newBadges || [];
 
@@ -263,16 +276,18 @@ export function useScanHandler(
   };
 
   const handleScan = async (data: string) => {
+    if (inFlightRef.current) return;
+    const now = Date.now();
+    if (
+      lastScan.current &&
+      lastScan.current.data === data &&
+      now - lastScan.current.ts < 800
+    ) {
+      return;
+    }
+    lastScan.current = { data, ts: now };
+    inFlightRef.current = true;
     try {
-      const now = Date.now();
-      if (
-        lastScan.current &&
-        lastScan.current.data === data &&
-        now - lastScan.current.ts < 800
-      ) {
-        return;
-      }
-      lastScan.current = { data, ts: now };
       addBreadcrumb("handleScan_start", { dataLength: data?.length });
       const payload = parseScanPayload(data);
       if (payload.type === "unknown") {
@@ -315,6 +330,7 @@ export function useScanHandler(
       Alert.alert("Error", "Failed to process scan.");
       setScanning(false);
     } finally {
+      inFlightRef.current = false;
       addBreadcrumb("handleScan_complete");
     }
   };

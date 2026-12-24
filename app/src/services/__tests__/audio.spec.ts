@@ -96,4 +96,32 @@ describe("services/audio", () => {
     expect(recovered.seekTo).toHaveBeenCalledWith(0);
     expect(recovered.play).toHaveBeenCalled();
   });
+
+  test("playPsst catches async seekTo rejections and reports retry failure without throwing", async () => {
+    const expoAudio = require("expo-audio");
+    const { reportError } = require("@/utils/logger");
+
+    expoAudio.createAudioPlayer
+      .mockImplementationOnce(() => ({
+        play: jest.fn(),
+        seekTo: jest.fn(() => Promise.reject(new Error("seek rejected"))),
+        release: jest.fn(),
+      }))
+      .mockImplementationOnce(() => ({
+        play: jest.fn(() => {
+          throw new Error("retry play failed");
+        }),
+        seekTo: jest.fn(() => Promise.resolve()),
+        release: jest.fn(),
+      }));
+
+    const { audioService } = require("@/services/audio");
+    audioService.setMuted(false);
+    await expect(audioService.playPsst()).resolves.toBeUndefined();
+    expect(expoAudio.createAudioPlayer).toHaveBeenCalledTimes(2);
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ scope: "audio", action: "play_psst" }),
+    );
+  });
 });

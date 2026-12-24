@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,12 +19,36 @@ import type { OfflineMutation } from "@/hooks/useOfflineMutations";
 /** How long a retry counts as the same beer as the unanswered try before. */
 const UNCONFIRMED_BEER_MS = 5 * 60 * 1000;
 
+const DEFINITIVE_SERVER_ERROR_CODES = new Set([
+  "42501",
+  "22P02",
+  "23503",
+  "23505",
+]);
+
+function isAmbiguousBeerError(error: unknown): boolean {
+  if (isTimeoutError(error)) return true;
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && DEFINITIVE_SERVER_ERROR_CODES.has(code)) {
+    return false;
+  }
+  if (error instanceof TypeError) return true;
+  const message =
+    error instanceof Error
+      ? error.message
+      : String((error as { message?: unknown } | null)?.message ?? error ?? "");
+  return /network|offline|fetch|timeout|abort|econnreset|socket|connection/i.test(
+    message,
+  );
+}
+
 type UseAddBeerActionParams = {
   currentUser: User | null;
   selectedUser: User | null;
   activeEvent: Event | null;
   /** Active members; anyone else is checked before a beer is logged. */
   memberIds: string[];
+  membersLoading?: boolean;
   canManageLogs: boolean;
   canCloseEvent: boolean;
   isOnline: boolean;
@@ -41,6 +65,7 @@ export const useAddBeerAction = ({
   selectedUser,
   activeEvent,
   memberIds,
+  membersLoading,
   canManageLogs,
   canCloseEvent,
   isOnline,
@@ -51,12 +76,24 @@ export const useAddBeerAction = ({
 }: UseAddBeerActionParams) => {
   const [loading, setLoading] = useState(false);
   const queryClient = useQueryClient();
+  const inFlightRef = useRef(false);
+  const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Beer whose saving was not confirmed. The next try sends the same id.
   const unconfirmed = useRef<{ key: string; id: string; at: number } | null>(
     null,
   );
 
+  useEffect(() => {
+    return () => {
+      if (badgeTimerRef.current !== null) {
+        clearTimeout(badgeTimerRef.current);
+        badgeTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleAddBeer = useCallback(async () => {
+    if (inFlightRef.current) return;
     if (!selectedUser) return;
     if (!currentUser) {
       Alert.alert(
@@ -97,10 +134,16 @@ export const useAddBeerAction = ({
         ? previous.id
         : createUuid();
 
+    inFlightRef.current = true;
     setLoading(true);
     try {
+      const isMembersLoading =
+        membersLoading ??
+        queryClient.getQueryState(["event-members", activeEvent.id])?.status ===
+          "pending";
       if (
         isOnline &&
+        !isMembersLoading &&
         !memberIds.includes(selectedUser.id) &&
         !(await confirmBeerForMember(
           activeEvent.id,
@@ -162,7 +205,11 @@ export const useAddBeerAction = ({
         const badgeNames = newBadges
           .map((b) => BADGES[b]?.name || "Unknown")
           .join(", ");
-        setTimeout(() => {
+        if (badgeTimerRef.current !== null) {
+          clearTimeout(badgeTimerRef.current);
+        }
+        badgeTimerRef.current = setTimeout(() => {
+          badgeTimerRef.current = null;
           Alert.alert(
             "🏆 Achievement Unlocked!",
             `You earned: ${badgeNames}\n\nAdded a beer for ${selectedUser.name}!`,
@@ -178,9 +225,12 @@ export const useAddBeerAction = ({
         () => null,
       );
       const isPermissionError = e?.code === "42501";
-      if (isTimeoutError(e)) {
+      const ambiguous = isAmbiguousBeerError(e);
+      if (ambiguous) {
         unconfirmed.current = { key: beerKey, id: beerId, at: Date.now() };
         queryClient.invalidateQueries({ queryKey: ["beers"] });
+      }
+      if (isTimeoutError(e)) {
         Alert.alert(
           "No Answer From the Server",
           "The beer may not have been saved. Please try again; it will not be counted twice.",
@@ -196,6 +246,7 @@ export const useAddBeerAction = ({
       );
       reportError(e as Error, { scope: "add", action: "add_beer" });
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [
@@ -206,6 +257,7 @@ export const useAddBeerAction = ({
     currentUser,
     isOnline,
     memberIds,
+    membersLoading,
     onAnimationStart,
     onAnimationStop,
     onUserCleared,

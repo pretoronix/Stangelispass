@@ -159,12 +159,12 @@ describe("StartRoundPrompt", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("disables the button while submitting", async () => {
+  it("disables the buttons while submitting", async () => {
     await renderPrompt({ promptSubmitting: true });
     await fireEvent.press(screen.getByText("Please wait..."));
     expect(onSubmit).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText("Cancel"));
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
   });
 });
 

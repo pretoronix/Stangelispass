@@ -9,10 +9,19 @@ export const useLiveBeerLogPreference = () => {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    getLiveBeerLogPreference().then((value) => {
-      setEnabled(value);
-      setLoaded(true);
-    });
+    let mounted = true;
+    getLiveBeerLogPreference()
+      .then((value) => {
+        if (!mounted) return;
+        setEnabled(value);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (mounted) setLoaded(true);
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const toggle = useCallback(async (value: boolean) => {

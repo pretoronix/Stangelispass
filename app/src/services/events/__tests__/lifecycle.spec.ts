@@ -270,4 +270,52 @@ describe("services/events/lifecycle", () => {
       expect.objectContaining({ action: "wall_of_fame_insert" }),
     );
   });
+
+  it("closeEventInSupabase paginates beer queries and breaks ties deterministically", async () => {
+    const { supabase } = require("../../client");
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({
+      user_id: i < 500 ? "u_z" : "u_a",
+      created_at:
+        i === 499
+          ? "2026-12-20T22:00:00Z"
+          : i === 999
+            ? "2026-12-20T21:00:00Z"
+            : "2026-12-20T20:00:00Z",
+    }));
+    const page2 = [
+      { user_id: "u_tie1", created_at: "2026-12-20T21:00:00Z" },
+    ];
+    const range = jest
+      .fn()
+      .mockResolvedValueOnce({ data: page1, error: null })
+      .mockResolvedValueOnce({ data: page2, error: null });
+
+    const baseImpl = (supabase.from as jest.Mock).getMockImplementation();
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "beers") {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                order: () => ({ range }),
+              }),
+            }),
+          }),
+        };
+      }
+      return baseImpl?.(table);
+    });
+
+    const { closeEventInSupabase } = require("../lifecycle");
+    await closeEventInSupabase({ id: "e1" });
+
+    expect(range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(range).toHaveBeenNthCalledWith(2, 1000, 1999);
+    // u_a and u_z both have 500 beers; u_a finished earlier (21:00 vs 22:00).
+    expect(mockWallInsert).toHaveBeenCalledWith({
+      event_id: "e1",
+      winner_id: "u_a",
+      total_stängeli: 500,
+    });
+  });
 });

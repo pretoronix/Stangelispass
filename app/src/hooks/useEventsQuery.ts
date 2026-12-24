@@ -236,6 +236,8 @@ export function useCloseEvent() {
 
   return useMutation({
     mutationFn: closeEventInSupabase,
+    networkMode: "always",
+    retry: false,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.activeEvent });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.wallOfFame });

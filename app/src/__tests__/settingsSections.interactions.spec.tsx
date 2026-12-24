@@ -110,10 +110,8 @@ describe("EventAdminSection", () => {
     expect(screen.getAllByText("Remove")).toHaveLength(1);
     await fireEvent.press(screen.getByText("Admin"));
     await fireEvent.press(screen.getByText("Member"));
-    expect(handlers.onRoleChange.mock.calls).toEqual([
-      [member, "admin"],
-      [member, "member"],
-    ]);
+    // Member is already the current role so it is disabled.
+    expect(handlers.onRoleChange.mock.calls).toEqual([[member, "admin"]]);
     await fireEvent.press(screen.getByText("Remove"));
     expect(handlers.onRemoveMember).toHaveBeenCalledWith(member);
     expect(screen.getByText(/already part of this event/)).toBeTruthy();
@@ -171,7 +169,7 @@ describe("LifetimePassSection", () => {
   });
 
   it("hides code generation from members, who can still redeem", async () => {
-    await render(<LifetimePassSection {...props} isAdmin={false} />);
+    await render(<LifetimePassSection {...props} isAdmin={false} redeemCode="ABC" />);
     expect(screen.queryByTestId("settings.lifetime_generate")).toBeNull();
     await fireEvent.changeText(
       screen.getByPlaceholderText(/lifetime pass code/),

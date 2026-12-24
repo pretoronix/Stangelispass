@@ -28,6 +28,8 @@ describe("Cost Calculator", () => {
       expect(calculateUserCost(10, 0)).toBe(0); // Zero price
       expect(calculateUserCost(10, -5)).toBe(0); // Negative price
       expect(calculateUserCost(0, 10.0)).toBe(0); // Zero beers
+      expect(calculateUserCost(Number.NaN, 5.0)).toBe(0); // NaN count
+      expect(calculateUserCost(2, Number.POSITIVE_INFINITY)).toBe(0); // Infinite price
     });
 
     test("uses default price when eventPrice is undefined", () => {
@@ -95,6 +97,11 @@ describe("Cost Calculator", () => {
     test("rounds to 2 decimal places", () => {
       expect(formatCost(10.123)).toBe("10.12 CHF");
       expect(formatCost(10.126)).toBe("10.13 CHF");
+    });
+
+    test("formats non-finite cost as 0.00", () => {
+      expect(formatCost(Number.NaN)).toBe("0.00 CHF");
+      expect(formatCost(Number.POSITIVE_INFINITY, false)).toBe("0.00");
     });
   });
 

@@ -34,7 +34,7 @@ export function CommentsList({
   currentUserId,
   currentUserIsAdmin = false,
 }: CommentsListProps) {
-  const { data: comments = [], isLoading, error } = useComments(beerId);
+  const { data: comments = [], isLoading, error, refetch } = useComments(beerId);
   const addCommentMutation = useAddComment();
   const deleteCommentMutation = useDeleteComment();
   const adminDeleteMutation = useAdminDeleteComment();
@@ -208,7 +208,11 @@ export function CommentsList({
       {visibleComments.length > 0 ? (
         visibleComments.map(renderComment)
       ) : (
-        <CommentsEmptyState isLoading={isLoading} error={error} />
+        <CommentsEmptyState
+          isLoading={isLoading}
+          error={error}
+          onRetry={refetch ? () => void refetch() : undefined}
+        />
       )}
 
       {currentUserId && (

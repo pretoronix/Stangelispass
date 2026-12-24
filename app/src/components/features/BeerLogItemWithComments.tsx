@@ -45,9 +45,12 @@ export function BeerLogItemWithComments({
               {beer.user?.name || "Unknown User"}
             </Text>
             <Text style={styles.timestamp}>
-              {formatDistanceToNow(new Date(beer.created_at), {
-                addSuffix: true,
-              })}
+              {(() => {
+                const parsed = new Date(beer.created_at);
+                return Number.isNaN(parsed.getTime())
+                  ? "Recently"
+                  : formatDistanceToNow(parsed, { addSuffix: true });
+              })()}
             </Text>
           </View>
         </View>

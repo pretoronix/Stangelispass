@@ -58,4 +58,29 @@ describe("useProfileData", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(reportError).toHaveBeenCalled();
   });
+
+  it("clears previous user arrays when currentUser becomes null and ignores stale responses", async () => {
+    let resolveSlow: (v: any) => void = () => undefined;
+    (getBeersByUser as jest.Mock)
+      .mockResolvedValueOnce([{ id: "b1", event_id: "e1" }])
+      .mockReturnValueOnce(new Promise((r) => (resolveSlow = r)));
+    (getUserAchievements as jest.Mock).mockResolvedValue([{ id: "a1" }]);
+
+    const { result, rerender } = await renderHook(
+      ({ user }: { user: any }) =>
+        useProfileData(user, { id: "e1" } as any),
+      { initialProps: { user: { id: "u1" } as any } },
+    );
+    await waitFor(() => expect(result.current.beers).toHaveLength(1));
+
+    await rerender({ user: { id: "u2" } });
+    await rerender({ user: null });
+    expect(result.current.beers).toEqual([]);
+    expect(result.current.roundBeers).toEqual([]);
+    expect(result.current.achievements).toEqual([]);
+
+    resolveSlow([{ id: "stale", event_id: "e1" }]);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.beers).toEqual([]);
+  });
 });

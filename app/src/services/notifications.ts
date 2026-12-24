@@ -54,12 +54,21 @@ const validateBroadcastMessage = (message: string) => {
 };
 
 const fetchMembershipRole = async (eventId: string, userId: string) => {
-  const { data: membership } = await (supabase.from("event_memberships") as any)
+  const { data: membership, error } = await (supabase.from("event_memberships") as any)
     .select("role")
     .eq("event_id", eventId)
     .eq("user_id", userId)
     .eq("status", "active")
     .maybeSingle();
+  if (error) {
+    reportError(error, {
+      scope: "notifications",
+      action: "fetch_membership_role",
+      userId,
+      metadata: { eventId },
+    });
+    throw error;
+  }
   return (membership as any)?.role ?? null;
 };
 
@@ -67,10 +76,18 @@ const isAdminRole = (role: string | null) =>
   role === "owner" || role === "admin";
 
 const fetchSenderInfo = async (senderId: string) => {
-  const { data: sender } = await (supabase.from("users") as any)
+  const { data: sender, error } = await (supabase.from("users") as any)
     .select("name, is_admin")
     .eq("id", senderId)
     .single();
+  if (error) {
+    reportError(error, {
+      scope: "notifications",
+      action: "fetch_sender_info",
+      userId: senderId,
+    });
+    throw error;
+  }
   return sender
     ? {
         name: (sender as any)?.name ?? null,
@@ -163,6 +180,15 @@ export async function registerForPushNotificationsAsync(userId: string) {
     }
 
     const projectId = resolveExpoProjectId();
+    if (
+      Platform.OS === "android" &&
+      typeof Notifications.setNotificationChannelAsync === "function"
+    ) {
+      await Notifications.setNotificationChannelAsync("default", {
+        name: "Default",
+        importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
+      });
+    }
     const token = await getExpoPushToken(Notifications, projectId);
     if (!token) return null;
 
@@ -182,6 +208,7 @@ export async function registerForPushNotificationsAsync(userId: string) {
           metadata: { cause: (error as any)?.message || String(error) },
         });
       }
+      return null;
     }
 
     return token;
@@ -317,7 +344,8 @@ export async function sendAdminBroadcast(
       eventId,
     );
 
-    // 6. Enqueue notifications
+    // 6. Enqueue notifications in batches of <= 1000 recipients
+    const BROADCAST_CHUNK_SIZE = 1000;
     const payload = {
       type: "admin_broadcast",
       title: template.title,
@@ -326,31 +354,36 @@ export async function sendAdminBroadcast(
       priority: template.priority || "normal",
       sender_id: senderId,
     };
-    const { count, error: insertError } = await enqueueNotifications(
-      "admin_broadcast",
-      eventId,
-      senderId,
-      recipientIds,
-      payload,
-    );
-    if (insertError) {
-      if (isMissingBackendError(insertError)) {
-        reportError(
-          new Error(
-            "Cannot send broadcast: notifications backend (enqueue_event_notifications) is not available.",
-          ),
-          { scope: "notifications", action: "replace_console" },
-        );
-        return {
-          success: false,
-          count: 0,
-          error: "Notifications are not available",
-        };
+    let totalCount = 0;
+    for (let i = 0; i < recipientIds.length; i += BROADCAST_CHUNK_SIZE) {
+      const chunk = recipientIds.slice(i, i + BROADCAST_CHUNK_SIZE);
+      const { count, error: insertError } = await enqueueNotifications(
+        "admin_broadcast",
+        eventId,
+        senderId,
+        chunk,
+        payload,
+      );
+      if (insertError) {
+        if (isMissingBackendError(insertError)) {
+          reportError(
+            new Error(
+              "Cannot send broadcast: notifications backend (enqueue_event_notifications) is not available.",
+            ),
+            { scope: "notifications", action: "replace_console" },
+          );
+          return {
+            success: false,
+            count: 0,
+            error: "Notifications are not available",
+          };
+        }
+        throw insertError;
       }
-      throw insertError;
+      totalCount += count;
     }
 
-    return { success: true, count };
+    return { success: true, count: totalCount };
   } catch (err: any) {
     reportError(err, {
       scope: "notifications",

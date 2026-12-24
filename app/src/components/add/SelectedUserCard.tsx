@@ -36,7 +36,7 @@ export function SelectedUserCard({
         <Avatar name={user.name} size={60} />
         <View style={styles.cardInfo}>
           <Text style={styles.cardTitle}>{user.name}</Text>
-          <Text style={styles.cardSubtitle}>Ready for a beer? </Text>
+          <Text style={styles.cardSubtitle}>Ready for a beer?</Text>
         </View>
       </View>
       <View style={styles.buttonContainer}>
@@ -102,6 +102,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   cardInfo: {
+    flex: 1,
     marginLeft: spacing.md,
   },
   cardTitle: {

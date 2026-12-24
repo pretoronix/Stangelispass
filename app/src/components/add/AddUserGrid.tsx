@@ -19,25 +19,26 @@ export function AddUserGrid({
     <FlatList
       data={users}
       keyExtractor={(item) => item.id}
-      renderItem={({ item }) => (
-        <Pressable
-          style={[
-            styles.userCard,
-            selectedUserId === item.id && styles.selectedUserCard,
-          ]}
-          onPress={() => onSelectUser(item)}
-        >
-          <Avatar name={item.name} size={50} />
-          <Text
-            style={[
-              styles.userName,
-              selectedUserId === item.id && styles.selectedText,
-            ]}
+      renderItem={({ item }) => {
+        const selected = selectedUserId === item.id;
+        return (
+          <Pressable
+            style={[styles.userCard, selected && styles.selectedUserCard]}
+            onPress={() => onSelectUser(item)}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            accessibilityLabel={item.name}
           >
-            {item.name}
-          </Text>
-        </Pressable>
-      )}
+            <Avatar name={item.name} size={50} />
+            <Text
+              style={[styles.userName, selected && styles.selectedText]}
+              numberOfLines={1}
+            >
+              {item.name}
+            </Text>
+          </Pressable>
+        );
+      }}
       {...{ contentContainerStyle: styles.listContent }}
       numColumns={2}
       ListEmptyComponent={
@@ -55,6 +56,7 @@ const styles = StyleSheet.create({
   },
   userCard: {
     flex: 1,
+    maxWidth: "48%",
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.md,

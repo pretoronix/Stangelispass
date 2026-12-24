@@ -173,12 +173,38 @@ describe("verify-iap-purchase handler", () => {
     ["disallowed environment", { environment: "Xcode" }, "wrong_environment"],
     ["revoked (refunded) transaction", { revocationDate: Date.parse("2027-01-02T00:00:00Z") }, "revoked"],
     ["missing transaction id", { transactionId: undefined }, "malformed_transaction"],
+    ["non-positive quantity", { quantity: 0 }, "malformed_transaction"],
+    ["non-integer quantity", { quantity: 1.5 }, "malformed_transaction"],
+    ["invalid purchaseDate", { purchaseDate: 1e30 }, "malformed_transaction"],
+    ["non-numeric purchaseDate", { purchaseDate: "2027-01-01" }, "malformed_transaction"],
   ])("rejects a %s without granting", async (_label, patch, reason) => {
     const { deps, rpcBody } = makeDeps();
     const res = await call({ signedTransaction: await signTestJws({ ...basePayload, ...patch }), profileId: PROFILE }, deps);
     expect(res.status).toBe(422);
     expect(res.json).toEqual({ ok: false, reason });
     expect(rpcBody()).toBeUndefined();
+  });
+
+  it("distinguishes Auth 5xx/network errors as retryable 502 from 401/403", async () => {
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const serverFail = makeDeps({ user: { status: 503, body: { msg: "auth down" } } });
+      const res503 = await call({ signedTransaction: await signTestJws(basePayload), profileId: PROFILE }, serverFail.deps);
+      expect(res503).toEqual({ status: 502, json: { ok: false, reason: "server_error" } });
+
+      const forbidden = makeDeps({ user: { status: 403, body: { msg: "forbidden" } } });
+      const res403 = await call({ signedTransaction: await signTestJws(basePayload), profileId: PROFILE }, forbidden.deps);
+      expect(res403).toEqual({ status: 401, json: { ok: false, reason: "unauthenticated" } });
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("passes an AbortSignal timeout to upstream Auth and PostgREST fetches", async () => {
+    const { deps, calls } = makeDeps();
+    await call({ signedTransaction: await signTestJws(basePayload), profileId: PROFILE }, deps);
+    expect(calls[0]!.init.signal).toBeInstanceOf(AbortSignal);
+    expect(calls[1]!.init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("rejects a forged / unverifiable signature without granting", async () => {

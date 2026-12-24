@@ -1,6 +1,13 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useContext, useEffect, useRef } from "react";
 import { Alert } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { QueryClientContext } from "@tanstack/react-query";
 import { User, addUser, updateUser } from "@/services/supabase";
+import {
+  queryClient as defaultQueryClient,
+  QUERY_CACHE_KEY,
+} from "@/providers/QueryProvider";
+import { OFFLINE_QUEUE_KEY } from "@/hooks/useOfflineMutations";
 import {
   registerForPushNotificationsAsync,
   unregisterDeviceForProfile,
@@ -27,11 +34,14 @@ export const useUserManagement = ({
   setCurrentUser,
   refreshUsers,
 }: UseUserManagementProps) => {
+  const queryClient = useContext(QueryClientContext) ?? defaultQueryClient;
   const [newUserName, setNewUserName] = useState("");
   const [isNewUserAdmin, setIsNewUserAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
+  const selectionGenRef = useRef(0);
+  const addingRef = useRef(false);
   const latestUser = useRef(currentUser);
   useEffect(() => {
     latestUser.current = currentUser;
@@ -39,12 +49,14 @@ export const useUserManagement = ({
 
   const handleSelectUser = useCallback(
     async (user: User) => {
+      const gen = ++selectionGenRef.current;
       playHapticSelection();
       // Selecting a profile claims it for this installation. Profiles owned by
       // another device are refused by the server (ADR 0001, anonymous auth).
       // If ownership cannot be checked (offline, older backend) we still
       // select it: the server enforces ownership on every write anyway.
       const claim = await claimProfile(user.id);
+      if (selectionGenRef.current !== gen) return;
       if (!claim.ok && claim.reason === "not_owner") {
         playHapticError();
         Alert.alert(
@@ -66,6 +78,7 @@ export const useUserManagement = ({
       // The list has no private fields. Without an answer the values of the
       // profile already in use stay.
       const own = claim.ok ? await getOwnPrivateFields(user.id) : null;
+      if (selectionGenRef.current !== gen) return;
       const latest = latestUser.current;
       setCurrentUser({
         ...(latest?.id === user.id ? latest : null),
@@ -93,11 +106,13 @@ export const useUserManagement = ({
   );
 
   const handleAddUser = useCallback(async () => {
+    if (addingRef.current) return;
     if (!newUserName.trim()) {
       Alert.alert("Error", "Please enter a name");
       return;
     }
 
+    addingRef.current = true;
     setLoading(true);
     try {
       const user = await addUser(newUserName.trim(), isNewUserAdmin);
@@ -144,6 +159,7 @@ export const useUserManagement = ({
         action: "add_user",
       });
     } finally {
+      addingRef.current = false;
       setLoading(false);
     }
   }, [currentUser, newUserName, isNewUserAdmin, setCurrentUser, refreshUsers]);
@@ -180,6 +196,38 @@ export const useUserManagement = ({
               : "We could not delete your account. Please try again.",
           );
           return;
+        }
+
+        const deletedUserId = currentUser.id;
+        // Clear user-scoped caches, persisted cache snapshot, and queued offline
+        // mutations referencing the deleted profile.
+        queryClient.removeQueries({ queryKey: ["currentUser"] });
+        queryClient.removeQueries({ queryKey: ["moderation"] });
+        queryClient.removeQueries({ queryKey: ["beers", "user", deletedUserId] });
+        queryClient.removeQueries({ queryKey: ["achievements", deletedUserId] });
+        await AsyncStorage.removeItem(QUERY_CACHE_KEY).catch(() => undefined);
+        try {
+          const rawQueue = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
+          if (rawQueue) {
+            const parsed: unknown = JSON.parse(rawQueue);
+            if (Array.isArray(parsed)) {
+              const filtered = parsed.filter(
+                (m: any) =>
+                  m?.data?.userId !== deletedUserId &&
+                  m?.data?.addedBy !== deletedUserId,
+              );
+              if (filtered.length === 0) {
+                await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
+              } else {
+                await AsyncStorage.setItem(
+                  OFFLINE_QUEUE_KEY,
+                  JSON.stringify(filtered),
+                );
+              }
+            }
+          }
+        } catch {
+          // Non-fatal: continue clearing local user state.
         }
 
         // Lokalen Zustand zurücksetzen: `setCurrentUser(null)` löscht auch den
@@ -235,7 +283,7 @@ export const useUserManagement = ({
       ],
       { cancelable: true },
     );
-  }, [currentUser, refreshUsers, setCurrentUser]);
+  }, [currentUser, queryClient, refreshUsers, setCurrentUser]);
 
   const handleUpdateUserField = useCallback(
     async (field: Partial<User>) => {

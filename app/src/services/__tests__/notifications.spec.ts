@@ -27,6 +27,8 @@ const loadModule = async (opts: {
   jest.doMock("expo-device", () => ({ isDevice: opts.isDevice }));
 
   jest.doMock("expo-notifications", () => ({
+    AndroidImportance: { DEFAULT: 3 },
+    setNotificationChannelAsync: jest.fn(async () => undefined),
     getPermissionsAsync: jest.fn(async () => ({
       status: opts.permissions?.existing ?? "granted",
     })),
@@ -38,6 +40,8 @@ const loadModule = async (opts: {
     })),
     // Cover transforms that wrap CommonJS exports under `default` or `default.default`.
     default: {
+      AndroidImportance: { DEFAULT: 3 },
+      setNotificationChannelAsync: jest.fn(async () => undefined),
       getPermissionsAsync: jest.fn(async () => ({
         status: opts.permissions?.existing ?? "granted",
       })),
@@ -48,6 +52,8 @@ const loadModule = async (opts: {
         data: opts.token ?? "ExponentPushToken[test]",
       })),
       default: {
+        AndroidImportance: { DEFAULT: 3 },
+        setNotificationChannelAsync: jest.fn(async () => undefined),
         getPermissionsAsync: jest.fn(async () => ({
           status: opts.permissions?.existing ?? "granted",
         })),
@@ -210,7 +216,7 @@ describe("services/notifications", () => {
     });
   });
 
-  it("registerForPushNotificationsAsync tolerates a missing register_device_token function", async () => {
+  it("registerForPushNotificationsAsync returns null on a missing register_device_token function", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
@@ -219,11 +225,11 @@ describe("services/notifications", () => {
     });
 
     const token = await mod.registerForPushNotificationsAsync("u1");
-    expect(token).toBe("ExponentPushToken[abc]");
+    expect(token).toBeNull();
     expect(logger.logExpected).toHaveBeenCalled();
   });
 
-  it("registerForPushNotificationsAsync reports error on an unexpected registration error but still returns token", async () => {
+  it("registerForPushNotificationsAsync reports error and returns null on an unexpected registration error", async () => {
     const { mod, logger } = await loadModule({
       platformOS: "ios",
       isDevice: true,
@@ -232,8 +238,69 @@ describe("services/notifications", () => {
     });
 
     const token = await mod.registerForPushNotificationsAsync("u1");
-    expect(token).toBe("ExponentPushToken[abc]");
+    expect(token).toBeNull();
     expect(logger.reportError).toHaveBeenCalled();
+  });
+
+  it("registerForPushNotificationsAsync configures the default Android channel", async () => {
+    const { mod } = await loadModule({
+      platformOS: "android",
+      isDevice: true,
+      token: "ExponentPushToken[android]",
+    });
+    const Notifications = require("expo-notifications");
+    const token = await mod.registerForPushNotificationsAsync("u1");
+    expect(token).toBe("ExponentPushToken[android]");
+    expect(
+      Notifications.default.default.setNotificationChannelAsync,
+    ).toHaveBeenCalledWith("default", { name: "Default", importance: 3 });
+  });
+
+  it("sendAdminBroadcast chunks recipients into batches of at most 1000", async () => {
+    const members = Array.from({ length: 1205 }, (_, i) => ({
+      user_id: `member-${i}`,
+    }));
+    const { mod, rpcCalls } = await loadModule({
+      platformOS: "ios",
+      isDevice: true,
+      membershipRole: "admin",
+      senderName: "Alice",
+      members,
+      queued: 5,
+    });
+
+    const res = await mod.sendAdminBroadcast("evt1", "Hello", "u1");
+    expect(res).toEqual({ success: true, count: 10 });
+    const enqueueCalls = rpcCalls.filter(
+      (c) => c.name === "enqueue_event_notifications",
+    );
+    expect(enqueueCalls).toHaveLength(2);
+    expect(enqueueCalls[0]!.params.p_target_user_ids).toHaveLength(1000);
+    expect(enqueueCalls[1]!.params.p_target_user_ids).toHaveLength(205);
+  });
+
+  it("sendAdminBroadcast reports and surfaces lookup errors", async () => {
+    const { mod, supabase, logger } = await loadModule({
+      platformOS: "ios",
+      isDevice: true,
+      membershipRole: "admin",
+      senderName: "Alice",
+    });
+    supabase.from.mockImplementationOnce(() => ({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn(async () => ({
+        data: null,
+        error: new Error("membership lookup failed"),
+      })),
+    }));
+
+    const res = await mod.sendAdminBroadcast("evt1", "Hello", "u1");
+    expect(res.success).toBe(false);
+    expect(logger.reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "fetch_membership_role" }),
+    );
   });
 
   it("unregisterPushToken reports error and returns false when delete fails", async () => {

@@ -9,20 +9,36 @@ export const useAnimationPreferences = () => {
   const [audioEnabled, setAudioEnabled] = useState(!audioService.getMuted());
 
   useEffect(() => {
-    audioService.ready.then(() => setAudioEnabled(!audioService.getMuted()));
+    let mounted = true;
+    audioService.ready
+      .then(() => {
+        if (mounted) setAudioEnabled(!audioService.getMuted());
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem("enable_pour_animation").then((value) => {
-      setPourAnimationEnabled(value !== "false");
-    });
+    let mounted = true;
+    AsyncStorage.getItem("enable_pour_animation")
+      .then((value) => {
+        if (mounted) setPourAnimationEnabled(value !== "false");
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const togglePourAnimation = useCallback(async (value: boolean) => {
     setPourAnimationEnabled(value);
     await setAnimationPreference(value);
     if (value) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => undefined,
+      );
     }
   }, []);
 

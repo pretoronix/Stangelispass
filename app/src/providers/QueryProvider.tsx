@@ -31,7 +31,7 @@ const queryClient = new QueryClient({
       refetchOnReconnect: true,
     },
     mutations: {
-      retry: 1,
+      retry: 0,
     },
   },
 });
@@ -93,7 +93,12 @@ export function QueryProvider({ children }: QueryProviderProps) {
             const queryKey = query.queryKey[0] as string;
 
             // Don't persist sensitive data
-            const skipPersist = ["device-token", "auth-session"];
+            const skipPersist = [
+              "device-token",
+              "auth-session",
+              "currentUser",
+              "moderation",
+            ];
 
             if (skipPersist.some((skip) => queryKey?.includes?.(skip))) {
               return false;

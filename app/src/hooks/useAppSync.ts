@@ -26,6 +26,7 @@ interface UseAppSyncParams {
   refreshEventMembers: () => Promise<void>;
   refreshEventAccess: () => Promise<void>;
   activeEventId?: string;
+  isOnline?: boolean;
 }
 
 export function useAppSync({
@@ -34,6 +35,7 @@ export function useAppSync({
   refreshEventMembers,
   refreshEventAccess,
   activeEventId,
+  isOnline = true,
 }: UseAppSyncParams) {
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [remoteAvailable, setRemoteAvailable] = useState(true);
@@ -48,6 +50,7 @@ export function useAppSync({
   }, []);
 
   useEffect(() => {
+    let mounted = true;
     let configured = false;
     try {
       configured = assertSupabaseConfigured();
@@ -66,18 +69,23 @@ export function useAppSync({
           "Supabase is not configured. The app will run in offline mode.",
         );
       }
-    } else {
-      void (async () => {
-        try {
-          await checkDatabase();
-          markRemoteAvailable();
-        } catch (e) {
-          reportError(e, { scope: "useAppSync", action: "db_health_check" });
-          setRemoteAvailable(false);
-          setLocalActiveEventOverride((prev) => prev || buildLocalEvent());
-        }
-      })();
+      return () => {
+        mounted = false;
+      };
     }
+
+    void (async () => {
+      try {
+        await checkDatabase();
+        if (!mounted) return;
+        markRemoteAvailable();
+      } catch (e) {
+        if (!mounted) return;
+        reportError(e, { scope: "useAppSync", action: "db_health_check" });
+        setRemoteAvailable(false);
+        setLocalActiveEventOverride((prev) => prev || buildLocalEvent());
+      }
+    })();
 
     // Prime queries on mount to match previous provider bootstrap behavior.
     // Errors are handled inside the callbacks.
@@ -89,6 +97,7 @@ export function useAppSync({
       refreshActiveEvent,
     );
     return () => {
+      mounted = false;
       try {
         unsubscribe();
       } catch (e) {
@@ -100,20 +109,36 @@ export function useAppSync({
     };
   }, [refreshUsers, refreshActiveEvent, markRemoteAvailable]);
 
+  // Sync remoteAvailable down when device connectivity drops.
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    if (!isOnline) {
+      setRemoteAvailable(false);
+      setLocalActiveEventOverride((prev) => prev || buildLocalEvent());
+    }
+  }, [supabaseConfigured, isOnline]);
+
   // Keep checking while offline, so the app leaves the local round by itself.
   useEffect(() => {
     if (!supabaseConfigured || remoteAvailable) return;
     let active = true;
+    let checking = false;
     const timer = setInterval(() => {
-      checkDatabase().then(
-        () => {
-          if (!active) return;
-          markRemoteAvailable();
-          void refreshUsers();
-          void refreshActiveEvent();
-        },
-        () => undefined, // still offline; the first failure was reported
-      );
+      if (checking) return;
+      checking = true;
+      checkDatabase()
+        .then(
+          () => {
+            if (!active) return;
+            markRemoteAvailable();
+            void refreshUsers();
+            void refreshActiveEvent();
+          },
+          () => undefined, // still offline; the first failure was reported
+        )
+        .finally(() => {
+          checking = false;
+        });
     }, RECONNECT_INTERVAL_MS);
     return () => {
       active = false;

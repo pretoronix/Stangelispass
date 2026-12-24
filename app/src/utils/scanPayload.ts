@@ -12,15 +12,25 @@ export type ParsedScanPayload =
   | { type: "unknown" };
 
 const MAX_QR_PAYLOAD_LENGTH = 2048;
+const MAX_EVENT_NAME_LENGTH = 80;
+const LIKELY_ID_RE = /^[0-9a-fA-F-]{8,}$/;
+const JOIN_EVENT_ID_RE = /^[0-9a-zA-Z_-]+$/;
+const HAS_HEX_RE = /[0-9a-fA-F]/;
+const HAS_ALNUM_RE = /[0-9a-zA-Z]/;
 
 const isLikelyId = (value: string | undefined) => {
   if (!value) return false;
-  return /^[0-9a-fA-F-]{8,}$/.test(value);
+  return LIKELY_ID_RE.test(value) && HAS_HEX_RE.test(value);
+};
+
+const isValidJoinEventId = (value: string | undefined) => {
+  if (!value) return false;
+  return JOIN_EVENT_ID_RE.test(value) && HAS_ALNUM_RE.test(value);
 };
 
 const isLikelyStampId = (value: string | undefined) => {
   if (!value) return false;
-  return /^[0-9a-fA-F-]{8,}$/.test(value);
+  return LIKELY_ID_RE.test(value) && HAS_HEX_RE.test(value);
 };
 
 export function parseScanPayload(raw: string): ParsedScanPayload {
@@ -50,18 +60,29 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
         }
       }
       // "local" is the offline placeholder round, not one that can be joined.
-      if (
-        typeof parsed.eventId === "string" &&
-        parsed.eventId.trim() === "local"
-      ) {
-        return { type: "unknown" };
+      let eventId: string | undefined;
+      if (parsed.eventId !== undefined && parsed.eventId !== null) {
+        if (typeof parsed.eventId !== "string") {
+          return { type: "unknown" };
+        }
+        const trimmedEventId = parsed.eventId.trim();
+        if (
+          !trimmedEventId ||
+          trimmedEventId === "local" ||
+          !isValidJoinEventId(trimmedEventId)
+        ) {
+          return { type: "unknown" };
+        }
+        eventId = trimmedEventId;
       }
+      const eventName =
+        typeof parsed.eventName === "string"
+          ? parsed.eventName.trim().slice(0, MAX_EVENT_NAME_LENGTH) || undefined
+          : undefined;
       return {
         type: "join_event",
-        eventId:
-          typeof parsed.eventId === "string" ? parsed.eventId : undefined,
-        eventName:
-          typeof parsed.eventName === "string" ? parsed.eventName : undefined,
+        eventId,
+        eventName,
         version,
       };
     }
@@ -123,7 +144,9 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
 
   // Legacy format: userId|eventId
   if (raw.includes("|")) {
-    const [userId, eventId] = raw.split("|");
+    const parts = raw.split("|");
+    if (parts.length !== 2) return { type: "unknown" };
+    const [userId, eventId] = parts;
     const trimmedUserId = userId?.trim();
     if (trimmedUserId && isLikelyId(trimmedUserId)) {
       const trimmedEventId = eventId?.trim();

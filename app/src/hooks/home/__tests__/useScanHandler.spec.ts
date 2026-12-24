@@ -183,7 +183,12 @@ describe("useScanHandler", () => {
 
     await handleScan("x");
 
-    expect(addBeer).toHaveBeenCalledWith("u2", "u1", "e1");
+    expect(addBeer).toHaveBeenCalledWith(
+      "u2",
+      "u1",
+      "e1",
+      expect.any(String),
+    );
     expect(setScanning).toHaveBeenCalledWith(false);
     expect(refresh).toHaveBeenCalled();
   });
@@ -431,5 +436,72 @@ describe("useScanHandler", () => {
     expect(setScanning).toHaveBeenCalledWith(false);
     expect(refresh).toHaveBeenCalled();
     expect(audioService.playPsst).toHaveBeenCalled();
+  });
+
+  it("blocks beer logging against the offline local placeholder round", async () => {
+    (parseScanPayload as jest.Mock).mockReturnValueOnce({
+      type: "beer_log",
+      userId: "u2",
+    });
+    const setScanning = jest.fn();
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      { id: "local" },
+      { canManageLogs: true },
+      jest.fn(),
+      setScanning,
+      jest.fn(),
+    );
+    await handleScan("local-qr");
+    expect(alertSpy).toHaveBeenCalledWith("You're Offline", expect.any(String));
+    expect(addBeer).not.toHaveBeenCalled();
+    expect(setScanning).toHaveBeenCalledWith(false);
+  });
+
+  it("refreshes after a successful join_event scan", async () => {
+    (parseScanPayload as jest.Mock).mockReturnValueOnce({
+      type: "join_event",
+      eventName: "Round",
+      eventId: "e1",
+    });
+    (joinEvent as jest.Mock).mockResolvedValueOnce({ ok: true });
+    const refresh = jest.fn().mockResolvedValue(undefined);
+    const setScanning = jest.fn();
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      null,
+      { canManageLogs: false },
+      jest.fn(),
+      setScanning,
+      refresh,
+    );
+    await handleScan("join-qr");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(alertSpy).toHaveBeenCalledWith("Joined!", expect.any(String));
+  });
+
+  it("blocks overlapping scans while one scan is still in flight", async () => {
+    let finishBeer: (v: any) => void = () => undefined;
+    (parseScanPayload as jest.Mock).mockReturnValue({
+      type: "beer_log",
+      userId: "u2",
+      eventId: "e1",
+    });
+    (addBeer as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => (finishBeer = resolve)),
+    );
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      { id: "e1" },
+      { canManageLogs: true },
+      jest.fn(),
+      jest.fn(),
+      jest.fn(),
+    );
+    const first = handleScan("qr-1");
+    const second = handleScan("qr-2");
+    finishBeer({ newBadges: [] });
+    await Promise.all([first, second]);
+    expect(addBeer).toHaveBeenCalledTimes(1);
   });
 });

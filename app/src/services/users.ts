@@ -19,45 +19,30 @@ export { DEFAULT_NOTIFICATION_PREFS } from "./types";
  */
 
 export const getUsers = async (): Promise<User[]> => {
-  try {
-    const from = (supabase as any).from && (supabase as any).from("users");
-    if (!from || typeof from.select !== "function") {
-      // Supabase noop client or incompatible client — return safe default
-      return [];
-    }
-    const { data, error } = await from
-      .select(PUBLIC_USER_COLUMNS)
-      .order("name");
-
-    if (error) {
-      if ((error as any).code === "PGRST205") {
-        logExpected(
-          "table `users` not found. Returning empty users list.",
-          "users",
-        );
-        return [];
-      }
-      throw error;
-    }
-
-    return data || [];
-  } catch (e) {
-    // If any unexpected shape is encountered, return empty list to keep app running
-    logExpected("getUsers fallback due to error", "users");
+  const from = (supabase as any).from && (supabase as any).from("users");
+  if (!from || typeof from.select !== "function") {
+    // Supabase noop client or incompatible client — return safe default
     return [];
   }
+  const { data, error } = await from
+    .select(PUBLIC_USER_COLUMNS)
+    .order("name");
+
+  if (error) {
+    if ((error as any).code === "PGRST205") {
+      logExpected(
+        "table `users` not found. Returning empty users list.",
+        "users",
+      );
+      return [];
+    }
+    throw error;
+  }
+
+  return data || [];
 };
 
-const nameTaken = (name: string) =>
-  new UserNameError(
-    `There is already a member called "${name}". Please choose another name.`,
-  );
-
-/** Throws a UserNameError when the name is not allowed or already in use. */
-export const addUser = async (
-  rawName: string,
-  isAdmin: boolean = false,
-): Promise<User | null> => {
+const validateUserName = (rawName: string): string => {
   const name = rawName.trim();
   if (!name) throw new UserNameError("Please enter a name.");
   if (name.length > MAX_NAME_LENGTH) {
@@ -70,6 +55,20 @@ export const addUser = async (
       "This name contains language that isn't allowed here. Please choose another one.",
     );
   }
+  return name;
+};
+
+const nameTaken = (name: string) =>
+  new UserNameError(
+    `There is already a member called "${name}". Please choose another name.`,
+  );
+
+/** Throws a UserNameError when the name is not allowed or already in use. */
+export const addUser = async (
+  rawName: string,
+  isAdmin: boolean = false,
+): Promise<User | null> => {
+  const name = validateUserName(rawName);
 
   // The unique constraint on the server is case-sensitive.
   let existing: { name: string } | undefined;
@@ -121,8 +120,12 @@ export const updateUser = async (
   userId: string,
   updates: Partial<User>,
 ): Promise<User | null> => {
+  const sanitizedUpdates =
+    updates.name !== undefined || "name" in updates
+      ? { ...updates, name: validateUserName(String(updates.name ?? "")) }
+      : updates;
   const { data, error } = await (supabase.from("users") as any)
-    .update(updates)
+    .update(sanitizedUpdates)
     .eq("id", userId)
     .select(PUBLIC_USER_COLUMNS)
     .single();

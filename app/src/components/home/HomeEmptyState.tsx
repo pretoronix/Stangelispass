@@ -9,7 +9,7 @@ export function HomeEmptyState() {
     <View style={styles.emptyContainer}>
       <Ionicons name="beer-outline" size={64} color={colors.textMuted} />
       <Text style={styles.emptyText}>No beers logged yet!</Text>
-      <Text style={styles.emptySubtext}>Time to start tracking? </Text>
+      <Text style={styles.emptySubtext}>Time to start tracking?</Text>
     </View>
   );
 }

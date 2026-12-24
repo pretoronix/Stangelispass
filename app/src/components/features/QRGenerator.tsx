@@ -73,8 +73,8 @@ export const QRGenerator: React.FC<QRGeneratorProps> = ({
         <QRCode
           value={payload}
           size={200}
-          color={colors.textPrimary}
-          backgroundColor={colors.surface}
+          color="#000000"
+          backgroundColor="#FFFFFF"
           quietZone={8}
           getRef={onQrRef}
         />

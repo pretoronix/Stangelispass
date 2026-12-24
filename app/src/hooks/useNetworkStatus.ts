@@ -20,14 +20,16 @@ export function useNetworkStatus() {
     };
 
     // Initial check
-    NetInfo.fetch().then((state) => {
-      if (cancelled || receivedEvent) return;
-      const online =
-        state.isConnected === true && state.isInternetReachable !== false;
-      setIsOnline(online);
-      wasOnlineRef.current = online;
-      onlineManager.setOnline(online);
-    });
+    NetInfo.fetch()
+      .then((state) => {
+        if (cancelled || receivedEvent) return;
+        const online =
+          state.isConnected === true && state.isInternetReachable !== false;
+        setIsOnline(online);
+        wasOnlineRef.current = online;
+        onlineManager.setOnline(online);
+      })
+      .catch(() => undefined);
 
     // Subscribe to changes
     const unsubscribe = NetInfo.addEventListener((state) => {

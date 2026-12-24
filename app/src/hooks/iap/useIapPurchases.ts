@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import type { User } from "@/services/supabase";
 import { iapService, type IapProductKey, type PurchaseOutcome } from "@/services/iap";
@@ -16,13 +16,16 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
   const { products, loading: productsLoading, available } = useIapProducts();
   const [purchasing, setPurchasing] = useState<IapProductKey | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const inFlightRef = useRef(false);
 
   const buy = useCallback(
     async (key: IapProductKey): Promise<PurchaseOutcome | null> => {
+      if (inFlightRef.current) return null;
       if (!currentUser) {
         Alert.alert("Select User", "Please select a profile before purchasing.");
         return null;
       }
+      inFlightRef.current = true;
       setPurchasing(key);
       try {
         const outcome = await iapService.purchase(key, currentUser.id);
@@ -30,6 +33,7 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
         alertPurchaseOutcome(outcome);
         return outcome;
       } finally {
+        inFlightRef.current = false;
         setPurchasing(null);
       }
     },
@@ -37,10 +41,12 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
   );
 
   const restore = useCallback(async () => {
+    if (inFlightRef.current) return;
     if (!currentUser) {
       Alert.alert("Select User", "Please select a profile before restoring purchases.");
       return;
     }
+    inFlightRef.current = true;
     setRestoring(true);
     try {
       const result = await iapService.restore(currentUser.id);
@@ -50,6 +56,7 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
       reportError(e instanceof Error ? e : new Error(String(e)), { scope: "iap", action: "restore" });
       Alert.alert("Restore Failed", "Purchases could not be restored. Please try again later.");
     } finally {
+      inFlightRef.current = false;
       setRestoring(false);
     }
   }, [currentUser, refreshUsers]);

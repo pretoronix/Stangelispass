@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { User } from "@/services/types";
@@ -105,6 +110,7 @@ function useSyncCurrentUserFromList(userId: string | undefined) {
     data: users,
     dataUpdatedAt,
     isFetchedAfterMount,
+    isSuccess,
   } = useQuery({
     queryKey: QUERY_KEYS.users,
     queryFn: getUsers,
@@ -114,12 +120,24 @@ function useSyncCurrentUserFromList(userId: string | undefined) {
   useEffect(() => {
     // A list restored from the offline cache may be older than the stored copy.
     if (!userId || !users || !isFetchedAfterMount) return;
-    const row = users.find((user) => user.id === userId);
-    if (!row) return;
     const readStored = () => {
       const stored = queryClient.getQueryData<User | null>(QUERY_KEY);
       return stored?.id === userId ? stored : null;
     };
+    const row = users.find((user) => user.id === userId);
+    if (!row) {
+      // Only sign out on a confirmed, non-empty online server response so an
+      // offline or empty/transient list never drops the stored profile.
+      if (isSuccess && users.length > 0 && onlineManager.isOnline()) {
+        void enqueueWrite(async () => {
+          const latest = readStored();
+          if (!latest) return;
+          await saveUserToStorage(null);
+          queryClient.setQueryData(QUERY_KEY, null);
+        }).catch(() => undefined);
+      }
+      return;
+    }
     const apply = (server: Partial<User>) => {
       const stored = readStored();
       const merged = stored ? mergeServerFields(stored, server) : null;
@@ -147,7 +165,14 @@ function useSyncCurrentUserFromList(userId: string | undefined) {
     return () => {
       current = false;
     };
-  }, [userId, users, dataUpdatedAt, isFetchedAfterMount, queryClient]);
+  }, [
+    userId,
+    users,
+    dataUpdatedAt,
+    isFetchedAfterMount,
+    isSuccess,
+    queryClient,
+  ]);
 }
 
 /**

@@ -56,6 +56,12 @@ describe("utils/bacCore", () => {
       expect(bacPerMille(0, 80, "male", 0)).toBe(0);
     });
 
+    test("returns 0 for non-finite inputs", () => {
+      expect(bacPerMille(Number.NaN, 80, "male", 0)).toBe(0);
+      expect(bacPerMille(26, Number.POSITIVE_INFINITY, "male", 0)).toBe(0);
+      expect(bacPerMille(26, 80, "male", Number.NaN)).toBe(0);
+    });
+
     test("lighter people reach a higher BAC for the same dose", () => {
       const grams = 2 * ALCOHOL_GRAMS_PER_STANDARD_BEER;
       expect(bacPerMille(grams, 60, "male", 0)).toBeGreaterThan(

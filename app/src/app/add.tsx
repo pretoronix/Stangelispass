@@ -9,12 +9,10 @@ import { View, Text, StyleSheet } from "react-native";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
-import { User } from "@/services/supabase";
 import { useApp } from "@/providers/AppProvider";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { SelectedUserCard } from "@/components/add/SelectedUserCard";
 import { SyncIndicator } from "@/components/ui/SyncIndicator";
-import * as Haptics from "expo-haptics";
 import { PourAnimation } from "@/components/animations/PourAnimation";
 import { SimplePourFeedback } from "@/components/animations/SimplePourFeedback";
 import {

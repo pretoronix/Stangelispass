@@ -40,7 +40,11 @@ export async function verifyPurchaseOnServer(
     } catch {
       // non-JSON error body
     }
-    const retryable = response.status >= 500 || response.status === 401 || response.status === 429;
+    const retryable =
+      response.status >= 500 ||
+      response.status === 401 ||
+      response.status === 408 ||
+      response.status === 429;
     return { ok: false, reason, retryable };
   }
 

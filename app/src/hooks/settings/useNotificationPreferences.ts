@@ -21,21 +21,23 @@ export const useNotificationPreferences = ({
 
   const updateNotificationPrefs = useCallback(
     async (nextPrefs: NotificationPrefs) => {
-      if (!currentUser) return;
+      const activeUser = latestUser.current ?? currentUser;
+      if (!activeUser) return;
       // All settings are saved together. Without the stored ones, changing one
       // switch would reset the other to its default.
-      if (currentUser.notification_prefs === undefined) {
+      if (activeUser.notification_prefs === undefined) {
         Alert.alert(
           "Settings Not Loaded",
           "Your notification settings could not be loaded yet. Check your connection and try again.",
         );
         return;
       }
-      const previousPrefs = currentUser.notification_prefs;
-      const nextUser = { ...currentUser, notification_prefs: nextPrefs };
+      const previousPrefs = activeUser.notification_prefs;
+      const nextUser = { ...activeUser, notification_prefs: nextPrefs };
+      latestUser.current = nextUser;
       setCurrentUser(nextUser);
       try {
-        await updateUser(currentUser.id, {
+        await updateUser(activeUser.id, {
           notification_prefs: nextPrefs,
         } as Partial<User>);
       } catch (e) {
@@ -46,8 +48,10 @@ export const useNotificationPreferences = ({
         });
         // The profile may have been switched or changed during the save.
         const latest = latestUser.current;
-        if (latest?.id === currentUser.id) {
-          setCurrentUser({ ...latest, notification_prefs: previousPrefs });
+        if (latest?.id === activeUser.id) {
+          const reverted = { ...latest, notification_prefs: previousPrefs };
+          latestUser.current = reverted;
+          setCurrentUser(reverted);
         }
         Alert.alert("Error", "Could not save notification settings.");
       }
@@ -57,8 +61,10 @@ export const useNotificationPreferences = ({
 
   const toggleAdminBroadcasts = useCallback(
     (value: boolean) => {
+      const base = latestUser.current?.notification_prefs ?? notificationPrefs;
       updateNotificationPrefs({
         ...notificationPrefs,
+        ...base,
         admin_broadcasts: value,
       });
     },
@@ -67,8 +73,10 @@ export const useNotificationPreferences = ({
 
   const toggleNewRound = useCallback(
     (value: boolean) => {
+      const base = latestUser.current?.notification_prefs ?? notificationPrefs;
       updateNotificationPrefs({
         ...notificationPrefs,
+        ...base,
         new_round: value,
       });
     },

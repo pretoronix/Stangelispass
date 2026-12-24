@@ -89,7 +89,7 @@ describe("ProfileScreen", () => {
     expect(screen.getAllByText("Night Out")).toHaveLength(1);
     expect(screen.queryByText("No estimate")).toBeNull();
     // 2 beers * 13g / (75kg * 0.55) = 0.63 per mille.
-    expect(screen.getByText("0.063%")).toBeTruthy();
+    expect(screen.getByText("0.63‰")).toBeTruthy();
   });
 
   it("estimates from all own beers, not only those of this round", async () => {

@@ -1,6 +1,7 @@
 import React from "react";
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Pressable,
   StyleSheet,
@@ -35,6 +36,7 @@ interface PremiumTierCardProps {
   onBuyEventPass: () => void;
   onBuyLifetime: () => void;
   onRestorePurchases: () => void;
+  onRetryProducts?: () => void;
 }
 
 export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
@@ -52,6 +54,7 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
   onBuyEventPass,
   onBuyLifetime,
   onRestorePurchases,
+  onRetryProducts,
 }) => {
   const isLifetime = lifetimePass || subscriptionTier === "lifetime";
   const isCraft = subscriptionTier === "craft";
@@ -76,6 +79,10 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
         action: "open_legal_url",
         metadata: { url },
       });
+      Alert.alert(
+        "Unable to open link",
+        "Please check your connection and try again.",
+      );
     }
   };
 
@@ -113,9 +120,20 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
       )}
 
       {purchasesEnabled && !isLifetime && noProducts && (
-        <Text style={styles.passHint}>
-          Purchases are currently unavailable. Please try again later.
-        </Text>
+        <View style={styles.retryBox}>
+          <Text style={styles.passHint}>
+            Purchases are currently unavailable. Please try again later.
+          </Text>
+          {onRetryProducts && (
+            <Button
+              title="Retry"
+              variant="secondary"
+              onPress={onRetryProducts}
+              style={styles.retryButton}
+              testID="settings.retry_products"
+            />
+          )}
+        </View>
       )}
 
       {purchasesEnabled && !isLifetime && !!eventPassPrice && (
@@ -160,6 +178,7 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
         <View style={styles.legalRow}>
           <Pressable
             onPress={() => openLegal("terms")}
+            hitSlop={10}
             accessibilityRole="link"
             accessibilityLabel="Open Terms of Use"
             testID="settings.paywall_terms_link"
@@ -169,6 +188,7 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
           <Text style={styles.legalSeparator}>·</Text>
           <Pressable
             onPress={() => openLegal("privacy")}
+            hitSlop={10}
             accessibilityRole="link"
             accessibilityLabel="Open Privacy Policy"
             testID="settings.paywall_privacy_link"
@@ -190,6 +210,13 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
     marginBottom: spacing.sm,
+  },
+  retryBox: {
+    alignItems: "center",
+    marginBottom: spacing.sm,
+  },
+  retryButton: {
+    minWidth: 120,
   },
   premiumCard: {
     marginBottom: spacing.lg,

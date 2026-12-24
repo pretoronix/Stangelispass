@@ -26,9 +26,26 @@ export const MODERATION_QUERY_KEYS = {
   all: ["moderation"] as const,
   blocks: ["moderation", "blocks"] as const,
   myReports: ["moderation", "my-reports"] as const,
+  blocksFor: (userId?: string | null) =>
+    userId
+      ? (["moderation", "blocks", userId] as const)
+      : (["moderation", "blocks"] as const),
+  myReportsFor: (userId?: string | null) =>
+    userId
+      ? (["moderation", "my-reports", userId] as const)
+      : (["moderation", "my-reports"] as const),
   reports: (status: ReportStatus) =>
     ["moderation", "reports", status] as const,
 };
+
+function useScopedUserId(explicitUserId?: string | null): string | null {
+  const { data: currentUser } = useQuery<{ id?: string } | null>({
+    queryKey: ["currentUser"],
+    queryFn: () => null,
+    enabled: false,
+  });
+  return explicitUserId !== undefined ? explicitUserId : (currentUser?.id ?? null);
+}
 
 const EMPTY_REPORTS: MyReportedContent = {
   commentIds: [],
@@ -48,18 +65,20 @@ const REPORT_TARGET_TO_KEY: Record<ReportTargetType, keyof MyReportedContent> =
     vip_quote: "vipQuoteIds",
   };
 
-export function useBlockedUsers(enabled = true) {
+export function useBlockedUsers(enabled = true, userId?: string | null) {
+  const scopedUserId = useScopedUserId(userId);
   return useQuery({
-    queryKey: MODERATION_QUERY_KEYS.blocks,
+    queryKey: MODERATION_QUERY_KEYS.blocksFor(scopedUserId),
     queryFn: getBlockedUsers,
     enabled,
     staleTime: 60 * 1000,
   });
 }
 
-export function useMyReportedContent(enabled = true) {
+export function useMyReportedContent(enabled = true, userId?: string | null) {
+  const scopedUserId = useScopedUserId(userId);
   return useQuery({
-    queryKey: MODERATION_QUERY_KEYS.myReports,
+    queryKey: MODERATION_QUERY_KEYS.myReportsFor(scopedUserId),
     queryFn: getMyReportedContent,
     enabled,
     staleTime: 60 * 1000,
@@ -67,9 +86,9 @@ export function useMyReportedContent(enabled = true) {
 }
 
 /** Ids to hide from the viewer: blocked members and own reported UGC. */
-export function useHiddenContent() {
-  const blocks = useBlockedUsers();
-  const reports = useMyReportedContent();
+export function useHiddenContent(userId?: string | null) {
+  const blocks = useBlockedUsers(true, userId);
+  const reports = useMyReportedContent(true, userId);
   const blockedList = blocks.data ?? EMPTY_BLOCKS;
   const reportedList = reports.data ?? EMPTY_REPORTS;
   return useMemo(
@@ -85,15 +104,17 @@ export function useHiddenContent() {
   );
 }
 
-export function useReportContent() {
+export function useReportContent(userId?: string | null) {
   const queryClient = useQueryClient();
+  const scopedUserId = useScopedUserId(userId);
   return useMutation({
     mutationFn: (input: ReportContentInput) => reportContent(input),
     onSuccess: (result, input) => {
       if (!result.ok) return;
+      const myReportsKey = MODERATION_QUERY_KEYS.myReportsFor(scopedUserId);
       // Hide the reported content for the reporter immediately.
       queryClient.setQueryData<MyReportedContent>(
-        MODERATION_QUERY_KEYS.myReports,
+        myReportsKey,
         (old = EMPTY_REPORTS) => {
           const key = REPORT_TARGET_TO_KEY[input.targetType];
           const existing = old[key] ?? [];
@@ -102,60 +123,71 @@ export function useReportContent() {
         },
       );
       queryClient.invalidateQueries({
-        queryKey: MODERATION_QUERY_KEYS.myReports,
+        queryKey: myReportsKey,
       });
     },
   });
 }
 
-export function useBlockUser() {
+export function useBlockUser(userId?: string | null) {
   const queryClient = useQueryClient();
+  const scopedUserId = useScopedUserId(userId);
   return useMutation({
-    mutationFn: ({ userId }: { userId: string; name?: string | null }) =>
-      blockUser(userId),
-    onMutate: async ({ userId, name }) => {
-      await queryClient.cancelQueries({ queryKey: MODERATION_QUERY_KEYS.blocks });
-      const previous = queryClient.getQueryData<BlockedUser[]>(
-        MODERATION_QUERY_KEYS.blocks,
+    mutationFn: ({ userId: targetId }: { userId: string; name?: string | null }) =>
+      blockUser(targetId),
+    onMutate: async ({ userId: targetId, name }) => {
+      const blocksKey = MODERATION_QUERY_KEYS.blocksFor(scopedUserId);
+      await queryClient.cancelQueries({ queryKey: blocksKey });
+      const previous = queryClient.getQueryData<BlockedUser[]>(blocksKey);
+      queryClient.setQueryData<BlockedUser[]>(blocksKey, (old = []) =>
+        old.some((b) => b.userId === targetId)
+          ? old
+          : [{ userId: targetId, name: name ?? null }, ...old],
       );
-      queryClient.setQueryData<BlockedUser[]>(
-        MODERATION_QUERY_KEYS.blocks,
-        (old = []) =>
-          old.some((b) => b.userId === userId)
-            ? old
-            : [{ userId, name: name ?? null }, ...old],
-      );
-      return { previous };
+      return { previous, blocksKey };
     },
     onError: (_e, _vars, context) => {
-      queryClient.setQueryData(MODERATION_QUERY_KEYS.blocks, context?.previous);
+      if (!context) return;
+      if (context.previous === undefined) {
+        queryClient.resetQueries({ queryKey: context.blocksKey, exact: true });
+      } else {
+        queryClient.setQueryData(context.blocksKey, context.previous);
+      }
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: MODERATION_QUERY_KEYS.blocks });
+    onSettled: (_data, _error, _vars, context) => {
+      queryClient.invalidateQueries({
+        queryKey: context?.blocksKey ?? MODERATION_QUERY_KEYS.blocksFor(scopedUserId),
+      });
     },
   });
 }
 
-export function useUnblockUser() {
+export function useUnblockUser(userId?: string | null) {
   const queryClient = useQueryClient();
+  const scopedUserId = useScopedUserId(userId);
   return useMutation({
-    mutationFn: (userId: string) => unblockUser(userId),
-    onMutate: async (userId) => {
-      await queryClient.cancelQueries({ queryKey: MODERATION_QUERY_KEYS.blocks });
-      const previous = queryClient.getQueryData<BlockedUser[]>(
-        MODERATION_QUERY_KEYS.blocks,
+    mutationFn: (targetId: string) => unblockUser(targetId),
+    onMutate: async (targetId) => {
+      const blocksKey = MODERATION_QUERY_KEYS.blocksFor(scopedUserId);
+      await queryClient.cancelQueries({ queryKey: blocksKey });
+      const previous = queryClient.getQueryData<BlockedUser[]>(blocksKey);
+      queryClient.setQueryData<BlockedUser[]>(blocksKey, (old = []) =>
+        old.filter((b) => b.userId !== targetId),
       );
-      queryClient.setQueryData<BlockedUser[]>(
-        MODERATION_QUERY_KEYS.blocks,
-        (old = []) => old.filter((b) => b.userId !== userId),
-      );
-      return { previous };
+      return { previous, blocksKey };
     },
-    onError: (_e, _userId, context) => {
-      queryClient.setQueryData(MODERATION_QUERY_KEYS.blocks, context?.previous);
+    onError: (_e, _targetId, context) => {
+      if (!context) return;
+      if (context.previous === undefined) {
+        queryClient.resetQueries({ queryKey: context.blocksKey, exact: true });
+      } else {
+        queryClient.setQueryData(context.blocksKey, context.previous);
+      }
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: MODERATION_QUERY_KEYS.blocks });
+    onSettled: (_data, _error, _targetId, context) => {
+      queryClient.invalidateQueries({
+        queryKey: context?.blocksKey ?? MODERATION_QUERY_KEYS.blocksFor(scopedUserId),
+      });
     },
   });
 }

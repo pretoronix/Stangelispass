@@ -11,6 +11,7 @@ jest.mock("expo-router", () => ({
 const mockSetNotificationHandler = jest.fn();
 const mockAddReceivedListener = jest.fn();
 const mockAddResponseListener = jest.fn();
+const mockGetLastNotificationResponseAsync = jest.fn();
 
 jest.mock("expo-notifications", () => ({
   setNotificationHandler: (...args: any[]) =>
@@ -19,6 +20,8 @@ jest.mock("expo-notifications", () => ({
     mockAddReceivedListener(...args),
   addNotificationResponseReceivedListener: (...args: any[]) =>
     mockAddResponseListener(...args),
+  getLastNotificationResponseAsync: (...args: any[]) =>
+    mockGetLastNotificationResponseAsync(...args),
 }));
 
 const mockHaptic = jest.fn(async (...args: any[]) => null);
@@ -30,6 +33,7 @@ jest.mock("expo-haptics", () => ({
 describe("useNotificationHandler", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetLastNotificationResponseAsync.mockResolvedValue(null);
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
   });
 
@@ -112,5 +116,22 @@ describe("useNotificationHandler", () => {
     expect(mockPush.mock.calls.every(([path]: [string]) => path === "/")).toBe(
       true,
     );
+  });
+
+  it("handles cold-start tapped notifications via getLastNotificationResponseAsync", async () => {
+    mockAddReceivedListener.mockReturnValueOnce({ remove: jest.fn() });
+    mockAddResponseListener.mockReturnValueOnce({ remove: jest.fn() });
+    mockGetLastNotificationResponseAsync.mockResolvedValueOnce({
+      notification: {
+        request: { content: { data: { type: "new_round" } } },
+      },
+    });
+
+    await renderHook(() => useNotificationHandler());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/");
   });
 });

@@ -127,7 +127,10 @@ export function useInfiniteBeersQuery(eventId?: string, pageSize: number = 50) {
 
   useEffect(() => {
     if (hasCorruptCache) {
-      queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+      queryClient.removeQueries({
+        queryKey: QUERY_KEYS.beersInfinite(eventId, pageSize),
+        exact: true,
+      });
       setSanitizeTick((tick) => tick + 1);
     }
   }, [hasCorruptCache, queryClient, eventId, pageSize]);
@@ -351,24 +354,29 @@ export function useRemoveBeer() {
 
     // Rollback on error
     onError: (error, beerId, context) => {
-      if (context?.previousBeers) {
-        context.previousBeers.forEach(([queryKey, data]) => {
+      const restore = ([queryKey, data]: readonly [readonly unknown[], unknown]) => {
+        if (data === undefined) {
+          queryClient.resetQueries({ queryKey, exact: true });
+        } else {
           queryClient.setQueryData(queryKey, data);
-        });
+        }
+      };
+      if (context?.previousBeers) {
+        context.previousBeers.forEach(restore);
       }
       if (context?.previousCounts) {
-        context.previousCounts.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data);
-        });
+        context.previousCounts.forEach(restore);
       }
     },
 
     onSuccess: () => {
       // Invalidate all beer queries to sync with server
       queryClient.invalidateQueries({ queryKey: ["beers"] });
+      queryClient.invalidateQueries({ queryKey: ["beers", "user"] });
       queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
       queryClient.invalidateQueries({ queryKey: ["event-game-stats"] });
       queryClient.invalidateQueries({ queryKey: ["event-leader-state"] });
+      queryClient.invalidateQueries({ queryKey: ["achievements"] });
     },
   });
 }

@@ -22,6 +22,7 @@ const run = async (replies: {
 }) => {
   const patches: any[] = [];
   const pushes: any[] = [];
+  const deletedTokens: string[] = [];
   const respond = ({ ok = true, status = 200, body = null, reject }: Reply) => {
     if (reject) return Promise.reject(new Error("offline"));
     return Promise.resolve({
@@ -35,6 +36,13 @@ const run = async (replies: {
     });
   };
   const fetchFn = jest.fn((url: string, init?: any) => {
+    if (url.includes("/rpc/claim_pending_notifications")) {
+      return respond({ ok: false, status: 404 });
+    }
+    if (init?.method === "DELETE" && url.includes("/device_tokens?")) {
+      deletedTokens.push(url);
+      return respond({ ok: true, status: 204, body: {} });
+    }
     if (init?.method === "PATCH") {
       patches.push(JSON.parse(init.body));
       return respond(replies.patch ?? {});
@@ -46,16 +54,30 @@ const run = async (replies: {
     if (url.includes("/device_tokens?")) {
       return respond(replies.tokens ?? { body: [{ token: "t1" }] });
     }
-    const message = JSON.parse(init.body);
-    pushes.push(message);
-    return respond(replies.push?.(message.to) ?? { body: { data: { status: "ok" } } });
+    const parsed = JSON.parse(init.body);
+    if (Array.isArray(parsed)) {
+      pushes.push(...parsed);
+      const tickets: any[] = [];
+      for (const message of parsed) {
+        const reply = replies.push?.(message.to) ?? { body: { data: { status: "ok" } } };
+        if (reply.reject) return Promise.reject(new Error("offline"));
+        if (reply.body === "invalid-json") return respond(reply);
+        const ticket = Array.isArray((reply.body as any)?.data)
+          ? (reply.body as any).data[0]
+          : (reply.body as any)?.data;
+        tickets.push(ticket ?? { status: "ok" });
+      }
+      return respond({ body: { data: tickets } });
+    }
+    pushes.push(parsed);
+    return respond(replies.push?.(parsed.to) ?? { body: { data: { status: "ok" } } });
   });
   const result = await processNotificationsBatch({
     fetchFn,
     supabaseUrl: "https://db.test/",
     serviceKey: "sb_secret_x",
   });
-  return { result, patches, pushes };
+  return { result, patches, pushes, deletedTokens };
 };
 
 describe("push delivery failure handling", () => {
@@ -175,18 +197,91 @@ describe("retry bookkeeping", () => {
     expect(pushes.map((p) => p.to)).toEqual(["a", "b"]);
   });
 
-  it("closes a notification when only dead devices fail", async () => {
+  it("closes a notification when only dead devices fail and deletes dead tokens", async () => {
     const dead = {
       body: {
         data: [{ status: "error", details: { error: "DeviceNotRegistered" } }],
       },
     };
-    const { patches, result } = await run({ push: () => dead });
+    const { patches, result, deletedTokens } = await run({ push: () => dead });
     expect(patches).toEqual([
       expect.objectContaining({ processed: true, attempts: 1 }),
     ]);
+    expect(deletedTokens).toHaveLength(1);
+    expect(deletedTokens[0]).toContain("user_id=eq.u1");
+    expect(deletedTokens[0]).toContain("token=eq.t1");
     expect(result.results[0].success).toBe(false);
     expect(result.results[0].reason).toBe("device not registered");
+  });
+
+  it("claims via RPC when available and prevents payload.data from spoofing type/event_id", async () => {
+    const sentBodies: any[] = [];
+    const fetchFn = jest.fn(async (url: string, init?: any) => {
+      if (url.includes("/rpc/claim_pending_notifications")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            notification({
+              payload: {
+                type: "admin_broadcast",
+                title: "Hi",
+                body: "Body",
+                data: { type: "spoofed", event_id: "evil", custom: "ok" },
+              },
+            }),
+          ],
+          text: async () => "",
+        };
+      }
+      if (url.includes("/users?")) {
+        return { ok: true, status: 200, json: async () => [{}], text: async () => "" };
+      }
+      if (url.includes("/device_tokens?")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [{ token: "t1" }],
+          text: async () => "",
+        };
+      }
+      if (url.includes("exp.host")) {
+        sentBodies.push({ body: JSON.parse(init.body), signal: init.signal });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { status: "ok" } }),
+          text: async () => "",
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}), text: async () => "" };
+    });
+
+    await processNotificationsBatch({
+      fetchFn,
+      supabaseUrl: "https://db.test/",
+      serviceKey: "sb_secret_x",
+    });
+
+    expect(sentBodies).toHaveLength(1);
+    expect(sentBodies[0].signal).toBeInstanceOf(AbortSignal);
+    expect(sentBodies[0].body.data).toEqual({
+      custom: "ok",
+      type: "admin_broadcast",
+      event_id: "e1",
+    });
+  });
+
+  it("logs a warning when a bookkeeping PATCH returns non-ok", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await run({ patch: { ok: false, status: 500 } });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("PATCH failed"),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 

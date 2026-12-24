@@ -27,6 +27,11 @@ const loadModule = (): ExpoIap | null => {
   return cachedModule;
 };
 
+const parsePurchaseState = (value: unknown): "pending" | "purchased" | "unknown" => {
+  if (value === "pending" || value === "purchased") return value;
+  return "unknown";
+};
+
 const toTransaction = (purchase: any): StoreTransaction | null => {
   if (!purchase || typeof purchase.productId !== "string") return null;
   const transactionId = String(purchase.transactionId ?? purchase.id ?? "");
@@ -36,6 +41,7 @@ const toTransaction = (purchase: any): StoreTransaction | null => {
     productId: purchase.productId,
     // expo-iap exposes StoreKit 2's Transaction.jwsRepresentation as purchaseToken on iOS.
     signedTransaction: typeof purchase.purchaseToken === "string" ? purchase.purchaseToken : null,
+    purchaseState: parsePurchaseState(purchase.purchaseState),
     raw: purchase,
   };
 };
@@ -61,6 +67,7 @@ export const mapStoreError = (error: unknown): StoreError => {
   const message = (error as any)?.message;
   if (code === "user-cancelled") return new StoreError("cancelled", message);
   if (code === "deferred-payment" || code === "pending") return new StoreError("pending", message);
+  if (code === "already-owned") return new StoreError("already_owned", message);
   if (UNAVAILABLE_CODES.has(code)) return new StoreError("unavailable", message);
   return new StoreError("failed", message);
 };

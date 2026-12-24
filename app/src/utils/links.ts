@@ -2,7 +2,7 @@ import * as Linking from "expo-linking";
 import Constants from "expo-constants";
 
 export const getLeaderboardLinks = (eventId: string) => {
-  const path = `leaderboard/${eventId}`;
+  const path = `leaderboard/${encodeURIComponent(eventId)}`;
   const nativeUrl = Linking.createURL(path);
   const webBase =
     (Constants as any)?.expoConfig?.extra?.webUrl ||

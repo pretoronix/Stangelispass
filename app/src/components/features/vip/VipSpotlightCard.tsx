@@ -60,6 +60,8 @@ export function VipSpotlightCard({
   onVipUpdated,
 }: VipSpotlightCardProps) {
   const [quotes, setQuotes] = useState<VipQuote[]>([]);
+  const [quotesError, setQuotesError] = useState<string | null>(null);
+  const [deletingQuoteId, setDeletingQuoteId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [quoteInput, setQuoteInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -86,10 +88,16 @@ export function VipSpotlightCard({
   const loadQuotes = useCallback(async () => {
     if (!eventId || !vipUserId) {
       setQuotes([]);
+      setQuotesError(null);
       return;
     }
-    const data = await getVipQuotes(eventId);
-    setQuotes(data);
+    try {
+      const data = await getVipQuotes(eventId);
+      setQuotes(data);
+      setQuotesError(null);
+    } catch {
+      setQuotesError("Could not load quotes.");
+    }
   }, [eventId, vipUserId]);
 
   useEffect(() => {
@@ -143,14 +151,30 @@ export function VipSpotlightCard({
     await loadQuotes();
   };
 
-  const handleDeleteQuote = async (quoteId: string) => {
-    if (!currentUserId) return;
-    const res = await deleteVipQuote(quoteId, currentUserId);
-    if (!res.success) {
-      Alert.alert("Error", res.error || "Could not delete quote.");
-      return;
-    }
-    await loadQuotes();
+  const handleDeleteQuote = (quoteId: string) => {
+    if (!currentUserId || deletingQuoteId === quoteId) return;
+    Alert.alert("Delete Quote?", "Remove this quote from the wall?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setDeletingQuoteId(quoteId);
+          try {
+            const res = await deleteVipQuote(quoteId, currentUserId);
+            if (!res.success) {
+              Alert.alert("Error", res.error || "Could not delete quote.");
+              return;
+            }
+            await loadQuotes();
+          } catch {
+            Alert.alert("Error", "Could not delete quote.");
+          } finally {
+            setDeletingQuoteId(null);
+          }
+        },
+      },
+    ]);
   };
 
   if (!vipUserId && !canManageEvent) {
@@ -235,12 +259,19 @@ export function VipSpotlightCard({
                     testID="vip.quote_input"
                   />
                   <Pressable
-                    style={styles.sendBtn}
+                    style={[
+                      styles.sendBtn,
+                      (submitting || !quoteInput.trim()) &&
+                        styles.sendBtnDisabled,
+                    ]}
                     onPress={handleAddQuote}
                     disabled={submitting || !quoteInput.trim()}
                     testID="vip.quote_submit"
                     accessibilityRole="button"
                     accessibilityLabel="Send quote"
+                    accessibilityState={{
+                      disabled: submitting || !quoteInput.trim(),
+                    }}
                   >
                     <Ionicons
                       name="send"
@@ -251,7 +282,17 @@ export function VipSpotlightCard({
                 </View>
               )}
 
-              {visibleQuotes.length === 0 ? (
+              {quotesError ? (
+                <View style={styles.quoteErrorBox}>
+                  <Text style={styles.noQuotesText}>{quotesError}</Text>
+                  <Button
+                    title="Retry"
+                    variant="secondary"
+                    onPress={loadQuotes}
+                    testID="vip.quotes_retry"
+                  />
+                </View>
+              ) : visibleQuotes.length === 0 ? (
                 <Text style={styles.noQuotesText}>
                   No quotes yet. Capture the best line of the night!
                 </Text>
@@ -294,6 +335,8 @@ export function VipSpotlightCard({
                         {canDelete && (
                           <Pressable
                             onPress={() => handleDeleteQuote(q.id)}
+                            disabled={deletingQuoteId === q.id}
+                            hitSlop={8}
                             testID={`vip.delete_quote.${q.id}`}
                             accessibilityRole="button"
                             accessibilityLabel="Delete quote"
@@ -327,6 +370,7 @@ export function VipSpotlightCard({
               <Text style={styles.sheetTitle}>👑 VIP Spotlight</Text>
               <Pressable
                 onPress={() => setShowPicker(false)}
+                hitSlop={12}
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
@@ -373,23 +417,29 @@ export function VipSpotlightCard({
               style={styles.memberList}
               keyboardShouldPersistTaps="handled"
             >
-              {members.map((m) => (
-                <Pressable
-                  key={m.userId}
-                  style={[
-                    styles.memberRow,
-                    m.userId === vipUserId && styles.memberRowActive,
-                  ]}
-                  disabled={savingVip}
-                  onPress={() => handleSelectVip(m.userId)}
-                  testID={`vip.select.${m.userId}`}
-                >
-                  <Text style={styles.memberName}>{m.name}</Text>
-                  {m.userId === vipUserId && (
-                    <Text style={styles.crown}>👑</Text>
-                  )}
-                </Pressable>
-              ))}
+              {members.length === 0 ? (
+                <Text style={styles.emptyMembersText}>
+                  No members in this round yet.
+                </Text>
+              ) : (
+                members.map((m) => (
+                  <Pressable
+                    key={m.userId}
+                    style={[
+                      styles.memberRow,
+                      m.userId === vipUserId && styles.memberRowActive,
+                    ]}
+                    disabled={savingVip}
+                    onPress={() => handleSelectVip(m.userId)}
+                    testID={`vip.select.${m.userId}`}
+                  >
+                    <Text style={styles.memberName}>{m.name}</Text>
+                    {m.userId === vipUserId && (
+                      <Text style={styles.crown}>👑</Text>
+                    )}
+                  </Pressable>
+                ))
+              )}
             </ScrollView>
 
             {vipUserId && (
@@ -507,6 +557,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: 10,
     padding: 10,
+  },
+  sendBtnDisabled: {
+    opacity: 0.45,
+  },
+  quoteErrorBox: {
+    alignItems: "center",
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  emptyMembersText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: "center",
+    paddingVertical: spacing.md,
   },
   noQuotesText: {
     fontSize: 12,

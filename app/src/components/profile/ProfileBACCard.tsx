@@ -3,27 +3,32 @@ import { View, Text, StyleSheet } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { colors, spacing, typography } from "@/lib/theme";
 import type { BACStats } from "@/services/safety";
-import { formatBAC } from "@/utils/bacCalculator";
+import { NO_BAC_ESTIMATE } from "@/utils/bacCalculator";
 
 interface ProfileBACCardProps {
   stats: BACStats;
 }
 
 export function ProfileBACCard({ stats }: ProfileBACCardProps) {
-  const bac = stats.bac * 0.1; // 1‰ = 0.1%
+  const hasEstimate = stats.bac > 0;
+  const displayValue = hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE;
+  const progressPct = Math.min(100, stats.bac * 50);
 
   return (
     <Card style={styles.bacCard}>
       <View style={styles.bacHeader}>
-        <Text style={styles.bacValue}>{formatBAC(bac)}</Text>
-        {bac > 0 && <Text style={styles.bacState}>Rough estimate</Text>}
+        <Text style={styles.bacValue}>{displayValue}</Text>
+        {hasEstimate && <Text style={styles.bacState}>Rough estimate</Text>}
       </View>
 
       {/* One neutral color: green would read as "fit to drive" (ADR 0004). */}
-      <View style={styles.meterContainer}>
-        <View
-          style={[styles.meterFill, { width: `${Math.min(100, bac * 500)}%` }]}
-        />
+      <View
+        style={styles.meterContainer}
+        accessibilityRole="progressbar"
+        accessibilityLabel={`Estimated blood alcohol content: ${displayValue}`}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(progressPct) }}
+      >
+        <View style={[styles.meterFill, { width: `${progressPct}%` }]} />
       </View>
 
       <View style={styles.bacFooter}>

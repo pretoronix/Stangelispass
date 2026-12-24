@@ -65,17 +65,39 @@ export async function getEventPolls(eventId: string): Promise<EventPoll[]> {
     if (rows.length === 0) return [];
 
     const pollIds = rows.map((p) => p.id);
-    const { data: votes, error: votesError } = await (supabase as any)
-      .from("event_poll_votes")
-      .select("*")
-      .in("poll_id", pollIds);
+    const VOTE_PAGE_SIZE = 1000;
+    const MAX_VOTE_PAGES = 50;
+    const allVotes: EventPollVote[] = [];
+    for (let page = 0; page < MAX_VOTE_PAGES; page++) {
+      let votesQuery = (supabase as any)
+        .from("event_poll_votes")
+        .select("*")
+        .in("poll_id", pollIds);
+      if (typeof votesQuery?.order === "function") {
+        votesQuery = votesQuery
+          .order("poll_id", { ascending: true })
+          .order("user_id", { ascending: true });
+      }
+      const supportsRange = typeof votesQuery?.range === "function";
+      if (supportsRange) {
+        const offset = page * VOTE_PAGE_SIZE;
+        votesQuery = votesQuery.range(offset, offset + VOTE_PAGE_SIZE - 1);
+      }
+      const { data: votes, error: votesError } = await votesQuery;
 
-    if (votesError && !isMissingSchemaError(votesError)) {
-      throw votesError;
+      if (votesError) {
+        if (!isMissingSchemaError(votesError)) {
+          throw votesError;
+        }
+        break;
+      }
+      if (!Array.isArray(votes) || votes.length === 0) break;
+      allVotes.push(...(votes as EventPollVote[]));
+      if (!supportsRange || votes.length < VOTE_PAGE_SIZE) break;
     }
 
     const votesByPoll = new Map<string, EventPollVote[]>();
-    for (const v of (votes ?? []) as EventPollVote[]) {
+    for (const v of allVotes) {
       const list = votesByPoll.get(v.poll_id) ?? [];
       list.push(v);
       votesByPoll.set(v.poll_id, list);

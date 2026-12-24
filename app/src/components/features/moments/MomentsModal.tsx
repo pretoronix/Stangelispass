@@ -22,6 +22,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
@@ -51,6 +52,15 @@ interface MomentsModalProps {
 
 type ModalMode = "strip" | "camera" | "preview" | "detail";
 
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+function useSafeInsets() {
+  try {
+    return useSafeAreaInsets?.() ?? ZERO_INSETS;
+  } catch {
+    return ZERO_INSETS;
+  }
+}
+
 export function MomentsModal({
   visible,
   onClose,
@@ -59,6 +69,7 @@ export function MomentsModal({
   currentUserId,
   canManageEvent,
 }: MomentsModalProps) {
+  const insets = useSafeInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
   const previewScrollRef = useRef<ScrollView>(null);
@@ -68,6 +79,7 @@ export function MomentsModal({
   const [facing, setFacing] = useState<"back" | "front">("back");
   const [moments, setMoments] = useState<EventMoment[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -94,9 +106,15 @@ export function MomentsModal({
   const loadMoments = useCallback(async () => {
     if (!eventId) return;
     setLoading(true);
-    const data = await getEventMoments(eventId);
-    setMoments(data);
-    setLoading(false);
+    setLoadError(null);
+    try {
+      const data = await getEventMoments(eventId);
+      setMoments(data);
+    } catch {
+      setLoadError("Could not load moments. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }, [eventId]);
 
   useEffect(() => {
@@ -262,15 +280,20 @@ export function MomentsModal({
         style: "destructive",
         onPress: async () => {
           setBusyAction(true);
-          const res = await deleteEventMoment(selectedMoment.id, currentUserId);
-          setBusyAction(false);
-          if (!res.success) {
-            Alert.alert("Error", res.error || "Could not delete moment.");
-            return;
+          try {
+            const res = await deleteEventMoment(selectedMoment.id, currentUserId);
+            if (!res.success) {
+              Alert.alert("Error", res.error || "Could not delete moment.");
+              return;
+            }
+            setSelectedMoment(null);
+            setMode("strip");
+            await loadMoments();
+          } catch {
+            Alert.alert("Error", "Could not delete moment.");
+          } finally {
+            setBusyAction(false);
           }
-          setSelectedMoment(null);
-          setMode("strip");
-          await loadMoments();
         },
       },
     ]);
@@ -287,15 +310,28 @@ export function MomentsModal({
       visible={visible}
       animationType="slide"
       transparent={mode !== "camera"}
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (moderationTarget) {
+          setModerationTarget(null);
+          return;
+        }
+        onClose();
+      }}
     >
       {mode === "camera" ? (
         <View style={styles.cameraContainer}>
           <CameraView ref={cameraRef} style={styles.camera} facing={facing} />
-          <View style={styles.cameraTopBar}>
+          <View
+            style={[
+              styles.cameraTopBar,
+              { top: Math.max(spacing.xl, insets.top + spacing.sm) },
+            ]}
+          >
             <Pressable
               onPress={() => setMode("strip")}
               style={styles.cameraIconBtn}
+              hitSlop={8}
+              accessibilityRole="button"
               accessibilityLabel="Back to moments"
             >
               <Ionicons name="close" size={26} color="#fff" />
@@ -305,17 +341,25 @@ export function MomentsModal({
                 setFacing((f) => (f === "back" ? "front" : "back"))
               }
               style={styles.cameraIconBtn}
+              hitSlop={8}
+              accessibilityRole="button"
               accessibilityLabel="Flip camera"
             >
               <Ionicons name="camera-reverse" size={24} color="#fff" />
             </Pressable>
           </View>
-          <View style={styles.cameraBottomBar}>
+          <View
+            style={[
+              styles.cameraBottomBar,
+              { bottom: Math.max(spacing.xl, insets.bottom + spacing.lg) },
+            ]}
+          >
             <Pressable
               onPress={handleCapture}
               style={styles.shutterOuter}
               disabled={capturing}
               testID="moments.capture"
+              accessibilityRole="button"
               accessibilityLabel="Take photo"
             >
               <View style={styles.shutterInner} />
@@ -324,7 +368,12 @@ export function MomentsModal({
         </View>
       ) : (
         <KeyboardOverlay style={styles.overlay}>
-          <View style={styles.sheet}>
+          <View
+            style={[
+              styles.sheet,
+              { paddingBottom: Math.max(spacing.xl, insets.bottom + spacing.md) },
+            ]}
+          >
             <View style={styles.header}>
               <View style={styles.titleRow}>
                 <Ionicons name="images" size={20} color={colors.primary} />
@@ -346,8 +395,12 @@ export function MomentsModal({
                         setMode("strip");
                       }
                 }
+                hitSlop={12}
                 testID="moments.close"
-                accessibilityLabel="Close moments"
+                accessibilityRole="button"
+                accessibilityLabel={
+                  mode === "strip" ? "Close moments" : "Back to moments"
+                }
               >
                 <Ionicons
                   name={mode === "strip" ? "close" : "arrow-back"}
@@ -494,6 +547,16 @@ export function MomentsModal({
                     color={colors.primary}
                     style={styles.loader}
                   />
+                ) : loadError ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.emptyText}>{loadError}</Text>
+                    <Button
+                      title="Retry"
+                      variant="secondary"
+                      onPress={loadMoments}
+                      testID="moments.retry"
+                    />
+                  </View>
                 ) : visibleMoments.length === 0 ? (
                   <Text style={styles.emptyText}>
                     No moments yet. Snap the first group memory of the night!
@@ -541,6 +604,7 @@ export function MomentsModal({
       <ContentModerationSheet
         target={moderationTarget}
         reporterId={currentUserId}
+        inlineOverlay
         onClose={() => setModerationTarget(null)}
         onActioned={() => {
           setSelectedMoment(null);
@@ -633,6 +697,11 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: spacing.xl,
+  },
+  errorBox: {
+    alignItems: "center",
+    gap: spacing.sm,
+    marginVertical: spacing.md,
   },
   emptyText: {
     ...typography.body,

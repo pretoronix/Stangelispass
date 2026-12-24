@@ -428,7 +428,7 @@ describe("useOfflineMutations", () => {
   });
 
   it("detects permanent error codes and invalid payloads", () => {
-    expect(isPermanentMutationError({ code: "42501" })).toBe(true);
+    expect(isPermanentMutationError({ code: "42501" })).toBe(false);
     expect(isPermanentMutationError({ code: "22P02" })).toBe(true);
     expect(isPermanentMutationError({ code: "23503" })).toBe(true);
     expect(isPermanentMutationError({ code: "23505" })).toBe(true);
@@ -460,7 +460,9 @@ describe("useOfflineMutations", () => {
 
     const executor = jest
       .fn()
-      .mockRejectedValue(Object.assign(new Error("RLS denied"), { code: "42501" }));
+      .mockRejectedValue(
+        Object.assign(new Error("Invalid UUID"), { code: "22P02" }),
+      );
 
     await act(async () => {
       await result.current.processQueue(executor);

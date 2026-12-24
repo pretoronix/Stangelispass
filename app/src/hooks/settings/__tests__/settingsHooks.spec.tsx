@@ -382,15 +382,44 @@ describe("useEventManagement", () => {
     }
   });
 
-  it("refreshes achievements and comments after a reset", async () => {
+  it("refreshes achievements, comments, currentUser, moderation, and toasts and clears offline queue after a reset", async () => {
     mocked(resetEventData).mockResolvedValue([{ table: "all", ok: true }]);
     const { client, result } = await setup();
     client.setQueryData(["achievements", "u1"], []);
     client.setQueryData(["comments", "b1"], []);
+    client.setQueryData(["currentUser"], { id: "u1" });
+    client.setQueryData(["moderation", "blocks"], []);
+    client.setQueryData(["user-toasts", "u1"], []);
     result.current.handleResetEventData();
     await press("Reset");
     expect(client.getQueryState(["achievements", "u1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["comments", "b1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["currentUser"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["moderation", "blocks"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["user-toasts", "u1"])?.isInvalidated).toBe(true);
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith("offline_mutations_queue");
+  });
+
+  it("prevents overlapping handleStartEvent calls and exposes isStarting", async () => {
+    let resolveStart: () => void = () => undefined;
+    const startEvent = jest.fn(
+      () => new Promise<void>((r) => (resolveStart = r)),
+    );
+    const { result } = await setup({ activeEvent: null, startEvent });
+    await act(async () => result.current.setNewEventName("Friday"));
+    let p1: Promise<void>;
+    let p2: Promise<void>;
+    await act(async () => {
+      p1 = result.current.handleStartEvent();
+      p2 = result.current.handleStartEvent();
+    });
+    expect(result.current.isStarting).toBe(true);
+    expect(startEvent).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveStart();
+      await Promise.all([p1, p2]);
+    });
+    expect(result.current.isStarting).toBe(false);
   });
 
   it("changes, adds and removes members of the active round", async () => {
@@ -627,7 +656,13 @@ describe("account deletion (Guideline 5.1.1(v))", () => {
     return { props, result };
   };
 
-  it("deletes only after two confirmations, then signs out", async () => {
+  it("deletes only after two confirmations, clears cache & offline queue entries for that user, then signs out", async () => {
+    mocked(AsyncStorage.getItem).mockResolvedValueOnce(
+      JSON.stringify([
+        { id: "m1", type: "addBeer", data: { userId: "u2", addedBy: "u1" } },
+        { id: "m2", type: "addBeer", data: { userId: "u1", addedBy: "u1" } },
+      ]),
+    );
     mocked(deleteAccount).mockResolvedValue({ ok: true });
     const { props, result } = await setup();
     expect(alertSpy.mock.calls[0]?.[1]).toContain('"Bob"');
@@ -635,6 +670,15 @@ describe("account deletion (Guideline 5.1.1(v))", () => {
     expect(deleteAccount).not.toHaveBeenCalled();
     await press("Delete Permanently");
     expect(deleteAccount).toHaveBeenCalledWith("u2");
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith(
+      expect.stringMatching(/^STANGELISPASS_QUERY_CACHE_/),
+    );
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      "offline_mutations_queue",
+      JSON.stringify([
+        { id: "m2", type: "addBeer", data: { userId: "u1", addedBy: "u1" } },
+      ]),
+    );
     expect(props.setCurrentUser).toHaveBeenCalledWith(null);
     expect(props.refreshUsers).toHaveBeenCalled();
     expect(titles()).toEqual(["Delete Account", "Delete permanently?", "Account Deleted"]);

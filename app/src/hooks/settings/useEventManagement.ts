@@ -1,6 +1,8 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { Alert } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient } from "@tanstack/react-query";
+import { OFFLINE_QUEUE_KEY } from "@/hooks/useOfflineMutations";
 import {
   User,
   EventMembership,
@@ -49,6 +51,9 @@ const RESET_QUERY_KEYS = [
   ["wall-of-fame"],
   ["achievements"],
   ["comments"],
+  ["currentUser"],
+  ["moderation"],
+  ["user-toasts"],
 ] as const;
 
 export const useEventManagement = ({
@@ -68,6 +73,8 @@ export const useEventManagement = ({
   const [newEventBeerPrice, setNewEventBeerPrice] = useState(
     DEFAULT_BEER_PRICE_INPUT,
   );
+  const [isStarting, setIsStarting] = useState(false);
+  const startingRef = useRef(false);
 
   const availableUsersForEvent = useMemo(() => {
     if (!activeEvent) return [];
@@ -78,6 +85,7 @@ export const useEventManagement = ({
   }, [activeEvent, eventMembers, users]);
 
   const handleStartEvent = useCallback(async () => {
+    if (startingRef.current) return;
     if (!currentUser) {
       Alert.alert("No User", "Select a user before starting a new event.");
       return;
@@ -96,35 +104,41 @@ export const useEventManagement = ({
       return;
     }
 
-    // The offline placeholder round ("local") exists only on this phone.
-    const previousEvent =
-      activeEvent && activeEvent.id !== "local" ? activeEvent : null;
-    if (previousEvent) {
-      if (!eventPermissions.canCloseEvent) {
-        Alert.alert(
-          "Round Still Active",
-          `"${previousEvent.name}" is still active. Its organizer has to end it first.`,
-        );
-        return;
-      }
-      const confirmed = await new Promise<boolean>((resolve) =>
-        Alert.alert(
-          "Round Still Active",
-          `"${previousEvent.name}" is still active. Starting a new round ends it for everyone.`,
-          [
-            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-            {
-              text: "End and Start",
-              style: "destructive",
-              onPress: () => resolve(true),
-            },
-          ],
-        ),
-      );
-      if (!confirmed) return;
-    }
-
+    startingRef.current = true;
+    setIsStarting(true);
     try {
+      // The offline placeholder round ("local") exists only on this phone.
+      const previousEvent =
+        activeEvent && activeEvent.id !== "local" ? activeEvent : null;
+      if (previousEvent) {
+        if (!eventPermissions.canCloseEvent) {
+          Alert.alert(
+            "Round Still Active",
+            `"${previousEvent.name}" is still active. Its organizer has to end it first.`,
+          );
+          return;
+        }
+        const confirmed = await new Promise<boolean>((resolve) =>
+          Alert.alert(
+            "Round Still Active",
+            `"${previousEvent.name}" is still active. Starting a new round ends it for everyone.`,
+            [
+              {
+                text: "Cancel",
+                style: "cancel",
+                onPress: () => resolve(false),
+              },
+              {
+                text: "End and Start",
+                style: "destructive",
+                onPress: () => resolve(true),
+              },
+            ],
+          ),
+        );
+        if (!confirmed) return;
+      }
+
       await startEvent(newEventName.trim(), newEventPassType, beerPrice);
       setNewEventName("");
       setNewEventBeerPrice(DEFAULT_BEER_PRICE_INPUT);
@@ -172,6 +186,9 @@ export const useEventManagement = ({
         userId: currentUser?.id,
         metadata: { eventName: newEventName, passType: newEventPassType },
       });
+    } finally {
+      startingRef.current = false;
+      setIsStarting(false);
     }
   }, [
     activeEvent,
@@ -225,6 +242,9 @@ export const useEventManagement = ({
                   metadata: { results },
                 });
               } else {
+                await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY).catch(
+                  () => undefined,
+                );
                 await Promise.all([
                   ...RESET_QUERY_KEYS.map((queryKey) =>
                     queryClient.invalidateQueries({ queryKey }),
@@ -364,6 +384,7 @@ export const useEventManagement = ({
     setNewEventPassType,
     newEventBeerPrice,
     setNewEventBeerPrice,
+    isStarting,
     availableUsersForEvent,
     handleStartEvent,
     handleResetEventData,

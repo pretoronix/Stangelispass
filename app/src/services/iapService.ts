@@ -31,11 +31,17 @@ export interface StoreTransaction {
   productId: string;
   /** StoreKit 2 `Transaction.jwsRepresentation`. */
   signedTransaction: string | null;
+  purchaseState?: "pending" | "purchased" | "unknown";
   /** Library object, needed to finish the transaction. */
   raw: unknown;
 }
 
-export type StoreErrorCode = "cancelled" | "pending" | "unavailable" | "failed";
+export type StoreErrorCode =
+  | "cancelled"
+  | "pending"
+  | "unavailable"
+  | "already_owned"
+  | "failed";
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
@@ -101,15 +107,23 @@ export function createIapService({ store, verify, onGranted, onError }: IapServi
   };
 
   /** Verify on the server, then finish. Never finishes on failure. */
-  const processTransaction = (transaction: StoreTransaction, profileId: string): Promise<VerifyResult> => {
+  const processTransaction = (
+    transaction: StoreTransaction,
+    profileId: string,
+    options?: { bypassCompleted?: boolean },
+  ): Promise<VerifyResult> => {
     const product = findIapProductById(transaction.productId);
     if (!product) {
       return Promise.resolve({ ok: false, reason: "unknown_product", retryable: false });
     }
-    if (completed.has(transaction.transactionId)) {
+    if (transaction.purchaseState === "pending") {
+      return Promise.resolve({ ok: false, reason: "pending", retryable: true });
+    }
+    const key = `${profileId}:${transaction.transactionId}`;
+    if (!options?.bypassCompleted && completed.has(key)) {
       return Promise.resolve({ ok: true, status: "already_processed" });
     }
-    const existing = inFlight.get(transaction.transactionId);
+    const existing = inFlight.get(key);
     if (existing) return existing;
 
     const run = (async (): Promise<VerifyResult> => {
@@ -132,12 +146,12 @@ export function createIapService({ store, verify, onGranted, onError }: IapServi
         // server answers `already_processed`, so a failed finish is harmless.
         report(e, "finish");
       }
-      completed.add(transaction.transactionId);
+      completed.add(key);
       onGranted?.(transaction, result);
       return result;
-    })().finally(() => inFlight.delete(transaction.transactionId));
+    })().finally(() => inFlight.delete(key));
 
-    inFlight.set(transaction.transactionId, run);
+    inFlight.set(key, run);
     return run;
   };
 
@@ -169,7 +183,9 @@ export function createIapService({ store, verify, onGranted, onError }: IapServi
       report(e, "purchase");
       return { status: "error", reason: "store_error" };
     }
-    if (!transaction) return { status: "pending" };
+    if (!transaction || transaction.purchaseState === "pending") {
+      return { status: "pending" };
+    }
 
     const result = await processTransaction(transaction, profileId);
     if (result.ok) return { status: "success", product: key, grant: result.status };
@@ -179,12 +195,16 @@ export function createIapService({ store, verify, onGranted, onError }: IapServi
     };
   };
 
-  const processAll = async (transactions: StoreTransaction[], profileId: string) => {
+  const processAll = async (
+    transactions: StoreTransaction[],
+    profileId: string,
+    options?: { bypassCompleted?: boolean },
+  ) => {
     let processed = 0;
     let failed = 0;
     for (const t of transactions) {
       if (!findIapProductById(t.productId)) continue;
-      const result = await processTransaction(t, profileId);
+      const result = await processTransaction(t, profileId, options);
       if (result.ok) processed++;
       else failed++;
     }
@@ -205,7 +225,9 @@ export function createIapService({ store, verify, onGranted, onError }: IapServi
   const restore = async (profileId: string) => {
     if (!store.isAvailable()) throw new StoreError("unavailable");
     await store.connect();
-    const { processed, failed } = await processAll(await store.restore(), profileId);
+    const { processed, failed } = await processAll(await store.restore(), profileId, {
+      bypassCompleted: true,
+    });
     return { restored: processed, failed };
   };
 

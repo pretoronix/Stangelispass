@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { createBeerStamp, Event, User } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
@@ -26,8 +26,18 @@ export const useStampQr = ({
   openQrModal,
 }: UseStampQrParams) => {
   const [stampLoading, setStampLoading] = useState(false);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleStampQr = useCallback(async () => {
+    if (inFlightRef.current) return;
     if (!canIssueStamps) {
       showNotAuthorized("Only admins can issue stamp QR codes.");
       return;
@@ -37,7 +47,7 @@ export const useStampQr = ({
       return;
     }
     if (!selectedUser || !currentUser) return;
-    setQrMode("stamp");
+    inFlightRef.current = true;
     setStampLoading(true);
     try {
       const result = await createBeerStamp(
@@ -45,11 +55,13 @@ export const useStampQr = ({
         activeEvent.id,
         currentUser.id,
       );
+      if (!mountedRef.current) return;
       if (result.fallbackLegacy) {
         Alert.alert(
           "Legacy QR",
           "Stamp table is not available yet. A legacy QR will be generated (not one-time).",
         );
+        setQrMode("stamp");
         setStampId(undefined);
       } else if (!result.stamp) {
         Alert.alert(
@@ -58,9 +70,11 @@ export const useStampQr = ({
         );
         return;
       } else {
+        setQrMode("stamp");
         setStampId(result.stamp.id);
       }
     } catch (e) {
+      if (!mountedRef.current) return;
       reportError(new Error("Failed to create stamp"), {
         scope: "add",
         action: "create_stamp",
@@ -69,9 +83,14 @@ export const useStampQr = ({
       Alert.alert("Error", "Could not create stamp QR.");
       return;
     } finally {
-      setStampLoading(false);
+      inFlightRef.current = false;
+      if (mountedRef.current) {
+        setStampLoading(false);
+      }
     }
-    openQrModal();
+    if (mountedRef.current) {
+      openQrModal();
+    }
   }, [
     activeEvent,
     canIssueStamps,

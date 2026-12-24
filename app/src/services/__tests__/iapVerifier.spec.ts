@@ -39,10 +39,14 @@ describe("verifyPurchaseOnServer", () => {
     });
   });
 
-  it("marks server errors and expired sessions as retryable", async () => {
+  it("marks server errors, request timeouts, rate limits and expired sessions as retryable", async () => {
     mockInvoke.mockResolvedValueOnce({ data: null, error: httpError(502, { ok: false, reason: "server_error" }) });
     await expect(verifyPurchaseOnServer("jws", PROFILE)).resolves.toMatchObject({ retryable: true });
     mockInvoke.mockResolvedValueOnce({ data: null, error: httpError(401, { ok: false, reason: "unauthenticated" }) });
+    await expect(verifyPurchaseOnServer("jws", PROFILE)).resolves.toMatchObject({ retryable: true });
+    mockInvoke.mockResolvedValueOnce({ data: null, error: httpError(408, { ok: false, reason: "timeout" }) });
+    await expect(verifyPurchaseOnServer("jws", PROFILE)).resolves.toMatchObject({ retryable: true });
+    mockInvoke.mockResolvedValueOnce({ data: null, error: httpError(429, { ok: false, reason: "rate_limited" }) });
     await expect(verifyPurchaseOnServer("jws", PROFILE)).resolves.toMatchObject({ retryable: true });
   });
 

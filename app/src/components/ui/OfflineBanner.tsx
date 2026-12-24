@@ -51,6 +51,8 @@ export function OfflineBanner() {
 
   return (
     <Animated.View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={[
         styles.banner,
         { paddingTop: spacing.md + topInset },

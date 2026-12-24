@@ -91,6 +91,7 @@ export const PromoCodeSection: React.FC<PromoCodeSectionProps> = ({
           style={styles.input}
           placeholder="Enter promo code..."
           placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Promo code"
           value={redeemCode}
           onChangeText={setRedeemCode}
           autoCapitalize="characters"
@@ -98,7 +99,7 @@ export const PromoCodeSection: React.FC<PromoCodeSectionProps> = ({
         <Button
           title={redeeming ? "Redeeming..." : "Redeem Code"}
           onPress={onRedeemCode}
-          disabled={redeeming || !currentUser}
+          disabled={redeeming || !currentUser || !redeemCode.trim()}
           style={styles.actionButton}
         />
       </View>

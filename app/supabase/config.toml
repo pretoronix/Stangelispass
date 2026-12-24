@@ -387,3 +387,10 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 # (anonymous sign-in); the function resolves auth.uid() from it.
 [functions.verify-iap-purchase]
 verify_jwt = true
+
+# Notification queue worker invoked by pg_cron/triggers with the service-role
+# key. Gateway JWT verification stays enabled; the handler also enforces
+# timing-safe equality against SUPABASE_SERVICE_ROLE_KEY. (If migrating to
+# non-JWT sb_secret_* keys, review verify_jwt here.)
+[functions.processNotifications]
+verify_jwt = true

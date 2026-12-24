@@ -98,6 +98,12 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
     }
   };
 
+  const formatReportDate = (raw: string) => {
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return "Recently";
+    return formatDistanceToNow(parsed, { addSuffix: true });
+  };
+
   const renderItem = ({ item }: { item: ContentReport }) => {
     const meta = TARGET_META[item.targetType] ?? { label: item.targetType };
     const isDeletable = item.targetType !== "profile" && !!meta.deleteButton;
@@ -107,9 +113,7 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
           <Text style={styles.itemType}>
             {meta.label} · {reasonLabel(item.reason)}
           </Text>
-          <Text style={styles.itemDate}>
-            {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
-          </Text>
+          <Text style={styles.itemDate}>{formatReportDate(item.createdAt)}</Text>
         </View>
         <Text style={styles.itemAuthor}>
           {item.targetType !== "profile" ? "By " : ""}
@@ -173,9 +177,17 @@ export const ContentReportsModal: React.FC<ContentReportsModalProps> = ({
         {reports.isLoading ? (
           <ActivityIndicator color={colors.primary} style={styles.center} />
         ) : reports.error ? (
-          <Text style={styles.empty}>
-            Reports could not be loaded. Only admins can review reports.
-          </Text>
+          <View style={styles.errorBox}>
+            <Text style={styles.empty}>
+              Reports could not be loaded. Only admins can review reports.
+            </Text>
+            <Button
+              title="Retry"
+              variant="secondary"
+              onPress={() => reports.refetch()}
+              testID="content-reports-retry"
+            />
+          </View>
         ) : (
           <FlatList
             data={reports.data ?? []}
@@ -222,6 +234,11 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
     marginTop: spacing.xl,
+    paddingHorizontal: spacing.md,
+  },
+  errorBox: {
+    alignItems: "center",
+    gap: spacing.md,
     paddingHorizontal: spacing.md,
   },
   item: {

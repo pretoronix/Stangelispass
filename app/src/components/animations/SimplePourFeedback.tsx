@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { Pressable, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import * as Haptics from "expo-haptics";
@@ -109,12 +109,17 @@ export function SimplePourFeedback({
   if (!visible) return null;
 
   return (
-    <View style={styles.overlay}>
+    <Pressable
+      style={styles.overlay}
+      onPress={onComplete}
+      accessibilityRole="button"
+      accessibilityLabel="Dismiss beer logged feedback"
+    >
       <Animated.View style={[styles.content, animatedStyle]}>
         <Ionicons name="beer" size={80} color={colors.primary} />
         <Text style={styles.text}>Beer Logged!</Text>
       </Animated.View>
-    </View>
+    </Pressable>
   );
 }
 

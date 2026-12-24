@@ -135,30 +135,77 @@ async function insertEventWithoutPass({
 }
 
 export async function closeEventInSupabase(activeEvent: Event): Promise<void> {
-  const { data: eventBeers, error: countError } = await (
-    supabase.from("beers") as any
-  )
-    .select("user_id")
-    .eq("event_id", activeEvent.id);
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 50;
+  const eventBeers: { user_id?: string; created_at?: string }[] = [];
+  let countError: any = null;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let query = (supabase.from("beers") as any)
+      .select("user_id, created_at")
+      .eq("event_id", activeEvent.id);
+    if (typeof query?.order === "function") {
+      query = query
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+    }
+    const supportsRange = typeof query?.range === "function";
+    if (supportsRange) {
+      const offset = page * PAGE_SIZE;
+      query = query.range(offset, offset + PAGE_SIZE - 1);
+    }
+    const { data, error } = await query;
+    if (error) {
+      countError = error;
+      break;
+    }
+    if (!Array.isArray(data) || data.length === 0) break;
+    eventBeers.push(...data);
+    if (!supportsRange || data.length < PAGE_SIZE) break;
+  }
 
   if (countError) {
     reportError(countError as Error, {
       scope: "app_provider",
       action: "close_event_count_beers",
     });
-  } else if (Array.isArray(eventBeers) && eventBeers.length > 0) {
-    const beerCounts = new Map<string, number>();
+  } else if (eventBeers.length > 0) {
+    const stats = new Map<string, { count: number; lastTs: number }>();
     for (const row of eventBeers) {
       if (!row?.user_id) continue;
-      beerCounts.set(row.user_id, (beerCounts.get(row.user_id) || 0) + 1);
+      const parsed = row.created_at ? Date.parse(row.created_at) : NaN;
+      const ts = Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
+      const prev = stats.get(row.user_id);
+      if (prev) {
+        prev.count += 1;
+        // Keep the latest beer timestamp for the user (ignore unknown timestamps
+        // if we already have a real timestamp).
+        if (ts !== Number.POSITIVE_INFINITY) {
+          prev.lastTs =
+            prev.lastTs === Number.POSITIVE_INFINITY
+              ? ts
+              : Math.max(prev.lastTs, ts);
+        }
+      } else {
+        stats.set(row.user_id, { count: 1, lastTs: ts });
+      }
     }
 
+    // Deterministic winner: count DESC, last beer timestamp ASC, userId ASC.
     let winnerId: string | null = null;
     let winnerCount = 0;
-    for (const [userId, count] of beerCounts.entries()) {
-      if (count > winnerCount) {
+    let winnerLastTs = Number.POSITIVE_INFINITY;
+    for (const [userId, s] of stats.entries()) {
+      const isBetter =
+        s.count > winnerCount ||
+        (s.count === winnerCount &&
+          (s.lastTs < winnerLastTs ||
+            (s.lastTs === winnerLastTs &&
+              (winnerId === null || userId < winnerId))));
+      if (isBetter) {
         winnerId = userId;
-        winnerCount = count;
+        winnerCount = s.count;
+        winnerLastTs = s.lastTs;
       }
     }
 

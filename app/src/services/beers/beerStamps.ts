@@ -90,6 +90,7 @@ export const redeemBeerStamp = async (
     .update({ consumed_at: new Date().toISOString(), consumed_by: addedBy })
     .eq("id", stampId)
     .is("consumed_at", null)
+    .gt("expires_at", new Date().toISOString())
     .select()
     .single();
 
@@ -114,17 +115,7 @@ export const redeemBeerStamp = async (
     };
   }
 
-  try {
-    const { beer, newBadges } = await addBeer(
-      claimed.user_id,
-      addedBy,
-      claimed.event_id,
-      // One stamp is one beer, also when it is redeemed again after a timeout.
-      stampId,
-    );
-    return { ok: true, reason: "redeemed", beer, newBadges };
-  } catch (e) {
-    // Best-effort rollback of redemption marker if beer insertion fails.
+  const rollbackClaim = async () => {
     try {
       const rollbackResult = await (supabase.from("beer_stamps") as any)
         .update({ consumed_at: null, consumed_by: null })
@@ -157,6 +148,29 @@ export const redeemBeerStamp = async (
         },
       });
     }
+  };
+
+  try {
+    const { beer, newBadges } = await addBeer(
+      claimed.user_id,
+      addedBy,
+      claimed.event_id,
+      // One stamp is one beer, also when it is redeemed again after a timeout.
+      stampId,
+    );
+    if (!beer) {
+      await rollbackClaim();
+      return {
+        ok: false,
+        reason: "beer_not_created",
+        beer: null,
+        newBadges: [] as BadgeType[],
+      };
+    }
+    return { ok: true, reason: "redeemed", beer, newBadges };
+  } catch (e) {
+    // Best-effort rollback of redemption marker if beer insertion fails.
+    await rollbackClaim();
     throw e;
   }
 };

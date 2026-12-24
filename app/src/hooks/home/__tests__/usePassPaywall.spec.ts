@@ -93,4 +93,17 @@ describe("usePassPaywall", () => {
     expect(buttons.map((b) => b.text)).toEqual(["Cancel"]);
     expect(message).not.toMatch(/CHF/);
   });
+
+  it("catches unexpected errors thrown by buy() and shows a fallback alert", async () => {
+    mockBuy.mockRejectedValueOnce(new Error("store crash"));
+    const { buttons, onPurchased } = await open();
+    await act(async () => {
+      await buttons[0].onPress();
+    });
+    expect(onPurchased).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "Purchase Failed",
+      expect.any(String),
+    );
+  });
 });

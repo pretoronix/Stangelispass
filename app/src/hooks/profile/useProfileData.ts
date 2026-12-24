@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getBeersByUser, getUserAchievements } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 import type { Achievement, Beer, Event, User } from "@/services/supabase";
@@ -27,9 +27,22 @@ export function useProfileData(
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const mountedRef = useRef(true);
+  const requestGenRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchData = useCallback(async () => {
+    const gen = ++requestGenRef.current;
     if (!currentUser) {
+      setBeers([]);
+      setRoundBeers([]);
+      setAchievements([]);
       setLoading(false);
       setRefreshing(false);
       return;
@@ -39,18 +52,22 @@ export function useProfileData(
         getBeersByUser(currentUser.id),
         getUserAchievements(currentUser.id),
       ]);
+      if (!mountedRef.current || requestGenRef.current !== gen) return;
       setBeers(userBeers);
       setRoundBeers(getCurrentRoundBeers(userBeers, activeEvent?.id));
       setAchievements(userAchievements);
     } catch (e) {
+      if (!mountedRef.current || requestGenRef.current !== gen) return;
       reportError(new Error("Failed to fetch profile data"), {
         scope: "profile",
         action: "fetch_profile_data",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && requestGenRef.current === gen) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [activeEvent?.id, currentUser]);
 

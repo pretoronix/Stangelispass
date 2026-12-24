@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   },
   btnText: {
     ...typography.headline,
-    color: "#FFFFFF",
+    color: colors.background,
   },
   navBar: {
     flexDirection: "row",

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/services/client";
 import { COMMENT_QUERY_KEYS } from "./useCommentsQuery";
@@ -9,13 +9,20 @@ import { logInfo, reportError } from "@/utils/logger";
  * Subscribes to INSERT, UPDATE, DELETE events for a specific beer
  * Auto-updates React Query cache when changes occur
  */
+let nextChannelInstanceId = 0;
+
 export function useRealtimeComments(beerId: string, enabled = true) {
   const queryClient = useQueryClient();
+  const instanceIdRef = useRef<number | null>(null);
+  if (instanceIdRef.current === null) {
+    nextChannelInstanceId += 1;
+    instanceIdRef.current = nextChannelInstanceId;
+  }
 
   useEffect(() => {
     if (!beerId || beerId.startsWith("temp-") || !enabled) return;
 
-    const channelName = `comments:${beerId}`;
+    const channelName = `comments:${beerId}:${instanceIdRef.current}`;
 
     const channel = supabase
       .channel(channelName)

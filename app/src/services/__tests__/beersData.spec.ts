@@ -125,7 +125,25 @@ describe("redeemBeerStamp", () => {
       newBadges: ["hat_trick"],
     });
     expect(claim.calls).toContainEqual(["is", "consumed_at", null]);
+    expect(claim.calls).toContainEqual(["gt", "expires_at", expect.any(String)]);
     expect(mockAddBeer).toHaveBeenCalledWith("u1", "bar", "e1", "s1");
+  });
+
+  it("rolls back and refuses when addBeer returns no beer", async () => {
+    respond({ data: stamp });
+    respond({ data: stamp });
+    const rollback = respond({});
+    mockAddBeer.mockResolvedValueOnce({ beer: null, newBadges: [] });
+    await expect(redeemBeerStamp("s1", "bar")).resolves.toEqual({
+      ok: false,
+      reason: "beer_not_created",
+      beer: null,
+      newBadges: [],
+    });
+    expect(rollback.calls).toContainEqual([
+      "update",
+      { consumed_at: null, consumed_by: null },
+    ]);
   });
 
   it.each([

@@ -56,6 +56,17 @@ describe("services/users", () => {
     expect(users).toEqual([]);
   });
 
+  test("getUsers propagates non-PGRST205 errors", async () => {
+    const client: any = require("@/services/client");
+    const dbError = { code: "42501", message: "permission denied" };
+    client.__chain.order.mockResolvedValueOnce({
+      data: null,
+      error: dbError,
+    });
+
+    await expect(getUsers()).rejects.toBe(dbError);
+  });
+
   test("addUser promotes first user to admin", async () => {
     const user = await addUser("Bob", false);
     expect(user?.name).toBe("Bob");
@@ -117,6 +128,17 @@ describe("services/users", () => {
   test("updateUser returns updated row", async () => {
     const user = await updateUser("u2", { name: "Bobby" } as any);
     expect(user?.id).toBe("u2");
+  });
+
+  test.each([
+    ["   ", /enter a name/],
+    ["a".repeat(41), /at most 40/],
+    ["fuck you", /not allowed|isn't allowed/i],
+  ])("updateUser rejects invalid name %p before updating", async (name, msg) => {
+    const client: any = require("@/services/client");
+    client.__chain.update.mockClear();
+    await expect(updateUser("u2", { name } as any)).rejects.toThrow(msg);
+    expect(client.__chain.update).not.toHaveBeenCalled();
   });
 
   test("updateUser returns null on missing table", async () => {

@@ -95,6 +95,7 @@ export const LifetimePassSection: React.FC<LifetimePassSectionProps> = ({
           style={styles.input}
           placeholder="Enter lifetime pass code..."
           placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Lifetime pass code"
           value={redeemCode}
           onChangeText={setRedeemCode}
           autoCapitalize="characters"
@@ -102,7 +103,7 @@ export const LifetimePassSection: React.FC<LifetimePassSectionProps> = ({
         <Button
           title={redeeming ? "Redeeming..." : "Redeem Lifetime Pass"}
           onPress={onRedeemCode}
-          disabled={redeeming || !currentUser}
+          disabled={redeeming || !currentUser || !redeemCode.trim()}
           testID={labels.settings.lifetimeRedeem.testID}
           accessibilityLabel={labels.settings.lifetimeRedeem.accessibilityLabel}
           style={styles.actionButton}

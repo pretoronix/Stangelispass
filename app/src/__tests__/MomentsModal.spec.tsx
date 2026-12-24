@@ -389,11 +389,12 @@ describe("MomentsModal: detail actions", () => {
     expect(screen.getByTestId("moments.delete")).toBeTruthy();
   });
 
-  it("opens the moderation sheet and leaves the photo once actioned", async () => {
+  it("opens the inline moderation overlay and leaves the photo once actioned", async () => {
     await openDetail();
     await fireEvent.press(screen.getByTestId("moments.report"));
     const sheet = () => mockSheet.mock.calls.at(-1)?.[0];
     expect(sheet()).toMatchObject({
+      inlineOverlay: true,
       reporterId: "me",
       target: { momentId: "m1", userId: "bob" },
     });
@@ -403,6 +404,14 @@ describe("MomentsModal: detail actions", () => {
     });
     expect(sheet().target).toBeNull();
     expect(screen.getByText("Event Moments")).toBeTruthy();
+  });
+
+  it("shows an error and retries when loading moments fails", async () => {
+    m.get.mockRejectedValueOnce(new Error("offline"));
+    await renderMoments();
+    expect(await screen.findByText(/Could not load moments/i)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("moments.retry"));
+    expect(await screen.findByTestId("moments.item.m1")).toBeTruthy();
   });
 });
 

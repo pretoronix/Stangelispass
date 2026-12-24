@@ -33,10 +33,18 @@ export const bacPerMille = (
   gender: string | null | undefined,
   hoursSinceStart: number,
 ): number => {
-  if (weightKg <= 0 || alcoholGrams <= 0) return 0;
+  if (
+    !Number.isFinite(weightKg) ||
+    !Number.isFinite(alcoholGrams) ||
+    !Number.isFinite(hoursSinceStart) ||
+    weightKg <= 0 ||
+    alcoholGrams <= 0
+  ) {
+    return 0;
+  }
   const r = distributionRatioFor(gender);
   const eliminated =
     ELIMINATION_PER_MILLE_PER_HOUR * Math.max(0, hoursSinceStart);
   const raw = alcoholGrams / (weightKg * r) - eliminated;
-  return Math.max(0, raw);
+  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
 };

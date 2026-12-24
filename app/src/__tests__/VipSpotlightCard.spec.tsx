@@ -169,6 +169,11 @@ describe("VipSpotlightCard: quotes", () => {
     expect(screen.queryByTestId("vip.delete_quote.q1")).toBeNull();
     expect(screen.queryByTestId("vip.report_quote.q2")).toBeNull();
     await fireEvent.press(screen.getByTestId("vip.delete_quote.q2"));
+    expect(s.del).not.toHaveBeenCalled();
+    const deleteButtons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    await act(async () =>
+      deleteButtons.find((b) => b.text === "Delete").onPress(),
+    );
     expect(s.del).toHaveBeenCalledWith("q2", "me");
     await waitFor(() => expect(s.get).toHaveBeenCalledTimes(3));
   });
@@ -181,7 +186,11 @@ describe("VipSpotlightCard: quotes", () => {
     await renderCard({ canManageEvent: true });
     await expand();
     await fireEvent.press(await screen.findByTestId("vip.delete_quote.q1"));
-    expect(alertSpy).toHaveBeenCalledWith("Error", shown);
+    const deleteButtons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    await act(async () =>
+      deleteButtons.find((b) => b.text === "Delete").onPress(),
+    );
+    expect(alertSpy).toHaveBeenLastCalledWith("Error", shown);
     // On mount and on opening the wall; a failed deletion does not reload.
     expect(s.get).toHaveBeenCalledTimes(2);
   });

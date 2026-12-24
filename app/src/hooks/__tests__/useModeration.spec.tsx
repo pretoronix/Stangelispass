@@ -182,4 +182,40 @@ describe("useModeration", () => {
     expect(client.getQueryData(MODERATION_QUERY_KEYS.blocks)).toEqual([]);
     expect(mockUnblockUser).toHaveBeenCalledWith("u2");
   });
+
+  test("scopes blocks and reports by currentUser id so switching profiles never leaks", async () => {
+    const { client, Wrapper } = makeWrapper();
+    client.setQueryData(["currentUser"], { id: "u1" });
+    client.setQueryData(MODERATION_QUERY_KEYS.blocksFor("u1"), [
+      { userId: "blocked-by-u1", name: "X" },
+    ]);
+    client.setQueryData(MODERATION_QUERY_KEYS.blocksFor("u2"), []);
+    client.setQueryData(MODERATION_QUERY_KEYS.myReportsFor("u1"), {
+      commentIds: ["c-u1"],
+      profileIds: [],
+      momentIds: [],
+      pollIds: [],
+      vipQuoteIds: [],
+    });
+    client.setQueryData(MODERATION_QUERY_KEYS.myReportsFor("u2"), {
+      commentIds: [],
+      profileIds: [],
+      momentIds: [],
+      pollIds: [],
+      vipQuoteIds: [],
+    });
+    mockGetBlockedUsers.mockResolvedValue([]);
+
+    const { result } = await renderHook(() => useHiddenContent(), {
+      wrapper: Wrapper,
+    });
+    expect(result.current.blockedUserIds).toEqual(["blocked-by-u1"]);
+    expect(result.current.reportedCommentIds).toEqual(["c-u1"]);
+
+    await act(async () => {
+      client.setQueryData(["currentUser"], { id: "u2" });
+    });
+    await waitFor(() => expect(result.current.blockedUserIds).toEqual([]));
+    expect(result.current.reportedCommentIds).toEqual([]);
+  });
 });

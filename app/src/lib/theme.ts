@@ -15,7 +15,7 @@ export const colors = {
   // Text (iOS Dynamic Scale compatible)
   textPrimary: "#FFFFFF",
   textSecondary: "#EBEBF599", // Secondary Label (60% opacity)
-  textMuted: "#EBEBF54D", // Tertiary Label (30% opacity)
+  textMuted: "#8E8E93", // iOS System Gray (~5.1:1 on #1C1C1E)
 
   // Accents
   success: "#34C759", // iOS Green

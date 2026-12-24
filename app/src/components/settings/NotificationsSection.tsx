@@ -24,6 +24,9 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
             value={notificationPrefs.admin_broadcasts}
             onValueChange={onToggleAdminBroadcasts}
             trackColor={{ false: colors.surfaceLight, true: colors.primary }}
+            accessibilityLabel="Admin Broadcasts"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: notificationPrefs.admin_broadcasts }}
           />
         </View>
       )}
@@ -35,6 +38,9 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
             value={notificationPrefs.new_round}
             onValueChange={onToggleNewRound}
             trackColor={{ false: colors.surfaceLight, true: colors.primary }}
+            accessibilityLabel="New Round Alerts"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: notificationPrefs.new_round }}
           />
         </View>
       )}

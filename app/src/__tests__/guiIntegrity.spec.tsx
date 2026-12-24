@@ -55,6 +55,7 @@ jest.mock("react-native-safe-area-context", () => {
 
 const defaultAppContext = {
   currentUser: { id: "u1", name: "Test User", is_admin: true },
+  isAdmin: true,
   setCurrentUser: jest.fn(),
   users: [{ id: "u1", name: "Test User", is_admin: true }],
   refreshUsers: jest.fn(),
@@ -441,7 +442,7 @@ describe("GUI Integrity Tests", () => {
       const { getByText } = await render(<HistoryScreen />, {
         wrapper: AllProviders,
       });
-      await waitFor(() => expect(getByText(/History is empty/i)).toBeTruthy());
+      await waitFor(() => expect(getByText(/No active round/i)).toBeTruthy());
     });
   });
 

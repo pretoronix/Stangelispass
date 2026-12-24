@@ -25,6 +25,23 @@ const DEFAULT_PREFS = {
 // and given up on. Bounds retries so a permanently failing send cannot be
 // retried forever.
 const MAX_SEND_ATTEMPTS = 3;
+const EXPO_BATCH_SIZE = 100;
+const EXPO_TIMEOUT_MS = 10_000;
+
+const fetchWithTimeout = async (
+  fetchFn: FetchLike,
+  url: string,
+  init: any,
+  timeoutMs = EXPO_TIMEOUT_MS,
+) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const normalizePrefs = (
   raw: any,
@@ -63,11 +80,14 @@ const isExpoPushFailure = (r: any): boolean => {
   return false;
 };
 
-// The device is gone (app uninstalled, token revoked): retrying cannot help.
-const isDeadToken = (r: any): boolean => {
-  const tickets = Array.isArray(r?.data) ? r.data : [r?.data];
-  return tickets.some((t: any) => t?.details?.error === "DeviceNotRegistered");
+const isTicketFailure = (ticket: any): boolean => {
+  if (!ticket || typeof ticket !== "object") return true;
+  if (ticket.status === "error" || ticket.error || ticket.errors) return true;
+  return false;
 };
+
+const isDeadTicket = (ticket: any): boolean =>
+  ticket?.details?.error === "DeviceNotRegistered";
 
 const recipientOf = (n: any) => n?.target_user || n?.payload?.user_id || null;
 
@@ -78,9 +98,9 @@ const buildPushMessage = (n: any, notificationType: NotificationType) => {
     const title = n?.payload?.title || "Admin broadcast";
     const body = n?.payload?.body || "";
     const data = {
+      ...(n?.payload?.data || {}),
       type: "admin_broadcast",
       event_id: eventId,
-      ...(n?.payload?.data || {}),
     };
     const sound = n?.payload?.sound || "default";
     const priority = n?.payload?.priority || "high";
@@ -91,10 +111,10 @@ const buildPushMessage = (n: any, notificationType: NotificationType) => {
     const title = n?.payload?.title || "New poll";
     const body = n?.payload?.body || "";
     const data = {
+      ...(n?.payload?.data || {}),
       type: "event_poll",
       event_id: eventId,
       poll_id: n?.payload?.poll_id,
-      ...(n?.payload?.data || {}),
     };
     const sound = n?.payload?.sound || "default";
     const priority = n?.payload?.priority || "high";
@@ -147,9 +167,18 @@ export async function processNotificationsBatch(opts: {
     return fetchFn(url, { ...init, headers });
   };
 
-  const notifyRes = await restFetch(
-    `rest/v1/notifications?processed=eq.false&order=created_at.asc&limit=${limit}`,
-  );
+  // Prefer atomic claiming RPC; fall back to plain SELECT when the RPC is not
+  // deployed yet (404) so rollout order stays safe.
+  let notifyRes = await restFetch("rest/v1/rpc/claim_pending_notifications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ p_limit: limit }),
+  });
+  if (notifyRes.status === 404) {
+    notifyRes = await restFetch(
+      `rest/v1/notifications?processed=eq.false&order=created_at.asc&limit=${limit}`,
+    );
+  }
   if (!notifyRes.ok) {
     const txt = await notifyRes.text();
     throw new Error(
@@ -167,17 +196,36 @@ export async function processNotificationsBatch(opts: {
     const notificationType = notificationTypeOf(n);
     const recipientUserId = recipientOf(n);
 
+    const patchNotification = async (body: Record<string, any>) => {
+      try {
+        const res = await restFetch(
+          `rest/v1/notifications?id=eq.${encodeURIComponent(id)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        if (!res?.ok) {
+          console.warn(
+            `[notificationProcessor] PATCH failed for ${id}: status=${res?.status}`,
+          );
+        }
+      } catch (err) {
+        console.warn(
+          `[notificationProcessor] PATCH error for ${id}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    };
+
     const markProcessed = async (extraBody: Record<string, any> = {}) => {
-      await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          processed: true,
-          processed_at: new Date().toISOString(),
-          attempts: (n.attempts || 0) + 1,
-          ...extraBody,
-        }),
-      }).catch(() => null);
+      await patchNotification({
+        processed: true,
+        processed_at: new Date().toISOString(),
+        attempts: (n.attempts || 0) + 1,
+        ...extraBody,
+      });
     };
 
     if (!notificationType) {
@@ -204,11 +252,7 @@ export async function processNotificationsBatch(opts: {
         });
         return;
       }
-      await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attempts: nextAttempts }),
-      }).catch(() => null);
+      await patchNotification({ attempts: nextAttempts });
       results.push({ id, success: false, reason });
     };
 
@@ -269,33 +313,110 @@ export async function processNotificationsBatch(opts: {
 
     const message = buildPushMessage(n, notificationType);
 
-    // Send notifications
-    const sendPromises = pushTokens.map((token: string) => {
-      const payload = {
+    // Send notifications in batches of up to EXPO_BATCH_SIZE messages.
+    const sendResults: any[] = [];
+    const failedTokens: string[] = [];
+    const retryable: string[] = [];
+    const deadTokens: string[] = [];
+
+    for (let offset = 0; offset < pushTokens.length; offset += EXPO_BATCH_SIZE) {
+      const chunk = pushTokens.slice(offset, offset + EXPO_BATCH_SIZE);
+      const messages = chunk.map((token: string) => ({
         to: token,
         title: message.title,
         body: message.body,
         data: message.data,
         sound: message.sound || "default",
         priority: message.priority || "high",
-      };
-      return fetchFn(expoEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-        .then((r) => r.json().catch(() => null))
-        .catch(() => null);
-    });
+      }));
+      const requestBody = messages.length === 1 ? messages[0] : messages;
 
-    const sendResults = await Promise.all(sendPromises);
-    const failedSends = sendResults.filter(isExpoPushFailure);
-    const sendSuccess = failedSends.length === 0;
-    const retryable = pushTokens.filter((_, i) => {
-      const r = sendResults[i];
-      return isExpoPushFailure(r) && !isDeadToken(r);
-    });
+      let responseBody: any = null;
+      let responseOk = false;
+      try {
+        const res = await fetchWithTimeout(fetchFn, expoEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestBody),
+        });
+        responseOk = !!res?.ok;
+        responseBody = await res.json().catch(() => null);
+      } catch {
+        responseBody = null;
+      }
 
+      if (!responseOk || isExpoPushFailure({ ...responseBody, data: undefined })) {
+        // Whole batch failed at HTTP/network/top-level level -> retry every token.
+        sendResults.push(responseBody);
+        for (const token of chunk) {
+          failedTokens.push(token);
+          retryable.push(token);
+        }
+        continue;
+      }
+
+      sendResults.push(responseBody);
+      const rawData = responseBody?.data;
+      if (Array.isArray(rawData)) {
+        if (chunk.length === 1) {
+          const token = chunk[0]!;
+          if (rawData.some(isTicketFailure)) {
+            failedTokens.push(token);
+            if (rawData.some(isDeadTicket)) {
+              deadTokens.push(token);
+            } else {
+              retryable.push(token);
+            }
+          }
+        } else {
+          for (let i = 0; i < chunk.length; i++) {
+            const token = chunk[i]!;
+            const ticket = rawData[i];
+            if (isTicketFailure(ticket)) {
+              failedTokens.push(token);
+              if (isDeadTicket(ticket)) {
+                deadTokens.push(token);
+              } else {
+                retryable.push(token);
+              }
+            }
+          }
+        }
+      } else if (rawData === "ok") {
+        // Legacy mock/response format representing success for the request.
+      } else if (isTicketFailure(rawData)) {
+        for (const token of chunk) {
+          failedTokens.push(token);
+          if (isDeadTicket(rawData)) {
+            deadTokens.push(token);
+          } else {
+            retryable.push(token);
+          }
+        }
+      }
+    }
+
+    // Remove dead tokens so future notifications don't keep hitting them.
+    for (const token of new Set(deadTokens)) {
+      try {
+        const delRes = await restFetch(
+          `rest/v1/device_tokens?user_id=eq.${encodeURIComponent(recipientUserId)}&token=eq.${encodeURIComponent(token)}`,
+          { method: "DELETE" },
+        );
+        if (!delRes?.ok) {
+          console.warn(
+            `[notificationProcessor] Failed to delete dead token: status=${delRes?.status}`,
+          );
+        }
+      } catch (err) {
+        console.warn(
+          "[notificationProcessor] Dead token DELETE error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+
+    const sendSuccess = failedTokens.length === 0;
     const nextAttempts = (n.attempts || 0) + 1;
     const exhaustedRetries = nextAttempts >= MAX_SEND_ATTEMPTS;
 
@@ -310,16 +431,12 @@ export async function processNotificationsBatch(opts: {
       // run retries this notification. If some devices are done (delivered or
       // dead), remember the rest so they are not notified again.
       const narrowed = retryable.length < pushTokens.length;
-      await restFetch(`rest/v1/notifications?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          attempts: nextAttempts,
-          ...(narrowed && {
-            payload: { ...n.payload, retry_tokens: retryable },
-          }),
+      await patchNotification({
+        attempts: nextAttempts,
+        ...(narrowed && {
+          payload: { ...n.payload, retry_tokens: retryable },
         }),
-      }).catch(() => null);
+      });
     }
 
     results.push({
@@ -333,7 +450,7 @@ export async function processNotificationsBatch(opts: {
             ? "send failures (retries exhausted)"
             : "send failures (will retry)",
       sendResults,
-      failedCount: failedSends.length,
+      failedCount: failedTokens.length,
     });
   }
 

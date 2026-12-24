@@ -204,7 +204,11 @@ export function useDeleteComment() {
     onError: (error, commentId, context) => {
       if (context?.previousComments) {
         context.previousComments.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data);
+          if (data === undefined) {
+            queryClient.resetQueries({ queryKey, exact: true });
+          } else {
+            queryClient.setQueryData(queryKey, data);
+          }
         });
       }
     },

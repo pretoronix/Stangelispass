@@ -34,7 +34,9 @@ export const LeaderboardItem = memo(
 
         <View style={styles.infoContainer}>
           <View style={styles.nameRow}>
-            <Text style={styles.nameText}>{item.name}</Text>
+            <Text style={styles.nameText} numberOfLines={1}>
+              {item.name}
+            </Text>
             {isLeader && (
               <Ionicons
                 name="trophy"
@@ -73,7 +75,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
-    height: 80,
+    minHeight: 80,
   },
   rankContainer: {
     width: 40,
@@ -110,7 +112,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   adminText: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "bold",
     color: colors.primary,
     letterSpacing: 0.5,
@@ -126,11 +128,11 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   countLabel: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "bold",
     color: colors.textMuted,
     letterSpacing: 1,
-    marginTop: -4,
+    marginTop: -2,
   },
   subCountText: {
     fontSize: 10,

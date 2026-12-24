@@ -28,12 +28,19 @@ function sanitizeFilenamePart(name: string): string {
   return sanitized || "round";
 }
 
+// Module-level guard keeps useExportData safe even when invoked outside React
+// (e.g. direct calls in unit tests) and prevents concurrent overlapping exports.
+let exportInFlight = false;
+
 export function useExportData() {
   const handleExportData = async (activeEvent?: Event) => {
+    if (exportInFlight) return;
     if (!activeEvent) {
       Alert.alert("Export", "No active round to export.");
       return;
     }
+    exportInFlight = true;
+    let createdFileUri: string | null = null;
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => null);
 
@@ -106,7 +113,13 @@ export function useExportData() {
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
-          window.URL.revokeObjectURL(url);
+          setTimeout(() => {
+            try {
+              window.URL.revokeObjectURL(url);
+            } catch {
+              // Ignore revoke errors after download trigger.
+            }
+          }, 1000);
           Alert.alert("Export", "CSV downloaded successfully!");
         }
       } else {
@@ -116,6 +129,7 @@ export function useExportData() {
         }
         const fileUri = `${cacheDirectory}${filename}`;
         await FileSystem.writeAsStringAsync(fileUri, csv);
+        createdFileUri = fileUri;
 
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri, {
@@ -133,6 +147,13 @@ export function useExportData() {
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
       Alert.alert("Error", "Failed to export data.");
+    } finally {
+      if (createdFileUri && typeof FileSystem.deleteAsync === "function") {
+        await FileSystem.deleteAsync(createdFileUri, {
+          idempotent: true,
+        }).catch(() => undefined);
+      }
+      exportInFlight = false;
     }
   };
 

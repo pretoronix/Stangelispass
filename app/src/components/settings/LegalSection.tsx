@@ -1,5 +1,12 @@
 import React, { useCallback } from "react";
-import { View, Text, StyleSheet, Pressable, Linking } from "react-native";
+import {
+  Alert,
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  Linking,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing } from "@/lib/theme";
 import { Card } from "@/components/ui/Card";
@@ -32,6 +39,10 @@ export const LegalSection: React.FC = () => {
         action: "open_url",
         metadata: { url },
       });
+      Alert.alert(
+        "Unable to open link",
+        "Please check your connection and try again.",
+      );
     }
   }, []);
 

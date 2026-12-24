@@ -90,8 +90,24 @@ export const useHomeEventData = (activeEventId?: string | null) => {
   const loading =
     beersQuery.isLoading ||
     countsQuery.isLoading ||
+    eventMembersQuery.isLoading ||
     gameStatsQuery.isLoading ||
     leaderStateQuery.isLoading;
+
+  const isError =
+    beersQuery.isError ||
+    countsQuery.isError ||
+    eventMembersQuery.isError ||
+    gameStatsQuery.isError ||
+    leaderStateQuery.isError;
+
+  const error =
+    beersQuery.error ??
+    countsQuery.error ??
+    eventMembersQuery.error ??
+    gameStatsQuery.error ??
+    leaderStateQuery.error ??
+    null;
 
   // The query result objects change on every render; `refetch` does not.
   const { refetch: refetchBeers } = beersQuery;
@@ -139,8 +155,11 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     leaderLead,
     gameStatsAvailable,
     loading,
+    isError,
+    error,
     refreshing,
     refresh,
     pullToRefresh,
+    refetch: refetchAll,
   };
 };

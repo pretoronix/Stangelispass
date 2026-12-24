@@ -2,16 +2,19 @@ import React from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
+import { Button } from "@/components/ui/Button";
 import { commentsStyles as styles } from "./commentsStyles";
 
 type CommentsEmptyStateProps = {
   isLoading: boolean;
   error: unknown;
+  onRetry?: () => void;
 };
 
 export function CommentsEmptyState({
   isLoading,
   error,
+  onRetry,
 }: CommentsEmptyStateProps) {
   if (isLoading) {
     return (
@@ -27,6 +30,14 @@ export function CommentsEmptyState({
       <View style={styles.emptyContainer}>
         <Ionicons name="alert-circle-outline" size={32} color={colors.error} />
         <Text style={styles.emptyText}>Failed to load comments</Text>
+        {onRetry && (
+          <Button
+            title="Retry"
+            variant="secondary"
+            onPress={onRetry}
+            testID="comments.retry"
+          />
+        )}
       </View>
     );
   }

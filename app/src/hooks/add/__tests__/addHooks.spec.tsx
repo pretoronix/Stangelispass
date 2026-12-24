@@ -183,6 +183,90 @@ describe("useAddBeerAction", () => {
     jest.advanceTimersByTime(500);
     expect(alertSpy.mock.calls[0]?.[0]).toBe("🏆 Achievement Unlocked!");
   });
+
+  it("retains the same beerId on network errors and prevents concurrent taps", async () => {
+    mocked(addBeer)
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [] });
+    const { run } = await setup();
+    await run();
+    await run();
+    const ids = mocked(addBeer).mock.calls.map((c) => c[3]);
+    expect(ids[1]).toBe(ids[0]);
+
+    let resolveSlow: (v: any) => void = () => undefined;
+    mocked(addBeer).mockReturnValueOnce(
+      new Promise((r) => (resolveSlow = r)),
+    );
+    const { result } = await renderHook(
+      () =>
+        useAddBeerAction({
+          currentUser: ann,
+          selectedUser: ann,
+          activeEvent: event,
+          memberIds: ["u1"],
+          canManageLogs: false,
+          canCloseEvent: false,
+          isOnline: true,
+          addOfflineMutation: jest.fn(async () => undefined),
+          onAnimationStart: jest.fn(),
+          onAnimationStop: jest.fn(),
+          onUserCleared: jest.fn(),
+        }),
+      { wrapper: createWrapper().wrapper },
+    );
+    mocked(addBeer).mockClear();
+    await act(async () => {
+      const p1 = result.current.handleAddBeer();
+      const p2 = result.current.handleAddBeer();
+      resolveSlow({ beer: { id: "b2" }, newBadges: [] });
+      await Promise.all([p1, p2]);
+    });
+    expect(addBeer).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips non-member warning while membersLoading is true", async () => {
+    mocked(addBeer).mockResolvedValue({ beer: { id: "b1" }, newBadges: [] });
+    const { run } = await setup({
+      memberIds: [],
+      membersLoading: true,
+      canManageLogs: true,
+      selectedUser: bob,
+    });
+    await run();
+    expect(getEventMembership).not.toHaveBeenCalled();
+    expect(addBeer).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the badge unlocked timer on unmount", async () => {
+    jest.useFakeTimers();
+    mocked(addBeer).mockResolvedValue({
+      beer: { id: "b1" },
+      newBadges: ["hat_trick"],
+    });
+    const { wrapper } = createWrapper();
+    const { result, unmount } = await renderHook(
+      () =>
+        useAddBeerAction({
+          currentUser: ann,
+          selectedUser: ann,
+          activeEvent: event,
+          memberIds: ["u1"],
+          canManageLogs: false,
+          canCloseEvent: false,
+          isOnline: true,
+          addOfflineMutation: jest.fn(async () => undefined),
+          onAnimationStart: jest.fn(),
+          onAnimationStop: jest.fn(),
+          onUserCleared: jest.fn(),
+        }),
+      { wrapper },
+    );
+    await act(async () => result.current.handleAddBeer());
+    await unmount();
+    jest.advanceTimersByTime(1000);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("useQrSharing", () => {
@@ -309,6 +393,36 @@ describe("useStampQr", () => {
     expect(alertSpy).toHaveBeenLastCalledWith("Error", "Could not create stamp QR.");
     expect(unavailable.openQrModal).not.toHaveBeenCalled();
     expect(failed.openQrModal).not.toHaveBeenCalled();
+    expect(unavailable.setQrMode).not.toHaveBeenCalled();
+    expect(failed.setQrMode).not.toHaveBeenCalled();
+  });
+
+  it("does not open QR modal if unmounted while stamp request is pending", async () => {
+    let resolveStamp: (v: any) => void = () => undefined;
+    mocked(createBeerStamp).mockReturnValueOnce(
+      new Promise((r) => (resolveStamp = r)),
+    );
+    const props = {
+      activeEvent: event,
+      currentUser: ann,
+      selectedUser: bob,
+      canIssueStamps: true,
+      setQrMode: jest.fn(),
+      setStampId: jest.fn(),
+      openQrModal: jest.fn(),
+    };
+    const { result, unmount } = await renderHook(() => useStampQr(props));
+    let pending: Promise<void>;
+    await act(async () => {
+      pending = result.current.handleStampQr();
+    });
+    await unmount();
+    await act(async () => {
+      resolveStamp({ stamp: { id: "s1" }, fallbackLegacy: false });
+      await pending;
+    });
+    expect(props.openQrModal).not.toHaveBeenCalled();
+    expect(props.setQrMode).not.toHaveBeenCalled();
   });
 });
 

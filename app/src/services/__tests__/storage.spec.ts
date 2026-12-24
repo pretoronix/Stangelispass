@@ -208,4 +208,29 @@ describe("ExpoSecureStoreAdapter", () => {
       (globalThis as any).window = originalWindow;
     }
   });
+
+  it("handles throwing localStorage gracefully on web", async () => {
+    withPlatform("web");
+    const originalWindow = (globalThis as any).window;
+    (globalThis as any).window = {
+      localStorage: {
+        getItem: () => {
+          throw new Error("SecurityError");
+        },
+        setItem: () => {
+          throw new Error("QuotaExceededError");
+        },
+        removeItem: () => {
+          throw new Error("SecurityError");
+        },
+      },
+    };
+    try {
+      await expect(adapter.getItem("k")).resolves.toBeNull();
+      await expect(adapter.setItem("k", "v")).resolves.toBeUndefined();
+      await expect(adapter.removeItem("k")).resolves.toBeUndefined();
+    } finally {
+      (globalThis as any).window = originalWindow;
+    }
+  });
 });

@@ -18,9 +18,17 @@ export function useBacEstimate(
     !!currentUser,
   );
 
+  const removedBeerIds = new Set(
+    offlineQueue
+      .filter((mutation) => mutation.type === "removeBeer" && mutation.data?.beerId)
+      .map((mutation) => mutation.data.beerId as string),
+  );
+
   const queued = offlineQueue.filter(
     (mutation) =>
-      mutation.type === "addBeer" && mutation.data?.userId === currentUser?.id,
+      mutation.type === "addBeer" &&
+      mutation.data?.userId === currentUser?.id &&
+      !(mutation.data?.beerId && removedBeerIds.has(mutation.data.beerId)),
   );
 
   const knownInRound = (data ?? []).filter(
@@ -33,11 +41,15 @@ export function useBacEstimate(
     fetchStatus !== "paused" &&
     knownInRound >= (round?.beerCount ?? 0);
 
+  const remainingBeers = data
+    ? data.filter((beer) => !removedBeerIds.has(beer.id))
+    : [];
+
   // Not memoized: the estimate also changes with time.
   const stats = estimateBAC(
     isComplete
       ? [
-          ...data.map((beer) => beer.created_at),
+          ...remainingBeers.map((beer) => beer.created_at),
           // The server dates them when they sync, so they count from now.
           ...queued.map(() => new Date().toISOString()),
         ]

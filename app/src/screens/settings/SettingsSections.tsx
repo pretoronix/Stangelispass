@@ -122,7 +122,7 @@ export function SettingsSections({
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Admin Tools</Text>
+        <Text style={styles.sectionLabel}>Rounds & Management</Text>
         <AddUserSection
           newUserName={userManagement.newUserName}
           setNewUserName={userManagement.setNewUserName}
@@ -136,12 +136,14 @@ export function SettingsSections({
           isAdmin={isAdmin}
           hasCurrentUser={!!currentUser}
         />
-        {isAdmin && (
-          <View style={styles.subCard}>
-            <ModerationSection />
-          </View>
-        )}
       </View>
+
+      {isAdmin && (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Admin Tools</Text>
+          <ModerationSection />
+        </View>
+      )}
 
       {activeEvent && eventPermissions.canManageMembers && (
         <View style={styles.section}>

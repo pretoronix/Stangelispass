@@ -342,7 +342,11 @@ describe("UI Error Handling", () => {
       );
 
       expect(getByText("Something went wrong")).toBeTruthy();
-      expect(getByText("Test crash")).toBeTruthy();
+      expect(
+        getByText(
+          "An unexpected error occurred. Please try again or share the error details with support.",
+        ),
+      ).toBeTruthy();
       expect(reportError).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({ scope: "ui", action: "error_boundary" }),

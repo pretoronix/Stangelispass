@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
@@ -40,6 +41,8 @@ type Props = {
   onClose: () => void;
   /** Optional hook after a report/block succeeds (e.g. close detail view). */
   onActioned?: () => void;
+  /** Render as an absolute-positioned overlay instead of a native Modal (avoids nested Modal issues on iOS). */
+  inlineOverlay?: boolean;
 };
 
 type Step = { kind: "menu" } | { kind: "report"; targetType: ReportTargetType };
@@ -71,12 +74,23 @@ const REPORT_FAILED: Record<string, string> = {
  * Report / block actions for user-generated content and its author
  * (App Store Guideline 1.2).
  */
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+function useSafeInsets() {
+  try {
+    return useSafeAreaInsets?.() ?? ZERO_INSETS;
+  } catch {
+    return ZERO_INSETS;
+  }
+}
+
 export function ContentModerationSheet({
   target,
   reporterId,
   onClose,
   onActioned,
+  inlineOverlay = false,
 }: Props) {
+  const insets = useSafeInsets();
   const [step, setStep] = useState<Step>({ kind: "menu" });
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState("");
@@ -164,24 +178,28 @@ export function ContentModerationSheet({
             Alert.alert("Report not sent", REPORT_FAILED[result.reason]);
           }
         },
+        onError: () => {
+          Alert.alert("Report not sent", REPORT_FAILED.failed);
+        },
       },
     );
   };
 
-  return (
-    <Modal
-      visible
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      testID="moderation-sheet"
-    >
-      <KeyboardOverlay>
-      <Pressable style={styles.backdrop} onPress={onClose} />
+  const sheetBody = (
+    <KeyboardOverlay>
+      <Pressable
+        style={styles.backdrop}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss"
+      />
       <ScrollView
         ref={scrollRef}
         style={styles.sheet}
-        contentContainerStyle={styles.sheetContent}
+        contentContainerStyle={[
+          styles.sheetContent,
+          { paddingBottom: Math.max(spacing.xl, insets.bottom + spacing.md) },
+        ]}
         keyboardShouldPersistTaps="handled"
         bounces={false}
         // The keyboard makes the sheet smaller: keep note and button in view.
@@ -313,7 +331,29 @@ export function ContentModerationSheet({
           </>
         )}
       </ScrollView>
-      </KeyboardOverlay>
+    </KeyboardOverlay>
+  );
+
+  if (inlineOverlay) {
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, styles.inlineOverlay]}
+        testID="moderation-sheet"
+      >
+        {sheetBody}
+      </View>
+    );
+  }
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      testID="moderation-sheet"
+    >
+      {sheetBody}
     </Modal>
   );
 }
@@ -346,6 +386,10 @@ function MenuRow({
 }
 
 const styles = StyleSheet.create({
+  inlineOverlay: {
+    zIndex: 1000,
+    elevation: 1000,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",

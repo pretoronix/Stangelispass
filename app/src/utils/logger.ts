@@ -8,6 +8,44 @@ type LogContext = {
 
 type LogLevel = "info" | "warn" | "error";
 
+const REDACTED = "[REDACTED]";
+const SENSITIVE_KEY_RE =
+  /(?:token|authorization|signedtransaction|jws|apikey|weight_kg|email|password)/i;
+const MAX_REDACT_DEPTH = 6;
+
+const isDev = () => typeof __DEV__ !== "undefined" && Boolean(__DEV__);
+
+const redactValue = (
+  value: unknown,
+  seen: WeakSet<object>,
+  depth: number,
+): unknown => {
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Error) return value;
+  if (depth >= MAX_REDACT_DEPTH) return "[truncated]";
+  if (seen.has(value)) return "[circular]";
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redactValue(item, seen, depth + 1));
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_KEY_RE.test(key)) {
+      out[key] = REDACTED;
+    } else {
+      out[key] = redactValue(entry, seen, depth + 1);
+    }
+  }
+  return out;
+};
+
+const sanitizeMetadata = (metadata?: Record<string, any>) => {
+  if (!metadata || typeof metadata !== "object") return undefined;
+  return redactValue(metadata, new WeakSet(), 0) as Record<string, any>;
+};
+
 const safeStringify = (value: unknown) => {
   try {
     return JSON.stringify(value);
@@ -58,7 +96,16 @@ export const addBreadcrumb = (
   context?: any,
   level: LogLevel = "info",
 ) => {
-  breadcrumbs.push({ ts: new Date().toISOString(), level, message, context });
+  const safeContext =
+    context && typeof context === "object"
+      ? redactValue(context, new WeakSet(), 0)
+      : context;
+  breadcrumbs.push({
+    ts: new Date().toISOString(),
+    level,
+    message,
+    context: safeContext,
+  });
   if (breadcrumbs.length > MAX_BREADCRUMBS) {
     breadcrumbs.shift();
   }
@@ -77,9 +124,9 @@ const buildPayload = (
   eventId: context.eventId || null,
   userId: context.userId || null,
   metadata: {
-    ...context.metadata,
+    ...sanitizeMetadata(context.metadata),
     breadcrumbs: level === "error" ? [...breadcrumbs] : undefined,
-  },
+  } as Record<string, any>,
 });
 
 const emit = (level: LogLevel, message: string, context: LogContext) => {
@@ -94,7 +141,7 @@ const emit = (level: LogLevel, message: string, context: LogContext) => {
     console.error(payload);
   } else if (level === "warn") {
     console.warn(payload);
-  } else {
+  } else if (isDev()) {
     console.log(payload);
   }
   return payload;
@@ -112,6 +159,7 @@ export const logError = (message: string, context: LogContext) =>
  * These are not errors - they're expected conditions in certain environments
  */
 export const logExpected = (message: string, scope: string) => {
+  if (!isDev()) return;
   console.log(`[${scope}] ${message} (expected)`);
 };
 
@@ -132,7 +180,7 @@ export const reportError = (
     metadata: {
       message,
       stack: normalized.stack,
-      raw: normalized.raw,
+      ...(isDev() ? { raw: normalized.raw } : {}),
       ...context.metadata,
     },
   });

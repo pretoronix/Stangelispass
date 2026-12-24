@@ -1,15 +1,23 @@
-import React, { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
-import { colors } from "@/lib/theme";
+import { colors, spacing } from "@/lib/theme";
 import {
   getBeerCountByEventMembers,
   getEventGameStats,
   supabase,
 } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
+import { Button } from "@/components/ui/Button";
 import { LeaderboardItem } from "@/components/features/LeaderboardItem";
+import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { buildCountsFromStats } from "@/utils/home/homeEventData";
 
 type EventRow = {
@@ -21,22 +29,25 @@ export default function PublicLeaderboardScreen() {
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventId = typeof params.eventId === "string" ? params.eventId : "";
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [eventName, setEventName] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const activeRef = useRef(true);
 
-  useEffect(() => {
-    let active = true;
-    // The route stays mounted, so drop what the previous link left behind.
-    setLoading(true);
-    setError(null);
-    setEventName(null);
-    setLeaderboard([]);
-
-    const load = async () => {
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+        setEventName(null);
+        setLeaderboard([]);
+      }
+      setError(null);
       try {
         if (!eventId) {
-          setError("Event not found.");
+          if (activeRef.current) setError("Event not found.");
           return;
         }
         const { data, error: eventError } = await supabase
@@ -47,7 +58,7 @@ export default function PublicLeaderboardScreen() {
         if (eventError) {
           throw eventError;
         }
-        if (!active) return;
+        if (!activeRef.current) return;
         if (!data) {
           setError("Event not found.");
           return;
@@ -77,7 +88,7 @@ export default function PublicLeaderboardScreen() {
           }
         }
 
-        if (!active) return;
+        if (!activeRef.current) return;
         setEventName((data as EventRow).name);
         setLeaderboard(rows);
       } catch (e) {
@@ -85,25 +96,33 @@ export default function PublicLeaderboardScreen() {
           scope: "public_leaderboard",
           action: "load",
         });
-        if (active) {
+        if (activeRef.current) {
           setError("Unable to load leaderboard.");
         }
       } finally {
-        if (active) {
+        if (activeRef.current) {
           setLoading(false);
+          setRefreshing(false);
         }
       }
-    };
+    },
+    [eventId],
+  );
 
-    load();
+  useEffect(() => {
+    activeRef.current = true;
+    void load(false);
     return () => {
-      active = false;
+      activeRef.current = false;
     };
-  }, [eventId]);
+  }, [load]);
 
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView
+        edges={["top"]}
+        style={{ flex: 1, backgroundColor: colors.background }}
+      >
         <View
           style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
         >
@@ -115,20 +134,40 @@ export default function PublicLeaderboardScreen() {
 
   if (error) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView
+        edges={["top"]}
+        style={{ flex: 1, backgroundColor: colors.background }}
+      >
         <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: spacing.lg,
+            gap: spacing.md,
+          }}
         >
           <Text style={{ color: colors.textPrimary, fontSize: 18 }}>
             {error}
           </Text>
+          {error !== "Event not found." && (
+            <Button
+              title="Retry"
+              variant="secondary"
+              onPress={() => void load(false)}
+              testID="leaderboard.retry"
+            />
+          )}
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView
+      edges={["top"]}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <View style={{ padding: 20 }}>
         <Text
           style={{ color: colors.textPrimary, fontSize: 26, fontWeight: "700" }}
@@ -142,9 +181,16 @@ export default function PublicLeaderboardScreen() {
       </View>
       {leaderboard.length === 0 ? (
         <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 20,
+            gap: spacing.md,
+          }}
         >
           <Text style={{ color: colors.textMuted }}>No beers logged yet.</Text>
+          <ResponsibleDrinkingNotice />
         </View>
       ) : (
         <FlatList
@@ -157,6 +203,18 @@ export default function PublicLeaderboardScreen() {
               isLeader={index === 0 && (item.points ?? item.count) > 0}
             />
           )}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void load(true)}
+              tintColor={colors.primary}
+            />
+          }
+          ListFooterComponent={
+            <View style={{ marginTop: spacing.lg }}>
+              <ResponsibleDrinkingNotice />
+            </View>
+          }
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
         />
       )}
