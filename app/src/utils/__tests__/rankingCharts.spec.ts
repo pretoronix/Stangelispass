@@ -1,6 +1,7 @@
 import {
   assignSlots,
   buildTimeline,
+  computeLead,
   computeSplit,
   defaultTimelineIds,
   spreadLabels,
@@ -96,6 +97,45 @@ describe("buildTimeline", () => {
     // Below the limit a difference only means the count is about to refresh.
     const complete = buildTimeline(beers.slice(1), [person("a", 1200)]);
     expect(complete?.series.get("a")?.[0]?.total).toBe(0);
+  });
+});
+
+describe("computeLead", () => {
+  it("changes only when someone overtakes, not on a tie", () => {
+    const beers = [
+      beer("a", "19:00"),
+      beer("b", "19:10"), // tie, a still leads
+      beer("b", "19:20"), // b overtakes
+      beer("a", "19:30"), // tie
+      beer("a", "19:40"), // a overtakes
+      beer("a", "19:50"),
+    ];
+    expect(computeLead([...beers].reverse())).toEqual({
+      userId: "a",
+      since: at("19:40"),
+      changes: 2,
+      start: at("19:00"),
+      end: at("19:50"),
+      phases: [
+        { userId: "a", start: at("19:00"), end: at("19:20") },
+        { userId: "b", start: at("19:20"), end: at("19:40") },
+        { userId: "a", start: at("19:40"), end: at("19:50") },
+      ],
+    });
+  });
+
+  it("counts the first leader as no change", () => {
+    const beers = Array(3).fill(beer("a", "19:00"));
+    expect(computeLead(beers)).toMatchObject({
+      userId: "a",
+      since: at("19:00"),
+      changes: 0,
+    });
+  });
+
+  it("is unknown below three beers and when the server cut the list", () => {
+    expect(computeLead([beer("a", "19:00"), beer("a", "19:10")])).toBeNull();
+    expect(computeLead(Array(1000).fill(beer("a", "19:00")))).toBeNull();
   });
 });
 

@@ -43,7 +43,7 @@ jest.mock("@/hooks/home/useHomeEventData", () => ({
     return mockData;
   },
 }));
-jest.mock("@/hooks/useBeersQuery", () => ({
+jest.mock("@/hooks/query", () => ({
   useBeersQuery: () => mockBeers,
 }));
 jest.mock("@/hooks/home/useShareLeaderboard", () => ({
@@ -139,6 +139,59 @@ describe("RankingScreen", () => {
 
     await act(async () => sheet().onClose());
     expect(sheet().target).toBeNull();
+  });
+
+  describe("lead", () => {
+    const leads = () => screen.queryByText(/has led since/);
+
+    it("says who has led since when and how often the lead changed", async () => {
+      mockData.leaderInfo = mockData.beerCounts[0];
+      const view = await render(<RankingScreen />);
+      expect(leads()).toHaveTextContent(
+        /^Alice has led since .*20:00 · No lead changes$/,
+      );
+
+      mockBeers.data = [
+        { user_id: "u1", created_at: "2026-12-24T21:30:00.000Z" },
+        { user_id: "u1", created_at: "2026-12-24T21:00:00.000Z" },
+        { user_id: "u2", created_at: "2026-12-24T19:00:00.000Z" },
+      ];
+      mockBeers = { ...mockBeers };
+      await view.rerender(<RankingScreen />);
+      expect(leads()).toHaveTextContent(/22:30 · 1 lead change$/);
+    });
+
+    it("draws who led when as bars on the time axis", async () => {
+      mockBeers = {
+        data: [
+          { user_id: "u1", created_at: "2026-12-24T20:00:00.000Z" },
+          { user_id: "u2", created_at: "2026-12-24T19:30:00.000Z" },
+          { user_id: "u2", created_at: "2026-12-24T19:15:00.000Z" },
+          { user_id: "u1", created_at: "2026-12-24T19:00:00.000Z" },
+        ],
+        isError: false,
+      };
+      await render(<RankingScreen />);
+      await fireEvent.press(screen.getByTestId("ranking.view.timeline"));
+      expect(screen.getByLabelText("Alice led 20:00 to 20:30")).toBeTruthy();
+      expect(screen.getByLabelText("Bob led 20:30 to 21:00")).toBeTruthy();
+      expect(screen.getByTestId("ranking.lead_history.bar.u2")).toHaveStyle({
+        left: "50%",
+        width: "50%",
+      });
+    });
+
+    it("draws no bars when the lead never changed", async () => {
+      await render(<RankingScreen />);
+      await fireEvent.press(screen.getByTestId("ranking.view.timeline"));
+      expect(screen.queryByTestId("ranking.lead_history")).toBeNull();
+    });
+
+    it("stays silent while it would contradict the trophy", async () => {
+      mockData.leaderInfo = mockData.beerCounts[1];
+      await render(<RankingScreen />);
+      expect(leads()).toBeNull();
+    });
   });
 
   describe("charts", () => {
