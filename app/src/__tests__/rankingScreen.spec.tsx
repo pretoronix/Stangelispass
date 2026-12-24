@@ -4,6 +4,7 @@ import RankingScreen from "@/app/ranking";
 
 let mockApp: any;
 let mockData: any;
+let mockBeers: any;
 const mockEventId = jest.fn();
 const mockShare = jest.fn();
 const mockModeration = jest.fn();
@@ -42,6 +43,9 @@ jest.mock("@/hooks/home/useHomeEventData", () => ({
     return mockData;
   },
 }));
+jest.mock("@/hooks/useBeersQuery", () => ({
+  useBeersQuery: () => mockBeers,
+}));
 jest.mock("@/hooks/home/useShareLeaderboard", () => ({
   useShareLeaderboard: (id: string) => () => mockShare(id),
 }));
@@ -68,6 +72,14 @@ beforeEach(() => {
     refreshing: false,
     refresh: jest.fn(),
     pullToRefresh: jest.fn(),
+  };
+  mockBeers = {
+    data: [
+      { user_id: "u1", created_at: "2026-12-24T21:00:00.000Z" },
+      { user_id: "u2", created_at: "2026-12-24T20:00:00.000Z" },
+      { user_id: "u1", created_at: "2026-12-24T19:00:00.000Z" },
+    ],
+    isError: false,
   };
 });
 
@@ -127,5 +139,102 @@ describe("RankingScreen", () => {
 
     await act(async () => sheet().onClose());
     expect(sheet().target).toBeNull();
+  });
+
+  describe("charts", () => {
+    const open = async (view: string) =>
+      fireEvent.press(screen.getByTestId(`ranking.view.${view}`));
+    const line = (id: string) =>
+      screen.queryByTestId(`ranking.timeline.line.${id}`);
+    const toggle = async (id: string) =>
+      fireEvent.press(screen.getByTestId(`ranking.timeline.toggle.${id}`));
+    const people = (ids: string[]) =>
+      ids.map((userId) => ({ userId, name: `Name ${userId}`, count: 1 }));
+
+    it("switches between list, timeline and split, always with the notice", async () => {
+      await render(<RankingScreen />);
+      expect(screen.getByTestId("leaderboard.member.u1")).toBeTruthy();
+
+      await open("timeline");
+      expect(screen.queryByTestId("leaderboard.member.u1")).toBeNull();
+      expect(
+        screen.getByLabelText("Beers over time. Alice 2, Bob 1"),
+      ).toBeTruthy();
+      expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
+
+      await open("split");
+      expect(screen.getByText("2 · 67%")).toBeTruthy();
+      expect(screen.getByText("1 · 33%")).toBeTruthy();
+      expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
+
+      await open("list");
+      expect(screen.getByTestId("leaderboard.member.u1")).toBeTruthy();
+    });
+
+    it("shows the top 4 plus yourself and swaps people by tapping", async () => {
+      mockData.beerCounts = people(["a", "b", "c", "d", "e", "u1"]);
+      await render(<RankingScreen />);
+      await open("timeline");
+      expect(line("d")).toBeTruthy();
+      expect(line("u1")).toBeTruthy();
+      expect(line("e")).toBeNull();
+
+      await toggle("e");
+      expect(line("e")).toBeNull();
+      await toggle("a");
+      await toggle("e");
+      expect(line("a")).toBeNull();
+      expect(line("e")).toBeTruthy();
+
+      await open("list");
+      await open("timeline");
+      expect(line("a")).toBeNull();
+      expect(line("e")).toBeTruthy();
+    });
+
+    it("keeps a person's colour when the ranking changes", async () => {
+      const view = await render(<RankingScreen />);
+      await open("timeline");
+      const before = line("u2")!.props.stroke;
+      mockData = {
+        ...mockData,
+        beerCounts: [...mockData.beerCounts].reverse(),
+      };
+      await view.rerender(<RankingScreen />);
+      await open("list");
+      await open("timeline");
+      expect(line("u2")!.props.stroke).toEqual(before);
+    });
+
+    it("shows hints instead of charts below three beers", async () => {
+      mockBeers.data = mockBeers.data.slice(1);
+      mockData.beerCounts = people(["u1", "u2"]);
+      await render(<RankingScreen />);
+      await open("timeline");
+      expect(screen.getByText(/starts at three beers/)).toBeTruthy();
+      await open("split");
+      expect(screen.getByText(/starts at three beers/)).toBeTruthy();
+    });
+
+    it("says so when the beers could not be loaded", async () => {
+      mockBeers = { data: undefined, isError: true };
+      await render(<RankingScreen />);
+      await open("timeline");
+      expect(screen.getByText(/Couldn't load the timeline/)).toBeTruthy();
+    });
+
+    it("starts over with the list in another round", async () => {
+      const view = await render(<RankingScreen />);
+      await open("split");
+      mockApp = { ...mockApp, activeEvent: { id: "e2", name: "Next" } };
+      await view.rerender(<RankingScreen />);
+      expect(screen.getByTestId("leaderboard.member.u1")).toBeTruthy();
+    });
+
+    it("offers no charts without entries", async () => {
+      mockData.beerCounts = [];
+      await render(<RankingScreen />);
+      expect(screen.queryByTestId("ranking.view.timeline")).toBeNull();
+    });
   });
 });

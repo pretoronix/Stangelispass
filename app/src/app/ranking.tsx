@@ -21,10 +21,21 @@ import {
 } from "@/components/features/moderation/ContentModerationSheet";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { HomeEmptyState } from "@/components/home/HomeEmptyState";
+import { RankingSplit } from "@/components/ranking/RankingSplit";
+import { RankingTimeline } from "@/components/ranking/RankingTimeline";
+import {
+  RankingViewSwitch,
+  type RankingView,
+} from "@/components/ranking/RankingViewSwitch";
 import { Button } from "@/components/ui/Button";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 import { labels } from "@/ui/labels";
+import {
+  assignSlots,
+  defaultTimelineIds,
+  type TimelineSlots,
+} from "@/utils/rankingCharts";
 
 function NoActiveRound() {
   return (
@@ -39,6 +50,12 @@ function NoActiveRound() {
 }
 
 export default function RankingScreen() {
+  const { activeEvent } = useApp();
+  // Another round starts over: list view, no selected people.
+  return <RankingContent key={activeEvent?.id ?? "none"} />;
+}
+
+function RankingContent() {
   const { currentUser, activeEvent } = useApp();
   // Live updates come through the shared query cache: the Home tab holds the
   // realtime subscription. Supabase channels are shared by name, so a second
@@ -48,6 +65,37 @@ export default function RankingScreen() {
   const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
+  const [view, setView] = useState<RankingView>("list");
+  // Lives here, not in the timeline, so colours survive switching views.
+  const [slots, setSlots] = useState<TimelineSlots>([]);
+  const [hasPickedPeople, setHasPickedPeople] = useState(false);
+
+  const hasCharts = !!activeEvent && beerCounts.length > 0;
+  const shownView = hasCharts ? view : "list";
+
+  const changeView = (next: RankingView) => {
+    if (next === "timeline" && !hasPickedPeople) {
+      setSlots((current) =>
+        assignSlots(current, defaultTimelineIds(beerCounts, currentUser?.id)),
+      );
+    }
+    setView(next);
+  };
+
+  const togglePerson = (userId: string) => {
+    setHasPickedPeople(true);
+    setSlots((current) => {
+      const shown = beerCounts
+        .map((c) => c.userId)
+        .filter((id) => current.includes(id));
+      return assignSlots(
+        current,
+        shown.includes(userId)
+          ? shown.filter((id) => id !== userId)
+          : [...shown, userId],
+      );
+    });
+  };
 
   if (loading && !refreshing) {
     return (
@@ -68,7 +116,7 @@ export default function RankingScreen() {
         onClose={() => setModerationTarget(null)}
       />
       <FlatList
-        data={beerCounts}
+        data={shownView === "list" ? beerCounts : []}
         keyExtractor={(item) => item.userId}
         renderItem={({ item, index }) => {
           const isSelf = item.userId === currentUser?.id;
@@ -131,10 +179,26 @@ export default function RankingScreen() {
                 />
               </View>
             )}
+            {hasCharts && (
+              <RankingViewSwitch value={shownView} onChange={changeView} />
+            )}
           </View>
         }
         ListEmptyComponent={
-          activeEvent ? <HomeEmptyState /> : <NoActiveRound />
+          !activeEvent ? (
+            <NoActiveRound />
+          ) : shownView === "timeline" ? (
+            <RankingTimeline
+              eventId={activeEvent.id}
+              counts={beerCounts}
+              slots={slots}
+              onToggle={togglePerson}
+            />
+          ) : shownView === "split" ? (
+            <RankingSplit counts={beerCounts} />
+          ) : (
+            <HomeEmptyState />
+          )
         }
         ListFooterComponent={<ResponsibleDrinkingNotice />}
       />
