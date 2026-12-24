@@ -7,7 +7,6 @@ import { getUsers, addUser, updateUser, User } from "@/services/users";
 
 export const QUERY_KEYS = {
   users: ["users"] as const,
-  user: (id: string) => ["users", id] as const,
 };
 
 export function useUsers() {
@@ -41,15 +40,9 @@ export function useUpdateUser() {
       userId: string;
       updates: Partial<User>;
     }) => updateUser(userId, updates),
-    onSuccess: (data, variables) => {
-      // Invalidate user list
+    onSuccess: () => {
+      // The list and, as its key starts the same, every single user
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
-      // Invalidate specific user
-      if (variables.userId) {
-        queryClient.invalidateQueries({
-          queryKey: QUERY_KEYS.user(variables.userId),
-        });
-      }
     },
   });
 }
