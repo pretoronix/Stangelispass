@@ -14,7 +14,6 @@ import { colors } from "@/lib/theme";
 import { useApp } from "@/providers/AppProvider";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useShareLeaderboard } from "@/hooks/home/useShareLeaderboard";
-import { LeaderboardItem } from "@/components/features/LeaderboardItem";
 import {
   ContentModerationSheet,
   type ModerationTarget,
@@ -22,6 +21,7 @@ import {
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { HomeEmptyState } from "@/components/home/HomeEmptyState";
 import { RankingLead } from "@/components/ranking/RankingLead";
+import { RankingRow } from "@/components/ranking/RankingRow";
 import { RankingSplit } from "@/components/ranking/RankingSplit";
 import { RankingTimeline } from "@/components/ranking/RankingTimeline";
 import {
@@ -50,10 +50,6 @@ function NoActiveRound() {
   );
 }
 
-/** The number the list shows and sorts by. */
-const rankingValue = (person: { points?: number; count: number }) =>
-  person.points ?? person.count;
-
 export default function RankingScreen() {
   const { activeEvent } = useApp();
   // Another round starts over: list view, no selected people.
@@ -76,7 +72,7 @@ function RankingContent() {
   const [hasPickedPeople, setHasPickedPeople] = useState(false);
 
   const hasCharts = !!activeEvent && beerCounts.length > 0;
-  const topValue = Math.max(0, ...beerCounts.map(rankingValue));
+  const topCount = Math.max(0, ...beerCounts.map((c) => c.count));
   const shownView = hasCharts ? view : "list";
 
   const changeView = (next: RankingView) => {
@@ -148,11 +144,11 @@ function RankingContent() {
               ]}
             >
               <ErrorBoundary name="leaderboard_item">
-                <LeaderboardItem
-                  item={item}
+                <RankingRow
+                  person={item}
                   index={index}
                   isLeader={item.userId === leaderInfo?.userId}
-                  barRatio={topValue > 0 ? rankingValue(item) / topValue : 0}
+                  topCount={topCount}
                 />
               </ErrorBoundary>
             </Pressable>

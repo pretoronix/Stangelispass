@@ -100,13 +100,14 @@ describe("RankingScreen", () => {
       { userId: "u3", name: "Cleo", count: 0 },
     ];
     await render(<RankingScreen />);
-    expect(screen.getByTestId("leaderboard.bar.u1")).toHaveStyle({
+    expect(screen.getByTestId("ranking.row.bar.u1")).toHaveStyle({
       width: "100%",
     });
-    expect(screen.getByTestId("leaderboard.bar.u2")).toHaveStyle({
+    expect(screen.getByTestId("ranking.row.bar.u2")).toHaveStyle({
       width: "25%",
     });
-    expect(screen.queryByTestId("leaderboard.bar.u3")).toBeNull();
+    expect(screen.queryByTestId("ranking.row.bar.u3")).toBeNull();
+    expect(screen.getByLabelText("2. Bob, 1 beer")).toBeTruthy();
   });
 
   it("shows only a spinner on the first load, not on refresh", async () => {
