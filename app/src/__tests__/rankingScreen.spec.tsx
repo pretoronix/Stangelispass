@@ -235,6 +235,7 @@ describe("RankingScreen", () => {
       await open("split");
       expect(screen.getByText("2 · 67%")).toBeTruthy();
       expect(screen.getByText("1 · 33%")).toBeTruthy();
+      expect(screen.getByLabelText("Bob: 1 beer, 33%")).toBeTruthy();
       expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
 
       await open("list");
@@ -305,6 +306,44 @@ describe("RankingScreen", () => {
       mockData.beerCounts = [];
       await render(<RankingScreen />);
       expect(screen.queryByTestId("ranking.view.timeline")).toBeNull();
+    });
+
+    it("uses tied ranks, marks self with You, and expands row details with Timeline jump", async () => {
+      mockData.beerCounts = [
+        { userId: "u1", name: "Alice", count: 2 },
+        { userId: "u2", name: "Bob", count: 2 },
+        { userId: "u3", name: "Cleo", count: 1 },
+      ];
+      await render(<RankingScreen />);
+      expect(screen.getByText("You")).toBeTruthy();
+      expect(screen.getByLabelText("1. Bob, 2 beers")).toBeTruthy();
+      expect(screen.getByLabelText("3. Cleo, 1 beer")).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId("leaderboard.member.u2"));
+      expect(screen.getByTestId("ranking.row.details.u2")).toBeTruthy();
+      expect(screen.getByText("40% of round")).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId("ranking.row.timeline.u2"));
+      expect(screen.getByTestId("ranking.timeline")).toBeTruthy();
+      expect(line("u2")).toBeTruthy();
+    });
+
+    it("supports stacked bar and Beers/CHF toggle in Split and Reset in Timeline", async () => {
+      mockApp.activeEvent = { id: "e1", name: "Friday", beer_price: 5 };
+      await render(<RankingScreen />);
+
+      await open("split");
+      expect(screen.getByTestId("ranking.split.stacked")).toBeTruthy();
+      expect(screen.getByLabelText("Bob: 1 beer, 33%")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("ranking.split.unit.cost"));
+      expect(screen.getByText("10.00 CHF · 67%")).toBeTruthy();
+
+      await open("timeline");
+      await toggle("u2");
+      expect(screen.getByTestId("ranking.timeline.reset")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("ranking.timeline.reset"));
+      expect(line("u2")).toBeTruthy();
+      expect(screen.queryByTestId("ranking.timeline.reset")).toBeNull();
     });
   });
 });

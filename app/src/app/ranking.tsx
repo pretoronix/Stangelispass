@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -12,8 +12,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useApp } from "@/providers/AppProvider";
+import { useProst } from "@/providers/ProstProvider";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useShareLeaderboard } from "@/hooks/home/useShareLeaderboard";
+import { useBeersQuery } from "@/hooks/query";
 import {
   ContentModerationSheet,
   type ModerationTarget,
@@ -33,7 +35,10 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 import { labels } from "@/ui/labels";
 import {
+  MAX_LINES,
   assignSlots,
+  computePersonDetails,
+  computeTiedRanks,
   defaultTimelineIds,
   type TimelineSlots,
 } from "@/utils/rankingCharts";
@@ -58,11 +63,13 @@ export default function RankingScreen() {
 
 function RankingContent() {
   const { currentUser, activeEvent } = useApp();
+  const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   // Live updates come through the shared query cache: the Home tab holds the
   // realtime subscription. Supabase channels are shared by name, so a second
   // subscription here would conflict with it.
   const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
     useHomeEventData(activeEvent?.id);
+  const { data: beers = [] } = useBeersQuery(activeEvent?.id);
   const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
@@ -70,10 +77,12 @@ function RankingContent() {
   // Lives here, not in the timeline, so colours survive switching views.
   const [slots, setSlots] = useState<TimelineSlots>([]);
   const [hasPickedPeople, setHasPickedPeople] = useState(false);
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const hasCharts = !!activeEvent && beerCounts.length > 0;
   const topCount = Math.max(0, ...beerCounts.map((c) => c.count));
   const shownView = hasCharts ? view : "list";
+  const tiedRanks = useMemo(() => computeTiedRanks(beerCounts), [beerCounts]);
 
   const changeView = (next: RankingView) => {
     if (next === "timeline" && !hasPickedPeople) {
@@ -99,6 +108,39 @@ function RankingContent() {
     });
   };
 
+  const resetTimelineSelection = () => {
+    setHasPickedPeople(false);
+    setSlots((current) =>
+      assignSlots(current, defaultTimelineIds(beerCounts, currentUser?.id)),
+    );
+  };
+
+  const showPersonInTimeline = (userId: string) => {
+    setHasPickedPeople(true);
+    setSlots((current) => {
+      const base = current.some(Boolean)
+        ? beerCounts.map((c) => c.userId).filter((id) => current.includes(id))
+        : defaultTimelineIds(beerCounts, currentUser?.id);
+      if (base.includes(userId)) {
+        return assignSlots(current, base);
+      }
+      // Make room when already at MAX_LINES, keeping self visible if possible.
+      let dropIndex = base.length - 1;
+      for (let i = base.length - 1; i >= 0; i--) {
+        if (base[i] !== currentUser?.id) {
+          dropIndex = i;
+          break;
+        }
+      }
+      const trimmed =
+        base.length >= MAX_LINES
+          ? base.filter((_id, idx) => idx !== dropIndex)
+          : base;
+      return assignSlots(current, [...trimmed, userId]);
+    });
+    setView("timeline");
+  };
+
   if (loading && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
@@ -122,9 +164,18 @@ function RankingContent() {
         keyExtractor={(item) => item.userId}
         renderItem={({ item, index }) => {
           const isSelf = item.userId === currentUser?.id;
+          const isExpanded = expandedUserId === item.userId;
+          const details = isExpanded
+            ? computePersonDetails(beers, beerCounts, item.userId)
+            : null;
           return (
             <Pressable
               testID={`leaderboard.member.${item.userId}`}
+              onPress={() =>
+                setExpandedUserId((prev) =>
+                  prev === item.userId ? null : item.userId,
+                )
+              }
               onLongPress={
                 isSelf
                   ? undefined
@@ -136,7 +187,9 @@ function RankingContent() {
               }
               delayLongPress={350}
               accessibilityHint={
-                isSelf ? undefined : "Long press to report or block"
+                isSelf
+                  ? "Tap for details"
+                  : "Tap for details, long press to report or block"
               }
               style={[
                 styles.itemWrapper,
@@ -147,8 +200,17 @@ function RankingContent() {
                 <RankingRow
                   person={item}
                   index={index}
+                  rank={tiedRanks[index]}
                   isLeader={item.userId === leaderInfo?.userId}
+                  isSelf={isSelf}
                   topCount={topCount}
+                  expanded={isExpanded}
+                  details={details}
+                  onShowInTimeline={
+                    hasCharts
+                      ? () => showPersonInTimeline(item.userId)
+                      : undefined
+                  }
                 />
               </ErrorBoundary>
             </Pressable>
@@ -171,15 +233,33 @@ function RankingContent() {
                 <Text style={styles.rankingEventName} numberOfLines={1}>
                   {activeEvent.name}
                 </Text>
-                <Button
-                  title="Share"
-                  testID={labels.ranking.share.testID}
-                  accessibilityLabel={labels.ranking.share.accessibilityLabel}
-                  onPress={shareLeaderboard}
-                  icon="share-social-outline"
-                  variant="ghost"
-                  style={styles.shareLeaderboardButton}
-                />
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {isProstAvailable && (
+                    <Button
+                      title={
+                        cooldownSeconds > 0
+                          ? `Prost! (${cooldownSeconds}s)`
+                          : "Prost!"
+                      }
+                      testID={labels.ranking.prost.testID}
+                      accessibilityLabel={labels.ranking.prost.accessibilityLabel}
+                      onPress={sendProst}
+                      disabled={cooldownSeconds > 0}
+                      icon="beer-outline"
+                      variant="ghost"
+                      style={styles.shareLeaderboardButton}
+                    />
+                  )}
+                  <Button
+                    title="Share"
+                    testID={labels.ranking.share.testID}
+                    accessibilityLabel={labels.ranking.share.accessibilityLabel}
+                    onPress={shareLeaderboard}
+                    icon="share-social-outline"
+                    variant="ghost"
+                    style={styles.shareLeaderboardButton}
+                  />
+                </View>
               </View>
             )}
             {hasCharts && (
@@ -199,9 +279,14 @@ function RankingContent() {
               counts={beerCounts}
               slots={slots}
               onToggle={togglePerson}
+              hasCustomSelection={hasPickedPeople}
+              onResetSelection={resetTimelineSelection}
             />
           ) : shownView === "split" ? (
-            <RankingSplit counts={beerCounts} />
+            <RankingSplit
+              counts={beerCounts}
+              beerPrice={activeEvent.beer_price}
+            />
           ) : (
             <HomeEmptyState />
           )

@@ -2,8 +2,13 @@ import {
   assignSlots,
   buildTimeline,
   computeLead,
+  computeLeadDurations,
+  computePersonDetails,
   computeSplit,
+  computeStackedSplit,
+  computeTiedRanks,
   defaultTimelineIds,
+  formatDurationShort,
   spreadLabels,
 } from "@/utils/rankingCharts";
 
@@ -156,5 +161,71 @@ describe("spreadLabels", () => {
   it("separates labels that would overlap and stays inside the plot", () => {
     expect(spreadLabels([100, 100, 20], 14, 0, 100)).toEqual([86, 100, 20]);
     expect(spreadLabels([0, 0], 14, 0, 100)).toEqual([0, 14]);
+  });
+});
+
+describe("computeTiedRanks", () => {
+  it("assigns standard competition ranks for equal counts", () => {
+    expect(
+      computeTiedRanks([
+        { count: 5 },
+        { count: 3 },
+        { count: 3 },
+        { count: 1 },
+        { count: 0 },
+      ]),
+    ).toEqual([1, 2, 2, 4, 5]);
+  });
+});
+
+describe("computeLeadDurations & formatDurationShort", () => {
+  it("sums lead phases per user and formats durations cleanly", () => {
+    const durations = computeLeadDurations([
+      { userId: "a", start: at("19:00"), end: at("19:20") },
+      { userId: "b", start: at("19:20"), end: at("20:20") },
+      { userId: "a", start: at("20:20"), end: at("20:45") },
+    ]);
+    expect(formatDurationShort(durations.get("a") ?? 0)).toBe("45m");
+    expect(formatDurationShort(durations.get("b") ?? 0)).toBe("1h");
+    expect(formatDurationShort(20_000)).toBe("<1m");
+    expect(formatDurationShort(95 * 60_000)).toBe("1h 35m");
+  });
+});
+
+describe("computePersonDetails", () => {
+  it("computes share, first/last timestamps, and lead duration without pace", () => {
+    const beers = [
+      beer("a", "19:00"),
+      beer("b", "19:15"),
+      beer("b", "19:30"),
+      beer("a", "20:00"),
+    ];
+    const counts = [person("a", 2), person("b", 2)];
+    expect(computePersonDetails(beers, counts, "b")).toEqual({
+      sharePercent: 50,
+      firstBeerAt: at("19:15"),
+      lastBeerAt: at("19:30"),
+      leadDurationMs: 30 * 60_000,
+    });
+  });
+});
+
+describe("computeStackedSplit", () => {
+  it("buckets remaining contributors into Others beyond maxNamed", () => {
+    const counts = [
+      person("a", 4),
+      person("b", 3),
+      person("c", 2),
+      person("d", 1),
+      person("e", 1),
+      person("f", 1),
+    ];
+    const slices = computeStackedSplit(counts, 4);
+    expect(slices).toHaveLength(5);
+    expect(slices[4]).toMatchObject({
+      id: "others",
+      label: "Others",
+      percent: 17,
+    });
   });
 });

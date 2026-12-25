@@ -1,5 +1,13 @@
 /** Lines shown at once; more are unreadable on a phone. */
 export const MAX_LINES = 5;
+/** Checked for colour blindness in this order on `colors.surface`. */
+export const TIMELINE_LINE_COLORS = [
+  "#338ced",
+  "#e76624",
+  "#00a888",
+  "#d28e05",
+  "#e24d8b",
+] as const;
 /** Below this a chart says nothing. */
 const MIN_BEERS = 3;
 /** Supabase returns at most this many rows; getBeers sorts newest first. */
@@ -151,4 +159,138 @@ export const spreadLabels = (
     floor = label.y + gap;
   }
   return labels.sort((a, b) => a.index - b.index).map((label) => label.y);
+};
+
+/**
+ * Standard competition ranking (1, 2, 2, 4) so people with equal beer counts
+ * share the same rank number and medal.
+ */
+export const computeTiedRanks = (counts: { count: number }[]): number[] => {
+  const ranks: number[] = [];
+  for (let i = 0; i < counts.length; i++) {
+    const curr = counts[i];
+    const prev = counts[i - 1];
+    const prevRank = ranks[i - 1];
+    if (
+      i > 0 &&
+      curr &&
+      prev &&
+      prevRank !== undefined &&
+      curr.count === prev.count
+    ) {
+      ranks.push(prevRank);
+    } else {
+      ranks.push(i + 1);
+    }
+  }
+  return ranks;
+};
+
+/** Total milliseconds each user held the lead across all phases. */
+export const computeLeadDurations = (
+  phases: LeadPhase[],
+): Map<string, number> => {
+  const totals = new Map<string, number>();
+  for (const phase of phases) {
+    const duration = Math.max(0, phase.end - phase.start);
+    totals.set(phase.userId, (totals.get(phase.userId) ?? 0) + duration);
+  }
+  return totals;
+};
+
+/** Short human-readable lead duration (e.g. "<1m", "25m", "1h 15m"). */
+export const formatDurationShort = (ms: number): string => {
+  const mins = Math.round(Math.max(0, ms) / 60_000);
+  if (mins < 1) return "<1m";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${hours}h` : `${hours}h ${rem}m`;
+};
+
+export interface PersonRankingDetails {
+  sharePercent: number;
+  firstBeerAt: number | null;
+  lastBeerAt: number | null;
+  leadDurationMs: number;
+}
+
+/**
+ * Non-pace breakdown for expanding a person's row in the Ranking list:
+ * share of the round, first/last beer timestamps, and total time in the lead.
+ */
+export const computePersonDetails = (
+  beers: TimedBeer[],
+  counts: Person[],
+  userId: string,
+): PersonRankingDetails => {
+  const totalBeers = counts.reduce((sum, c) => sum + c.count, 0);
+  const person = counts.find((c) => c.userId === userId);
+  const sharePercent =
+    totalBeers > 0 && person ? Math.round((person.count / totalBeers) * 100) : 0;
+
+  const ownTimes = beers
+    .filter((b) => b.user_id === userId)
+    .map((b) => Date.parse(b.created_at))
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b);
+
+  const lead = computeLead(beers);
+  const leadDurationMs = lead
+    ? (computeLeadDurations(lead.phases).get(userId) ?? 0)
+    : 0;
+
+  return {
+    sharePercent,
+    firstBeerAt: ownTimes[0] ?? null,
+    lastBeerAt: ownTimes.at(-1) ?? null,
+    leadDurationMs,
+  };
+};
+
+export interface StackedSplitSlice {
+  id: string;
+  label: string;
+  percent: number;
+  ratio: number;
+  color: string;
+}
+
+const OTHERS_SLICE_COLOR = "#636366";
+
+/**
+ * Proportional 100% stacked-bar slices for the top contributors (+ "Others").
+ */
+export const computeStackedSplit = (
+  counts: Person[],
+  maxNamed = 4,
+): StackedSplitSlice[] => {
+  const positive = counts.filter((c) => c.count > 0);
+  const total = positive.reduce((sum, c) => sum + c.count, 0);
+  if (total < MIN_BEERS) return [];
+
+  const head = positive.slice(0, maxNamed);
+  const tail = positive.slice(maxNamed);
+  const slices: StackedSplitSlice[] = head.map((person, i) => ({
+    id: person.userId,
+    label: person.name,
+    percent: Math.round((person.count / total) * 100),
+    ratio: person.count / total,
+    color:
+      TIMELINE_LINE_COLORS[i % TIMELINE_LINE_COLORS.length] ??
+      OTHERS_SLICE_COLOR,
+  }));
+
+  if (tail.length > 0) {
+    const othersCount = tail.reduce((sum, c) => sum + c.count, 0);
+    slices.push({
+      id: "others",
+      label: "Others",
+      percent: Math.round((othersCount / total) * 100),
+      ratio: othersCount / total,
+      color: OTHERS_SLICE_COLOR,
+    });
+  }
+
+  return slices;
 };

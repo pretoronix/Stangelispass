@@ -12,8 +12,10 @@ import { useBeersQuery } from "@/hooks/query";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import {
   MAX_LINES,
+  TIMELINE_LINE_COLORS,
   axisTimeFormat,
   buildTimeline,
+  computeLead,
   spreadLabels,
   type TimelinePoint,
   type TimelineSlots,
@@ -21,9 +23,6 @@ import {
 import type { UserBeerCount } from "@/utils/home/homeEventData";
 import { RankingLeadHistory } from "./RankingLeadHistory";
 import { RankingChartHint } from "./RankingChartHint";
-
-/** Checked for colour blindness in this order on `colors.surface`. */
-const LINE_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"];
 
 const HEIGHT = 240;
 const PLOT = { top: 12, right: 104, bottom: 28, left: 28 };
@@ -42,6 +41,8 @@ interface RankingTimelineProps {
   counts: UserBeerCount[];
   slots: TimelineSlots;
   onToggle: (userId: string) => void;
+  hasCustomSelection?: boolean;
+  onResetSelection?: () => void;
 }
 
 export function RankingTimeline({
@@ -49,6 +50,8 @@ export function RankingTimeline({
   counts,
   slots,
   onToggle,
+  hasCustomSelection = false,
+  onResetSelection,
 }: RankingTimelineProps) {
   const { width: windowWidth } = useWindowDimensions();
   const { data: beers, isError } = useBeersQuery(eventId);
@@ -56,6 +59,7 @@ export function RankingTimeline({
     () => buildTimeline(beers || [], counts),
     [beers, counts],
   );
+  const lead = useMemo(() => computeLead(beers || []), [beers]);
 
   if (!timeline) {
     return (
@@ -79,7 +83,7 @@ export function RankingTimeline({
     const points = timeline.series.get(userId);
     if (slot === -1 || !points) return [];
     const total = points.at(-1)?.total ?? 0;
-    return [{ userId, name, points, total, color: LINE_COLORS[slot] }];
+    return [{ userId, name, points, total, color: TIMELINE_LINE_COLORS[slot] }];
   });
   const highest = Math.max(1, ...lines.map((line) => line.total));
   const tickStep = Math.ceil(highest / 4);
@@ -101,6 +105,27 @@ export function RankingTimeline({
       )
       .join("") + `H${plotRight}`;
 
+  // Mark exact overtakes (phase index >= 1) on visible lines.
+  const leadMarkers =
+    lead && lead.changes > 0
+      ? lead.phases.slice(1).flatMap((phase) => {
+          const line = lines.find((l) => l.userId === phase.userId);
+          if (!line) return [];
+          const match = [...line.points]
+            .reverse()
+            .find((p) => p.time <= phase.start);
+          if (!match) return [];
+          return [
+            {
+              key: `${phase.userId}-${phase.start}`,
+              cx: x(phase.start),
+              cy: y(match.total),
+              color: line.color,
+            },
+          ];
+        })
+      : [];
+
   const labelPositions = spreadLabels(
     lines.map((line) => y(line.total)),
     LABEL_GAP,
@@ -113,7 +138,20 @@ export function RankingTimeline({
   return (
     <>
       <View style={styles.card} testID="ranking.timeline">
-        <Text style={styles.title}>Beers over time</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Beers over time</Text>
+          {hasCustomSelection && onResetSelection && (
+            <Pressable
+              testID="ranking.timeline.reset"
+              onPress={onResetSelection}
+              accessibilityRole="button"
+              accessibilityLabel="Reset selected people"
+              hitSlop={8}
+            >
+              <Text style={styles.resetText}>Reset</Text>
+            </Pressable>
+          )}
+        </View>
         <View
           accessible
           accessibilityRole="image"
@@ -189,6 +227,17 @@ export function RankingTimeline({
                 </React.Fragment>
               );
             })}
+            {leadMarkers.map((marker) => (
+              <Circle
+                key={marker.key}
+                cx={marker.cx}
+                cy={marker.cy}
+                r={4.5}
+                fill={colors.surface}
+                stroke={marker.color}
+                strokeWidth={2}
+              />
+            ))}
           </Svg>
         </View>
         <View style={styles.chips}>
@@ -207,7 +256,7 @@ export function RankingTimeline({
                 accessibilityState={{ checked: selected, disabled }}
                 style={[
                   styles.chip,
-                  selected && { borderColor: LINE_COLORS[slot] },
+                  selected && { borderColor: TIMELINE_LINE_COLORS[slot] },
                   disabled && styles.chipDisabled,
                 ]}
               >
@@ -224,7 +273,7 @@ export function RankingTimeline({
           </Text>
         )}
       </View>
-      <RankingLeadHistory beers={beers || []} counts={counts} />
+      <RankingLeadHistory beers={beers || []} counts={counts} slots={slots} />
     </>
   );
 }
@@ -236,8 +285,18 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.md,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   title: {
     ...typography.headline,
+  },
+  resetText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: "600",
   },
   chips: {
     flexDirection: "row",

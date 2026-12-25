@@ -1,27 +1,43 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { format } from "date-fns";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import {
+  TIMELINE_LINE_COLORS,
   axisTimeFormat,
+  computeLead,
+  computeLeadDurations,
+  formatDurationShort,
   type LeadPhase,
   type TimedBeer,
-  computeLead,
+  type TimelineSlots,
 } from "@/utils/rankingCharts";
 import type { UserBeerCount } from "@/utils/home/homeEventData";
 
 /** Keeps a lead visible that lasted a moment, or began with the last beer. */
 const MIN_BAR_WIDTH = 4;
-const NAME_WIDTH = 88;
+const NAME_WIDTH = 84;
+const DURATION_WIDTH = 46;
 
 interface RankingLeadHistoryProps {
   beers: TimedBeer[];
   counts: UserBeerCount[];
+  /** Optional timeline slots so bar colours match each person's line above. */
+  slots?: TimelineSlots;
 }
 
 /** Who led when: one row per person, bars on the round's time axis. */
-export function RankingLeadHistory({ beers, counts }: RankingLeadHistoryProps) {
-  const lead = computeLead(beers);
+export function RankingLeadHistory({
+  beers,
+  counts,
+  slots = [],
+}: RankingLeadHistoryProps) {
+  const lead = useMemo(() => computeLead(beers), [beers]);
+  const durations = useMemo(
+    () => (lead ? computeLeadDurations(lead.phases) : new Map<string, number>()),
+    [lead],
+  );
+
   // One leader all along would be a single full bar.
   if (!lead || lead.changes === 0) return null;
 
@@ -39,6 +55,10 @@ export function RankingLeadHistory({ beers, counts }: RankingLeadHistoryProps) {
       <Text style={styles.title}>Who led when</Text>
       {[...rows].map(([userId, own]) => {
         const name = counts.find((c) => c.userId === userId)?.name ?? "Unknown";
+        const slot = slots.indexOf(userId);
+        const barColor =
+          slot !== -1 ? TIMELINE_LINE_COLORS[slot] : colors.primary;
+        const durationLabel = formatDurationShort(durations.get(userId) ?? 0);
         const spoken = own
           .map(
             (p) =>
@@ -63,6 +83,7 @@ export function RankingLeadHistory({ beers, counts }: RankingLeadHistoryProps) {
                   style={[
                     styles.bar,
                     {
+                      backgroundColor: barColor,
                       left: `${percent(phase.start - start)}%`,
                       width: `${percent(phase.end - phase.start)}%`,
                     },
@@ -70,6 +91,7 @@ export function RankingLeadHistory({ beers, counts }: RankingLeadHistoryProps) {
                 />
               ))}
             </View>
+            <Text style={styles.duration}>{durationLabel}</Text>
           </View>
         );
       })}
@@ -117,10 +139,17 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: colors.primary,
   },
+  duration: {
+    ...typography.small,
+    width: DURATION_WIDTH,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+  },
   axis: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginLeft: NAME_WIDTH + spacing.sm,
+    marginRight: DURATION_WIDTH + spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceLight,
     paddingTop: spacing.xs,
