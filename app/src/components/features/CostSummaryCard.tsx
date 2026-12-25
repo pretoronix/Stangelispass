@@ -9,12 +9,16 @@ interface CostSummaryCardProps {
   beerCount: number;
   pricePerBeer: number;
   eventName?: string;
+  drinkPluralLabel?: string;
+  accentColor?: string;
 }
 
 export function CostSummaryCard({
   beerCount,
   pricePerBeer,
   eventName,
+  drinkPluralLabel = "Beers",
+  accentColor = colors.primary,
 }: CostSummaryCardProps) {
   const totalCost = beerCount * pricePerBeer;
 
@@ -31,7 +35,7 @@ export function CostSummaryCard({
 
       <View style={styles.mainStat}>
         <Text
-          style={styles.totalCost}
+          style={[styles.totalCost, { color: accentColor }]}
           testID={labels.profile.totalCost.testID}
           accessibilityLabel={labels.profile.totalCost.accessibilityLabel}
         >
@@ -42,7 +46,7 @@ export function CostSummaryCard({
 
       <View style={styles.breakdown}>
         <View style={styles.breakdownItem}>
-          <Text style={styles.breakdownLabel}>Beers</Text>
+          <Text style={styles.breakdownLabel}>{drinkPluralLabel}</Text>
           <Text
             style={styles.breakdownValue}
             testID={labels.profile.beerCount.testID}

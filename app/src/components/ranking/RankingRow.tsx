@@ -22,6 +22,9 @@ interface RankingRowProps {
   topCount: number;
   expanded?: boolean;
   details?: PersonRankingDetails | null;
+  onPress?: () => void;
+  /** Report or block; not offered for yourself. */
+  onLongPress?: () => void;
   onShowInTimeline?: () => void;
 }
 
@@ -35,27 +38,45 @@ export const RankingRow = memo(function RankingRow({
   topCount,
   expanded = false,
   details,
+  onPress,
+  onLongPress,
   onShowInTimeline,
 }: RankingRowProps) {
   const { userId, name, count } = person;
   const displayRank = rank ?? index + 1;
-  const medalColor = MEDAL_COLORS[displayRank - 1];
+  // Everyone without a beer shares one rank; that is no podium place.
+  const medalColor = count > 0 ? MEDAL_COLORS[displayRank - 1] : undefined;
   const unit = count === 1 ? "beer" : "beers";
 
   return (
     <View style={styles.card}>
-      <View
+      {/* Only this line is pressable: iOS hides a button inside another one
+          from VoiceOver, and the details below contain one. */}
+      <Pressable
+        testID={`leaderboard.member.${userId}`}
         style={styles.row}
-        accessible
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={350}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityHint={
+          onLongPress
+            ? "Tap for details, long press to report or block"
+            : "Tap for details"
+        }
         accessibilityLabel={`${displayRank}. ${name}, ${count} ${unit}${
           isLeader ? ", leader" : ""
         }`}
       >
         {count > 0 && topCount > 0 && (
-          <View
-            testID={`ranking.row.bar.${userId}`}
-            style={[styles.bar, { width: `${(count / topCount) * 100}%` }]}
-          />
+          // iOS measures a percentage without the row's padding; the wrapper has none.
+          <View style={StyleSheet.absoluteFill}>
+            <View
+              testID={`ranking.row.bar.${userId}`}
+              style={[styles.bar, { width: `${(count / topCount) * 100}%` }]}
+            />
+          </View>
         )}
         <View style={styles.rank}>
           {medalColor ? (
@@ -77,7 +98,7 @@ export const RankingRow = memo(function RankingRow({
           <Text style={styles.count}>{count}</Text>
           <Text style={styles.unit}>{unit}</Text>
         </View>
-      </View>
+      </Pressable>
 
       {expanded && details && (
         <View style={styles.details} testID={`ranking.row.details.${userId}`}>

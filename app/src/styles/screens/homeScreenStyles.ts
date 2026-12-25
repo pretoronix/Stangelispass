@@ -117,6 +117,19 @@ export const homeScreenStyles = StyleSheet.create({
     color: colors.primary,
     flex: 1,
   },
+  // With large text the buttons move below the name.
+  rankingSubheaderLargeText: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+  },
+  rankingEventNameLargeText: {
+    flex: 0,
+  },
+  rankingActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
   itemWrapper: {
     marginBottom: spacing.sm,
   },
@@ -239,7 +252,6 @@ export const homeScreenStyles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   shareLeaderboardButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   broadcastButton: {

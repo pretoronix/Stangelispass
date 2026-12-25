@@ -128,10 +128,104 @@ describe("services/events/lifecycle", () => {
       ["no_credits", "NO_EVENT_CREDITS"],
       ["not_allowed", "Only admins can start a round"],
       ["request_used", "This round was already closed"],
+      ["invalid_event_template", "This event template is not available"],
+      ["invalid_drink_mode", "This drink profile is not available"],
+      ["invalid_accent_theme", "This event theme is not available"],
       ["something_new", "Round start rejected"],
     ])("maps the rejection %s", async (reason, message) => {
       mockRpc.mockResolvedValue({ data: { ok: false, reason }, error: null });
       await expect(start()).rejects.toMatchObject({ message, startRejection: reason });
+    });
+
+    it("passes JGA template, drink mode, and accent theme when customized", async () => {
+      const event = {
+        id: "e2",
+        name: "Bachelorette Party",
+        event_template: "bride",
+        drink_mode: "prosecco",
+        accent_theme: "rose_gold",
+      };
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: true, created: true, event },
+        error: null,
+      });
+
+      await expect(
+        start({
+          name: "Bachelorette Party",
+          beerPrice: 8,
+          eventTemplate: "bride",
+          drinkMode: "prosecco",
+          accentTheme: "rose_gold",
+        }),
+      ).resolves.toEqual(event);
+
+      expect(mockRpc.mock.calls).toEqual([
+        [
+          "start_round",
+          {
+            p_user_id: "u1",
+            p_name: "Bachelorette Party",
+            p_pass_type: "week",
+            p_request_id: "r1",
+            p_beer_price: 8,
+            p_event_template: "bride",
+            p_drink_mode: "prosecco",
+            p_accent_theme: "rose_gold",
+          },
+        ],
+      ]);
+    });
+
+    it("falls back to 5-param start_round when server lacks migration 20261225000300", async () => {
+      const legacyEvent = { id: "e3", name: "Wedding Bash" };
+      mockRpc
+        .mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } })
+        .mockResolvedValueOnce({
+          data: { ok: true, created: true, event: legacyEvent },
+          error: null,
+        });
+
+      await expect(
+        start({
+          name: "Wedding Bash",
+          beerPrice: 6,
+          eventTemplate: "couple",
+          drinkMode: "all_drinks",
+          accentTheme: "midnight_gold",
+        }),
+      ).resolves.toEqual({
+        ...legacyEvent,
+        event_template: "couple",
+        drink_mode: "all_drinks",
+        accent_theme: "midnight_gold",
+      });
+
+      expect(mockRpc).toHaveBeenCalledTimes(2);
+      expect(mockRpc.mock.calls[1]).toEqual([
+        "start_round",
+        {
+          p_user_id: "u1",
+          p_name: "Wedding Bash",
+          p_pass_type: "week",
+          p_request_id: "r1",
+          p_beer_price: 6,
+        },
+      ]);
+    });
+
+    it("reports unavailable if both 8-param and 5-param start_round fail with 42883", async () => {
+      mockRpc
+        .mockResolvedValueOnce({ data: null, error: { code: "42883" } })
+        .mockResolvedValueOnce({ data: null, error: { code: "42883" } });
+
+      await expect(
+        start({
+          eventTemplate: "groom",
+          accentTheme: "midnight_gold",
+        }),
+      ).rejects.toMatchObject({ startRejection: "unavailable" });
+      expect(mockRpc).toHaveBeenCalledTimes(2);
     });
 
     it("rejects an objectionable name without a server call", async () => {
@@ -181,6 +275,69 @@ describe("services/events/lifecycle", () => {
     const insertArg = (mockEventsInsert as jest.Mock).mock.calls[0]?.[0];
     expect(insertArg.pass_type).toBe("free");
     expect(insertArg.beer_price).toBe(7);
+  });
+
+  it("ui_only: includes JGA presets on insert and falls back cleanly if columns are missing", async () => {
+    mockUiOnly = true;
+    const { supabase } = require("../../client");
+    const baseImpl = (supabase.from as jest.Mock).getMockImplementation();
+    const insertPayloads: any[] = [];
+    let attempt = 0;
+
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "events") {
+        return {
+          select: async () => ({ count: 1, error: null }),
+          insert: (payload: any) => {
+            insertPayloads.push(payload);
+            attempt += 1;
+            return {
+              select: () => ({
+                single: async () =>
+                  attempt === 1
+                    ? {
+                        data: null,
+                        error: {
+                          code: "42703",
+                          message: 'column "event_template" does not exist',
+                        },
+                      }
+                    : {
+                        data: { id: "e-ui", name: payload.name, pass_type: "day" },
+                        error: null,
+                      },
+              }),
+            };
+          },
+        };
+      }
+      return baseImpl?.(table);
+    });
+
+    const { startEventInSupabase } = require("../lifecycle");
+    const created = await startEventInSupabase({
+      name: "Bachelorette Party",
+      userId: "u1",
+      passType: "day",
+      beerPrice: 8,
+      eventTemplate: "bride",
+      drinkMode: "prosecco",
+      accentTheme: "rose_gold",
+    });
+
+    expect(insertPayloads).toHaveLength(2);
+    expect(insertPayloads[0]).toMatchObject({
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    });
+    expect(insertPayloads[1]).not.toHaveProperty("event_template");
+    expect(created).toMatchObject({
+      id: "e-ui",
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    });
   });
 
   it("ui_only: startEventInSupabase tolerates missing events table during pass_type resolve", async () => {

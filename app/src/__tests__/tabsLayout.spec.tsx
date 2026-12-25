@@ -55,6 +55,9 @@ jest.mock("@/components/ui/ProstBanner", () => ({ ProstBanner: () => null }));
 jest.mock("@/providers/ProstProvider", () => ({
   ProstProvider: ({ children }: any) => <>{children}</>,
 }));
+jest.mock("@/hooks/useRoundLiveUpdates", () => ({
+  useRoundLiveUpdates: jest.fn(),
+}));
 jest.mock("@/hooks/useNotificationHandler", () => ({
   useNotificationHandler: jest.fn(),
 }));

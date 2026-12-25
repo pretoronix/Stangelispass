@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/theme";
+import { getDefaultVipTitle, type EventTemplateId } from "@/utils/eventPresets";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
@@ -41,6 +42,8 @@ interface VipSpotlightCardProps {
   canManageEvent: boolean;
   vipUserId?: string | null;
   vipTitle?: string | null;
+  eventTemplate?: EventTemplateId | null;
+  accentColor?: string;
   members: VipMemberOption[];
   /** Changes with every pull to refresh and reloads the quotes. */
   refreshKey?: number;
@@ -55,10 +58,18 @@ export function VipSpotlightCard({
   canManageEvent,
   vipUserId,
   vipTitle,
+  eventTemplate,
+  accentColor,
   members,
   refreshKey = 0,
   onVipUpdated,
 }: VipSpotlightCardProps) {
+  const defaultVipTitle = getDefaultVipTitle(eventTemplate);
+  const resolvedAccent = accentColor || colors.primary;
+  const emptyPromptText =
+    eventTemplate && eventTemplate !== "classic"
+      ? `Pin a ${defaultVipTitle} / VIP Spotlight for the night`
+      : "Pin a VIP Spotlight for the night";
   const [quotes, setQuotes] = useState<VipQuote[]>([]);
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [deletingQuoteId, setDeletingQuoteId] = useState<string | null>(null);
@@ -66,7 +77,7 @@ export function VipSpotlightCard({
   const [quoteInput, setQuoteInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
-  const [draftTitle, setDraftTitle] = useState(vipTitle || "Groom");
+  const [draftTitle, setDraftTitle] = useState(vipTitle || defaultVipTitle);
   const [savingVip, setSavingVip] = useState(false);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
@@ -99,6 +110,12 @@ export function VipSpotlightCard({
       setQuotesError("Could not load quotes.");
     }
   }, [eventId, vipUserId]);
+
+  useEffect(() => {
+    if (!showPicker) {
+      setDraftTitle(vipTitle || defaultVipTitle);
+    }
+  }, [vipTitle, defaultVipTitle, showPicker]);
 
   useEffect(() => {
     loadQuotes();
@@ -182,37 +199,45 @@ export function VipSpotlightCard({
   }
 
   return (
-    <Card style={styles.card}>
+    <Card style={[styles.card, { borderColor: `${resolvedAccent}60` }]}>
       {!vipUserId ? (
         <Pressable
           style={styles.emptyRow}
-          onPress={() => setShowPicker(true)}
+          onPress={() => {
+            setDraftTitle(vipTitle || defaultVipTitle);
+            setShowPicker(true);
+          }}
           testID="vip.pin_button"
         >
-          <Ionicons name="sparkles" size={18} color={colors.primary} />
-          <Text style={styles.emptyText}>
-            Pin a Groom / VIP Spotlight for the night
-          </Text>
+          <Ionicons name="sparkles" size={18} color={resolvedAccent} />
+          <Text style={styles.emptyText}>{emptyPromptText}</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       ) : (
         <View>
           <View style={styles.headerRow}>
-            <View style={styles.badge}>
+            <View
+              style={[
+                styles.badge,
+                { backgroundColor: `${resolvedAccent}22` },
+              ]}
+            >
               <Text style={styles.crown}>👑</Text>
-              <Text style={styles.badgeText}>
-                {(vipTitle || "Groom").toUpperCase()}
+              <Text style={[styles.badgeText, { color: resolvedAccent }]}>
+                {(vipTitle || defaultVipTitle).toUpperCase()}
               </Text>
             </View>
             {canManageEvent && (
               <Pressable
                 onPress={() => {
-                  setDraftTitle(vipTitle || "Groom");
+                  setDraftTitle(vipTitle || defaultVipTitle);
                   setShowPicker(true);
                 }}
                 testID="vip.edit_button"
               >
-                <Text style={styles.editText}>Change</Text>
+                <Text style={[styles.editText, { color: resolvedAccent }]}>
+                  Change
+                </Text>
               </Pressable>
             )}
           </View>
@@ -233,15 +258,15 @@ export function VipSpotlightCard({
             <Ionicons
               name="chatbubble-ellipses-outline"
               size={14}
-              color={colors.primary}
+              color={resolvedAccent}
             />
-            <Text style={styles.toggleText}>
+            <Text style={[styles.toggleText, { color: resolvedAccent }]}>
               Quote Wall ({visibleQuotes.length})
             </Text>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
               size={14}
-              color={colors.primary}
+              color={resolvedAccent}
             />
           </Pressable>
 
@@ -261,6 +286,7 @@ export function VipSpotlightCard({
                   <Pressable
                     style={[
                       styles.sendBtn,
+                      { backgroundColor: resolvedAccent },
                       (submitting || !quoteInput.trim()) &&
                         styles.sendBtnDisabled,
                     ]}
@@ -388,7 +414,10 @@ export function VipSpotlightCard({
                   key={preset}
                   style={[
                     styles.presetChip,
-                    draftTitle === preset && styles.presetChipActive,
+                    draftTitle === preset && [
+                      styles.presetChipActive,
+                      { backgroundColor: resolvedAccent },
+                    ],
                   ]}
                   onPress={() => setDraftTitle(preset)}
                 >
@@ -406,7 +435,7 @@ export function VipSpotlightCard({
 
             <TextInput
               style={styles.titleInput}
-              placeholder="Custom title (e.g. Groom)"
+              placeholder={`Custom title (e.g. ${defaultVipTitle})`}
               placeholderTextColor={colors.textMuted}
               value={draftTitle}
               onChangeText={setDraftTitle}
@@ -427,7 +456,10 @@ export function VipSpotlightCard({
                     key={m.userId}
                     style={[
                       styles.memberRow,
-                      m.userId === vipUserId && styles.memberRowActive,
+                      m.userId === vipUserId && [
+                        styles.memberRowActive,
+                        { borderColor: resolvedAccent },
+                      ],
                     ]}
                     disabled={savingVip}
                     onPress={() => handleSelectVip(m.userId)}

@@ -2,6 +2,17 @@ import { useRef, useState } from "react";
 import { Alert } from "react-native";
 import { addUser, joinEvent as joinEventService } from "@/services/supabase";
 import type { User } from "@/services/types";
+import { DEFAULT_EVENT_THEME, type EventThemeId } from "@/lib/theme";
+import {
+  DEFAULT_DRINK_MODE,
+  DEFAULT_EVENT_TEMPLATE,
+  DRINK_MODES,
+  DRINK_MODE_LIST,
+  EVENT_TEMPLATES,
+  type DrinkMode,
+  type EventCreationOptions,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
 import { reportError } from "@/utils/logger";
 import {
   DEFAULT_BEER_PRICE_INPUT,
@@ -13,7 +24,18 @@ import { getNameErrorMessage } from "@/utils/userName";
 
 type PendingAction = "start_round" | "join_event";
 /** Starts the round; resolves to true when the prompt may close. */
-type PriceSubmit = (beerPrice: number) => Promise<boolean>;
+export type PriceSubmit = (
+  beerPrice: number,
+  options?: EventCreationOptions,
+) => Promise<boolean>;
+
+const isDefaultDrinkPrice = (price: string): boolean => {
+  const trimmed = price.trim();
+  return (
+    trimmed === DEFAULT_BEER_PRICE_INPUT ||
+    DRINK_MODE_LIST.some((mode) => mode.defaultPriceInput === trimmed)
+  );
+};
 
 export function useEventActions(
   setCurrentUser: (user: User | null) => void | Promise<void>,
@@ -22,6 +44,7 @@ export function useEventActions(
     passType: string,
     beerPrice?: number,
     userOverride?: User,
+    options?: EventCreationOptions,
   ) => Promise<void>,
   refresh: () => void,
   onNoEventCredits?: () => void,
@@ -29,6 +52,12 @@ export function useEventActions(
   const [showStartRoundPrompt, setShowStartRoundPrompt] = useState(false);
   const [startRoundName, setStartRoundName] = useState("");
   const [beerPrice, setBeerPrice] = useState(DEFAULT_BEER_PRICE_INPUT);
+  const [eventTemplate, setEventTemplate] = useState<EventTemplateId>(
+    DEFAULT_EVENT_TEMPLATE,
+  );
+  const [drinkMode, setDrinkMode] = useState<DrinkMode>(DEFAULT_DRINK_MODE);
+  const [accentTheme, setAccentTheme] =
+    useState<EventThemeId>(DEFAULT_EVENT_THEME);
   const [pendingAction, setPendingAction] =
     useState<PendingAction>("start_round");
   const [pendingJoinEventName, setPendingJoinEventName] = useState("");
@@ -42,6 +71,29 @@ export function useEventActions(
   // fail as a duplicate.
   const createdUser = useRef<User | null>(null);
 
+  const resetEventPresets = () => {
+    setEventTemplate(DEFAULT_EVENT_TEMPLATE);
+    setDrinkMode(DEFAULT_DRINK_MODE);
+    setAccentTheme(DEFAULT_EVENT_THEME);
+  };
+
+  const selectEventTemplate = (templateId: EventTemplateId) => {
+    const template = EVENT_TEMPLATES[templateId];
+    setEventTemplate(templateId);
+    setDrinkMode(template.defaultDrinkMode);
+    setAccentTheme(template.defaultTheme);
+    if (isDefaultDrinkPrice(beerPrice)) {
+      setBeerPrice(DRINK_MODES[template.defaultDrinkMode].defaultPriceInput);
+    }
+  };
+
+  const selectDrinkMode = (mode: DrinkMode) => {
+    setDrinkMode(mode);
+    if (isDefaultDrinkPrice(beerPrice)) {
+      setBeerPrice(DRINK_MODES[mode].defaultPriceInput);
+    }
+  };
+
   const openNamePrompt = (
     action: PendingAction,
     joinEventName?: string,
@@ -53,6 +105,7 @@ export function useEventActions(
     setPendingJoinEventId(joinEventId);
     setStartRoundName("");
     setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+    resetEventPresets();
     setPriceSubmit(null);
     setShowStartRoundPrompt(true);
   };
@@ -61,6 +114,7 @@ export function useEventActions(
     createdUser.current = null;
     setPendingAction("start_round");
     setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+    resetEventPresets();
     setPriceSubmit(() => onSubmit);
     setShowStartRoundPrompt(true);
   };
@@ -76,10 +130,25 @@ export function useEventActions(
       return;
     }
 
+    const hasCustomOptions =
+      eventTemplate !== DEFAULT_EVENT_TEMPLATE ||
+      drinkMode !== DEFAULT_DRINK_MODE ||
+      accentTheme !== DEFAULT_EVENT_THEME;
+    const creationOptions: EventCreationOptions | undefined = hasCustomOptions
+      ? { eventTemplate, drinkMode, accentTheme }
+      : undefined;
+
     setPromptSubmitting(true);
     try {
       if (priceSubmit) {
-        if (await priceSubmit(price as number)) setShowStartRoundPrompt(false);
+        const closed = creationOptions
+          ? await priceSubmit(price as number, creationOptions)
+          : await priceSubmit(price as number);
+        if (closed) {
+          setShowStartRoundPrompt(false);
+          setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+          resetEventPresets();
+        }
         return;
       }
 
@@ -99,7 +168,18 @@ export function useEventActions(
           Alert.alert("Admin Required", "Only an admin can start a round.");
           return;
         }
-        await startEvent("Night Out", "day", price as number, user);
+        const eventName = EVENT_TEMPLATES[eventTemplate].defaultEventName;
+        if (creationOptions) {
+          await startEvent(
+            eventName,
+            "day",
+            price as number,
+            user,
+            creationOptions,
+          );
+        } else {
+          await startEvent(eventName, "day", price as number, user);
+        }
       } else {
         if (pendingJoinEventId) {
           try {
@@ -127,6 +207,7 @@ export function useEventActions(
       setShowStartRoundPrompt(false);
       setStartRoundName("");
       setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+      resetEventPresets();
       refresh();
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
@@ -169,6 +250,12 @@ export function useEventActions(
     setStartRoundName,
     beerPrice,
     setBeerPrice,
+    eventTemplate,
+    selectEventTemplate,
+    drinkMode,
+    selectDrinkMode,
+    accentTheme,
+    setAccentTheme,
     pendingAction,
     pendingJoinEventName,
     promptSubmitting,

@@ -1,9 +1,15 @@
 import React from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/lib/theme";
+import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { labels } from "@/ui/labels";
+import {
+  getDrinkMode,
+  getEventAccent,
+  getEventTemplate,
+  getEventToastConfig,
+} from "@/utils/eventPresets";
 import type { Event, EventPermissions, User } from "@/services/supabase";
 import type { UserBeerCount } from "@/hooks/useBeers";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
@@ -58,6 +64,18 @@ export function HomeHeader({
   totalBeers,
   totalBill,
 }: HomeHeaderProps) {
+  const eventTemplate = getEventTemplate(activeEvent?.event_template);
+  const drinkMode = getDrinkMode(activeEvent?.drink_mode);
+  const toastConfig = getEventToastConfig(
+    activeEvent?.event_template,
+    activeEvent?.drink_mode,
+  );
+  const eventAccent = getEventAccent(
+    activeEvent?.accent_theme,
+    activeEvent?.event_template,
+  );
+  const showTemplateBadge = !!activeEvent && eventTemplate.id !== "classic";
+
   return (
     <View style={styles.header}>
       {!activeEvent ? (
@@ -80,12 +98,46 @@ export function HomeHeader({
           )}
         </View>
       ) : (
-        <View style={styles.activeEventBanner}>
+        <View
+          style={[
+            styles.activeEventBanner,
+            { backgroundColor: `${eventAccent.primary}15` },
+          ]}
+        >
           <View style={styles.eventInfo}>
-            <Text style={styles.activeEventName}>{activeEvent.name}</Text>
-            <Text style={styles.activeEventTime}>
-              {activeEventDurationLabel}
+            <Text
+              style={[styles.activeEventName, { color: eventAccent.primary }]}
+            >
+              {activeEvent.name}
             </Text>
+            <View style={localStyles.eventMetaRow}>
+              <Text
+                style={[styles.activeEventTime, { color: eventAccent.primary }]}
+              >
+                {activeEventDurationLabel}
+              </Text>
+              {showTemplateBadge && (
+                <View
+                  testID="event.template_badge"
+                  style={[
+                    localStyles.templateBadge,
+                    {
+                      backgroundColor: `${eventAccent.primary}22`,
+                      borderColor: `${eventAccent.primary}55`,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      localStyles.templateBadgeText,
+                      { color: eventAccent.primary },
+                    ]}
+                  >
+                    {`${eventTemplate.emoji} ${eventTemplate.shortLabel} · ${drinkMode.emoji} ${drinkMode.shortLabel}`}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
           <ScrollView
             horizontal
@@ -99,20 +151,23 @@ export function HomeHeader({
               accessibilityLabel={labels.home.scan.accessibilityLabel}
               onPress={onScan}
               icon="qr-code"
-              style={styles.scanButton}
+              style={[
+                styles.scanButton,
+                { backgroundColor: eventAccent.primary },
+              ]}
             />
             {onProst && (
               <Button
                 title={
                   prostCooldownSeconds > 0
-                    ? `Prost! (${prostCooldownSeconds}s)`
-                    : "Prost!"
+                    ? `${toastConfig.buttonLabel} (${prostCooldownSeconds}s)`
+                    : toastConfig.buttonLabel
                 }
                 testID={labels.home.prost.testID}
                 accessibilityLabel={labels.home.prost.accessibilityLabel}
                 onPress={onProst}
                 disabled={prostCooldownSeconds > 0}
-                icon="beer-outline"
+                icon={toastConfig.icon}
                 variant="ghost"
                 style={styles.whoPaysButton}
               />
@@ -206,7 +261,7 @@ export function HomeHeader({
       {gameStatsAvailable && leaderInfo && (
         <View style={styles.gameSummaryRow}>
           <View style={styles.gameChip}>
-            <Ionicons name="trophy" size={14} color={colors.primary} />
+            <Ionicons name="trophy" size={14} color={eventAccent.primary} />
             <Text style={styles.gameChipText}>
               Leader: {leaderInfo.name} (+{leaderLead} pts)
             </Text>
@@ -216,8 +271,10 @@ export function HomeHeader({
 
       <View style={styles.statsContainer}>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Stängeli Total</Text>
-          <Text style={styles.statValue}>{totalBeers}</Text>
+          <Text style={styles.statLabel}>{drinkMode.totalLabel}</Text>
+          <Text style={[styles.statValue, { color: eventAccent.primary }]}>
+            {totalBeers}
+          </Text>
         </View>
         <View style={styles.statBox}>
           <Text style={styles.statLabel}>Total Bill</Text>
@@ -227,3 +284,23 @@ export function HomeHeader({
     </View>
   );
 }
+
+const localStyles = StyleSheet.create({
+  eventMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    marginTop: 2,
+  },
+  templateBadge: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  templateBadgeText: {
+    ...typography.small,
+    fontWeight: "600",
+  },
+});

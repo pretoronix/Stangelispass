@@ -8,11 +8,16 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors } from "@/lib/theme";
+import { colors, type EventThemeId } from "@/lib/theme";
+import {
+  getEventAccent,
+  type DrinkMode,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
-import { useHomeSubscriptions } from "@/hooks/home/useHomeSubscriptions";
 import { useApp } from "@/providers/AppProvider";
 import { useProst } from "@/providers/ProstProvider";
+import { queryClient } from "@/providers/QueryProvider";
 import { HomeModals } from "@/components/home/HomeModals";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -35,6 +40,7 @@ import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 
 // Safety & spotlight features
 import { SafeRideCard } from "@/components/features/SafeRideCard";
+import { MeetingPointCard } from "@/components/features/MeetingPointCard";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { VipSpotlightCard } from "@/components/features/vip/VipSpotlightCard";
 
@@ -56,6 +62,8 @@ export default function HomeScreen() {
     showRecap,
     setShowRecap,
     eventPermissions,
+    eventMembers = [],
+    refreshEventMembers,
     refreshUsers,
   } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
@@ -74,19 +82,36 @@ export default function HomeScreen() {
     pullToRefresh,
   } = useHomeEventData(activeEvent?.id);
 
-  useHomeSubscriptions(activeEvent?.id, refresh);
-
   const [pullCount, setPullCount] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
   const [showMoments, setShowMoments] = useState(false);
+  const [showRoundBill, setShowRoundBill] = useState(false);
   const [recapSnapshot, setRecapSnapshot] = useState<{
     eventName?: string;
     vipName?: string | null;
     vipTitle?: string | null;
+    eventTemplate?: EventTemplateId | null;
+    drinkMode?: DrinkMode | null;
+    accentTheme?: EventThemeId | null;
   } | null>(null);
+
+  const eventAccent = getEventAccent(
+    activeEvent?.accent_theme,
+    activeEvent?.event_template,
+  );
+  const recapEventTemplate = recapSnapshot
+    ? recapSnapshot.eventTemplate
+    : activeEvent?.event_template;
+  const recapDrinkMode = recapSnapshot
+    ? recapSnapshot.drinkMode
+    : activeEvent?.drink_mode;
+  const recapAccentColor = recapSnapshot
+    ? getEventAccent(recapSnapshot.accentTheme, recapSnapshot.eventTemplate)
+        .primary
+    : eventAccent.primary;
 
   const vipMemberName = activeEvent?.vip_user_id
     ? (beerCounts.find((b) => b.userId === activeEvent.vip_user_id)?.name ??
@@ -115,6 +140,9 @@ export default function HomeScreen() {
               eventName: activeEvent.name,
               vipName: vipMemberName,
               vipTitle: activeEvent.vip_title ?? null,
+              eventTemplate: activeEvent.event_template ?? null,
+              drinkMode: activeEvent.drink_mode ?? null,
+              accentTheme: activeEvent.accent_theme ?? null,
             });
             try {
               await closeEvent();
@@ -172,7 +200,36 @@ export default function HomeScreen() {
     setShowInvite(true);
   };
 
-  const { handleWhoPays, handleShareBill, handleStartRound } = useHomeActions({
+  const safeHomeMembers =
+    eventMembers.length > 0
+      ? eventMembers.map((member) => ({
+          userId: member.user_id,
+          name:
+            member.user?.name ||
+            beerCounts.find((b) => b.userId === member.user_id)?.name ||
+            "Member",
+          safeHomeAt: member.safe_home_at ?? null,
+        }))
+      : beerCounts.map((b) => ({
+          userId: b.userId,
+          name: b.name,
+          safeHomeAt: null,
+        }));
+
+  const handleMeetingPointUpdated = () => {
+    queryClient?.invalidateQueries?.({ queryKey: ["active-event"] });
+    refresh();
+  };
+
+  const handleOpenRoundBill = () => {
+    if (!activeEvent) {
+      showNoActiveRound("Start a round before sharing the bill.");
+      return;
+    }
+    setShowRoundBill(true);
+  };
+
+  const { handleWhoPays, handleStartRound } = useHomeActions({
     currentUser,
     activeEvent,
     eventPermissions,
@@ -188,7 +245,7 @@ export default function HomeScreen() {
   if (loading && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={eventAccent.primary} />
       </View>
     );
   }
@@ -215,8 +272,15 @@ export default function HomeScreen() {
         setShowPolls={setShowPolls}
         showMoments={showMoments}
         setShowMoments={setShowMoments}
+        showRoundBill={showRoundBill}
+        setShowRoundBill={setShowRoundBill}
+        billCounts={beerCounts}
         canManageEvent={eventPermissions.canManageEvent}
         recapEventName={recapSnapshot?.eventName ?? activeEvent?.name}
+        recapEventTemplate={recapEventTemplate}
+        recapDrinkMode={recapDrinkMode}
+        recapAccentColor={recapAccentColor}
+        accentColor={eventAccent.primary}
         vipName={recapSnapshot ? recapSnapshot.vipName : vipMemberName}
         vipTitle={
           recapSnapshot ? recapSnapshot.vipTitle : activeEvent?.vip_title
@@ -235,7 +299,7 @@ export default function HomeScreen() {
               setPullCount((count) => count + 1);
               pullToRefresh();
             }}
-            tintColor={colors.primary}
+            tintColor={eventAccent.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
           />
         }
@@ -247,7 +311,7 @@ export default function HomeScreen() {
             eventPermissions={eventPermissions}
             onStartRound={handleStartRound}
             onWhoPays={handleWhoPays}
-            onShareBill={handleShareBill}
+            onShareBill={handleOpenRoundBill}
             onExport={() => activeEvent && handleExportData(activeEvent)}
             onScan={() => setScanning(true)}
             onProst={isProstAvailable ? sendProst : undefined}
@@ -274,6 +338,8 @@ export default function HomeScreen() {
               canManageEvent={eventPermissions.canManageEvent}
               vipUserId={activeEvent.vip_user_id}
               vipTitle={activeEvent.vip_title}
+              eventTemplate={activeEvent.event_template}
+              accentColor={eventAccent.primary}
               members={beerCounts.map((b) => ({
                 userId: b.userId,
                 name: b.name,
@@ -284,8 +350,30 @@ export default function HomeScreen() {
           </ErrorBoundary>
         )}
         {!!activeEvent && (
+          <ErrorBoundary name="meeting_point">
+            <MeetingPointCard
+              eventId={activeEvent.id}
+              currentUserId={currentUser?.id}
+              canManageEvent={eventPermissions.canManageEvent}
+              meetingPoint={activeEvent.meeting_point}
+              meetingPointNote={activeEvent.meeting_point_note}
+              meetingPointUpdatedAt={activeEvent.meeting_point_updated_at}
+              accentColor={eventAccent.primary}
+              onMeetingPointUpdated={handleMeetingPointUpdated}
+            />
+          </ErrorBoundary>
+        )}
+        {!!activeEvent && (
           <ErrorBoundary name="safe_ride">
-            <SafeRideCard stats={bacStats} roundHasBeers={roundHasBeers} />
+            <SafeRideCard
+              stats={bacStats}
+              roundHasBeers={roundHasBeers}
+              eventId={activeEvent.id}
+              currentUserId={currentUser?.id}
+              members={safeHomeMembers}
+              onSafeHomeUpdated={refreshEventMembers}
+              accentColor={eventAccent.primary}
+            />
           </ErrorBoundary>
         )}
         <ResponsibleDrinkingNotice />

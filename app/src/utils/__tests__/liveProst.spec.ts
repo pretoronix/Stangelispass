@@ -95,6 +95,41 @@ describe("utils/liveProst", () => {
       senders = addProstSender(senders, { id: "u3", name: "Cleo" });
       expect(formatProstBannerText(senders)).toBe("Anna + 2 others — Prost!");
     });
+
+    it("supports custom toastWord and toastVerb for JGA templates and drink modes", () => {
+      const brideOpts = {
+        toastWord: "To the Bride!",
+        toastVerb: "clinked glasses",
+      };
+      expect(
+        formatProstBannerText([{ id: "u1", name: "Lea" }], brideOpts),
+      ).toBe("Lea clinked glasses — To the Bride!");
+      expect(
+        formatProstBannerText(
+          [
+            { id: "u1", name: "Lea" },
+            { id: "u2", name: "Mia" },
+          ],
+          brideOpts,
+        ),
+      ).toBe("Lea & Mia clinked glasses — To the Bride!");
+      expect(
+        formatProstBannerText(
+          [
+            { id: "u1", name: "Lea" },
+            { id: "u2", name: "Mia" },
+            { id: "u3", name: "Nora" },
+          ],
+          brideOpts,
+        ),
+      ).toBe("Lea + 2 others — To the Bride!");
+
+      expect(
+        formatProstBannerText([{ id: "u1", name: "Sam" }], {
+          toastWord: "To the Couple!",
+        }),
+      ).toBe("Sam raised a glass — To the Couple!");
+    });
   });
 
   describe("getCooldownRemainingMs", () => {

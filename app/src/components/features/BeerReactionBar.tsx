@@ -10,6 +10,7 @@ interface BeerReactionBarProps {
   currentUserId?: string;
   blockedUserIds?: string[];
   disabled?: boolean;
+  accentColor?: string;
   onToggle?: (emoji: ReactionEmoji, currentlyReacted: boolean) => void;
 }
 
@@ -19,8 +20,10 @@ export function BeerReactionBar({
   currentUserId,
   blockedUserIds = [],
   disabled = false,
+  accentColor,
   onToggle,
 }: BeerReactionBarProps) {
+  const resolvedAccent = accentColor || colors.primary;
   const summaries = useMemo(
     () => summarizeReactions(reactions, beerId, currentUserId, blockedUserIds),
     [reactions, beerId, currentUserId, blockedUserIds],
@@ -45,13 +48,27 @@ export function BeerReactionBar({
             }
             style={[
               styles.pill,
-              reactedByMe && styles.pillActive,
+              reactedByMe && [
+                styles.pillActive,
+                {
+                  backgroundColor: `${resolvedAccent}28`,
+                  borderColor: resolvedAccent,
+                },
+              ],
               !canReact && styles.pillDisabled,
             ]}
           >
             <Text style={styles.emoji}>{emoji}</Text>
             {count > 0 && (
-              <Text style={[styles.count, reactedByMe && styles.countActive]}>
+              <Text
+                style={[
+                  styles.count,
+                  reactedByMe && [
+                    styles.countActive,
+                    { color: resolvedAccent },
+                  ],
+                ]}
+              >
                 {count}
               </Text>
             )}

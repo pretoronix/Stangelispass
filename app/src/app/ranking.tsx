@@ -3,10 +3,10 @@ import {
   ActivityIndicator,
   FlatList,
   Platform,
-  Pressable,
   RefreshControl,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -64,12 +64,11 @@ export default function RankingScreen() {
 function RankingContent() {
   const { currentUser, activeEvent } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
-  // Live updates come through the shared query cache: the Home tab holds the
-  // realtime subscription. Supabase channels are shared by name, so a second
-  // subscription here would conflict with it.
+  // Live updates come through the shared query cache (useRoundLiveUpdates).
   const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
     useHomeEventData(activeEvent?.id);
   const { data: beers = [] } = useBeersQuery(activeEvent?.id);
+  const isLargeText = useWindowDimensions().fontScale > 1.4;
   const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
@@ -169,28 +168,7 @@ function RankingContent() {
             ? computePersonDetails(beers, beerCounts, item.userId)
             : null;
           return (
-            <Pressable
-              testID={`leaderboard.member.${item.userId}`}
-              onPress={() =>
-                setExpandedUserId((prev) =>
-                  prev === item.userId ? null : item.userId,
-                )
-              }
-              onLongPress={
-                isSelf
-                  ? undefined
-                  : () =>
-                      setModerationTarget({
-                        userId: item.userId,
-                        userName: item.name,
-                      })
-              }
-              delayLongPress={350}
-              accessibilityHint={
-                isSelf
-                  ? "Tap for details"
-                  : "Tap for details, long press to report or block"
-              }
+            <View
               style={[
                 styles.itemWrapper,
                 isSelf && styles.currentUserHighlight,
@@ -206,6 +184,20 @@ function RankingContent() {
                   topCount={topCount}
                   expanded={isExpanded}
                   details={details}
+                  onPress={() =>
+                    setExpandedUserId((prev) =>
+                      prev === item.userId ? null : item.userId,
+                    )
+                  }
+                  onLongPress={
+                    isSelf
+                      ? undefined
+                      : () =>
+                          setModerationTarget({
+                            userId: item.userId,
+                            userName: item.name,
+                          })
+                  }
                   onShowInTimeline={
                     hasCharts
                       ? () => showPersonInTimeline(item.userId)
@@ -213,7 +205,7 @@ function RankingContent() {
                   }
                 />
               </ErrorBoundary>
-            </Pressable>
+            </View>
           );
         }}
         contentContainerStyle={styles.listContent as any}
@@ -229,11 +221,22 @@ function RankingContent() {
           <View style={styles.header}>
             <Text style={styles.largeTitle}>Ranking</Text>
             {!!activeEvent && (
-              <View style={styles.rankingSubheader}>
-                <Text style={styles.rankingEventName} numberOfLines={1}>
+              <View
+                style={[
+                  styles.rankingSubheader,
+                  isLargeText && styles.rankingSubheaderLargeText,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.rankingEventName,
+                    isLargeText && styles.rankingEventNameLargeText,
+                  ]}
+                  numberOfLines={1}
+                >
                   {activeEvent.name}
                 </Text>
-                <View style={{ flexDirection: "row", gap: 6 }}>
+                <View style={styles.rankingActions}>
                   {isProstAvailable && (
                     <Button
                       title={

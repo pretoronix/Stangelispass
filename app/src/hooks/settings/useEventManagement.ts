@@ -21,6 +21,18 @@ import {
   parseBeerPrice,
 } from "@/utils/startRound";
 import { getNoEventCreditsMessage, isIapAvailable } from "@/services/iap";
+import { DEFAULT_EVENT_THEME, type EventThemeId } from "@/lib/theme";
+import {
+  DEFAULT_DRINK_MODE,
+  DEFAULT_EVENT_TEMPLATE,
+  DRINK_MODES,
+  DRINK_MODE_LIST,
+  EVENT_TEMPLATES,
+  isDefaultTemplateName,
+  type DrinkMode,
+  type EventCreationOptions,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
 
 interface UseEventManagementProps {
   currentUser: User | null;
@@ -29,6 +41,8 @@ interface UseEventManagementProps {
     name: string,
     passType: PassType,
     beerPrice: number,
+    userOverride?: User,
+    options?: EventCreationOptions,
   ) => Promise<void>;
   activeEvent: any;
   eventPermissions: {
@@ -40,6 +54,14 @@ interface UseEventManagementProps {
   refreshEventMembers: () => Promise<void>;
   users: User[];
 }
+
+const isDefaultDrinkPrice = (price: string): boolean => {
+  const trimmed = price.trim();
+  return (
+    trimmed === DEFAULT_BEER_PRICE_INPUT ||
+    DRINK_MODE_LIST.some((mode) => mode.defaultPriceInput === trimmed)
+  );
+};
 
 const RESET_QUERY_KEYS = [
   ["active-event"],
@@ -73,8 +95,47 @@ export const useEventManagement = ({
   const [newEventBeerPrice, setNewEventBeerPrice] = useState(
     DEFAULT_BEER_PRICE_INPUT,
   );
+  const [newEventTemplate, setNewEventTemplate] = useState<EventTemplateId>(
+    DEFAULT_EVENT_TEMPLATE,
+  );
+  const [newEventDrinkMode, setNewEventDrinkMode] =
+    useState<DrinkMode>(DEFAULT_DRINK_MODE);
+  const [newEventAccentTheme, setNewEventAccentTheme] =
+    useState<EventThemeId>(DEFAULT_EVENT_THEME);
   const [isStarting, setIsStarting] = useState(false);
   const startingRef = useRef(false);
+
+  const handleSelectEventTemplate = useCallback(
+    (templateId: EventTemplateId) => {
+      const template = EVENT_TEMPLATES[templateId];
+      setNewEventTemplate(templateId);
+      setNewEventDrinkMode(template.defaultDrinkMode);
+      setNewEventAccentTheme(template.defaultTheme);
+      if (templateId === "classic") {
+        if (newEventName.trim() && isDefaultTemplateName(newEventName)) {
+          setNewEventName(template.defaultEventName);
+        }
+      } else if (!newEventName.trim() || isDefaultTemplateName(newEventName)) {
+        setNewEventName(template.defaultEventName);
+      }
+      if (isDefaultDrinkPrice(newEventBeerPrice)) {
+        setNewEventBeerPrice(
+          DRINK_MODES[template.defaultDrinkMode].defaultPriceInput,
+        );
+      }
+    },
+    [newEventBeerPrice, newEventName],
+  );
+
+  const handleSelectDrinkMode = useCallback(
+    (mode: DrinkMode) => {
+      setNewEventDrinkMode(mode);
+      if (isDefaultDrinkPrice(newEventBeerPrice)) {
+        setNewEventBeerPrice(DRINK_MODES[mode].defaultPriceInput);
+      }
+    },
+    [newEventBeerPrice],
+  );
 
   const availableUsersForEvent = useMemo(() => {
     if (!activeEvent) return [];
@@ -139,9 +200,30 @@ export const useEventManagement = ({
         if (!confirmed) return;
       }
 
-      await startEvent(newEventName.trim(), newEventPassType, beerPrice);
+      const hasCustomOptions =
+        newEventTemplate !== DEFAULT_EVENT_TEMPLATE ||
+        newEventDrinkMode !== DEFAULT_DRINK_MODE ||
+        newEventAccentTheme !== DEFAULT_EVENT_THEME;
+      if (hasCustomOptions) {
+        await startEvent(
+          newEventName.trim(),
+          newEventPassType,
+          beerPrice,
+          undefined,
+          {
+            eventTemplate: newEventTemplate,
+            drinkMode: newEventDrinkMode,
+            accentTheme: newEventAccentTheme,
+          },
+        );
+      } else {
+        await startEvent(newEventName.trim(), newEventPassType, beerPrice);
+      }
       setNewEventName("");
       setNewEventBeerPrice(DEFAULT_BEER_PRICE_INPUT);
+      setNewEventTemplate(DEFAULT_EVENT_TEMPLATE);
+      setNewEventDrinkMode(DEFAULT_DRINK_MODE);
+      setNewEventAccentTheme(DEFAULT_EVENT_THEME);
       setShowEventModal(false);
 
       // Only after the new round exists: a declined start keeps the old one.
@@ -197,6 +279,9 @@ export const useEventManagement = ({
     newEventName,
     newEventPassType,
     newEventBeerPrice,
+    newEventTemplate,
+    newEventDrinkMode,
+    newEventAccentTheme,
     queryClient,
     startEvent,
   ]);
@@ -384,6 +469,14 @@ export const useEventManagement = ({
     setNewEventPassType,
     newEventBeerPrice,
     setNewEventBeerPrice,
+    newEventTemplate,
+    setNewEventTemplate,
+    handleSelectEventTemplate,
+    newEventDrinkMode,
+    setNewEventDrinkMode,
+    handleSelectDrinkMode,
+    newEventAccentTheme,
+    setNewEventAccentTheme,
     isStarting,
     availableUsersForEvent,
     handleStartEvent,

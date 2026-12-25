@@ -30,6 +30,7 @@ import {
   createStartRequestId,
   getStartRejection,
 } from "@/services/events/lifecycle";
+import type { EventCreationOptions } from "@/utils/eventPresets";
 
 import type { AppContextType } from "@/providers/appProviderTypes";
 
@@ -203,6 +204,7 @@ export const useAppProviderState = (): AppContextType => {
       passType: Event["pass_type"],
       beerPrice?: number,
       userOverride?: User,
+      options?: EventCreationOptions,
     ) => {
       const actingUser = userOverride ?? currentUser;
       if (!actingUser) throw new Error("No current user selected");
@@ -221,7 +223,15 @@ export const useAppProviderState = (): AppContextType => {
           return other.running;
         }
       }
-      const key = JSON.stringify([actingUser.id, name, passType, beerPrice]);
+      const keyParts: unknown[] = [actingUser.id, name, passType, beerPrice];
+      if (options) {
+        keyParts.push(
+          options.eventTemplate ?? null,
+          options.drinkMode ?? null,
+          options.accentTheme ?? null,
+        );
+      }
+      const key = JSON.stringify(keyParts);
       const start: PendingStart = starts.get(key) ?? {
         userId: actingUser.id,
         requestId: createStartRequestId(),
@@ -236,6 +246,13 @@ export const useAppProviderState = (): AppContextType => {
             passType,
             beerPrice,
             requestId: start.requestId,
+            ...(options
+              ? {
+                  eventTemplate: options.eventTemplate,
+                  drinkMode: options.drinkMode,
+                  accentTheme: options.accentTheme,
+                }
+              : {}),
           });
         try {
           await send().catch((e) => {

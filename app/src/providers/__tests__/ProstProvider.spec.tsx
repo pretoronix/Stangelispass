@@ -45,6 +45,11 @@ function Consumer() {
     canSendProst,
     isProstAvailable,
     cooldownSeconds,
+    toastLabel,
+    toastBackLabel,
+    toastEmoji,
+    toastIcon,
+    accentColor,
     sendProst,
     dismissBanner,
   } = useProst();
@@ -55,6 +60,11 @@ function Consumer() {
       <Text testID="canSend">{String(canSendProst)}</Text>
       <Text testID="canBack">{String(canProstBack)}</Text>
       <Text testID="cooldown">{String(cooldownSeconds)}</Text>
+      <Text testID="toastLabel">{toastLabel}</Text>
+      <Text testID="toastBackLabel">{toastBackLabel}</Text>
+      <Text testID="toastEmoji">{toastEmoji}</Text>
+      <Text testID="toastIcon">{toastIcon}</Text>
+      <Text testID="accentColor">{accentColor}</Text>
       <Pressable testID="send" onPress={sendProst} />
       <Pressable testID="dismiss" onPress={dismissBanner} />
     </>
@@ -182,5 +192,68 @@ describe("ProstProvider", () => {
       "Bob & Cleo raised a glass — Prost!",
     );
     expect(mockPlayClink).toHaveBeenCalledTimes(1);
+  });
+
+  it("derives Bride, Groom, and Couple JGA toast wording, emoji, icon, and accent", async () => {
+    mockApp.activeEvent = {
+      id: "e-bride",
+      name: "Sarah's JGA",
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    };
+    const view = await render(
+      <ProstProvider>
+        <Consumer />
+      </ProstProvider>,
+    );
+    expect(screen.getByTestId("toastLabel").props.children).toBe(
+      "To the Bride!",
+    );
+    expect(screen.getByTestId("toastBackLabel").props.children).toBe("Cheers!");
+    expect(screen.getByTestId("toastEmoji").props.children).toBe("🥂");
+    expect(screen.getByTestId("toastIcon").props.children).toBe("wine-outline");
+    expect(screen.getByTestId("accentColor").props.children).toBe("#F2A7B5");
+
+    await fireEvent.press(screen.getByTestId("send"));
+    expect(screen.getByTestId("banner").props.children).toBe(
+      "Alice clinked glasses — To the Bride!",
+    );
+
+    mockApp.activeEvent = {
+      id: "e-groom",
+      name: "Tom's JGA",
+      event_template: "groom",
+      drink_mode: "beer",
+    };
+    await view.rerender(
+      <ProstProvider>
+        <Consumer />
+      </ProstProvider>,
+    );
+    expect(screen.getByTestId("toastLabel").props.children).toBe(
+      "To the Groom!",
+    );
+    expect(screen.getByTestId("toastEmoji").props.children).toBe("🍺");
+    expect(screen.getByTestId("toastIcon").props.children).toBe("beer-outline");
+    expect(screen.getByTestId("accentColor").props.children).toBe("#E5C158");
+
+    mockApp.activeEvent = {
+      id: "e-couple",
+      name: "Wedding Bash",
+      event_template: "couple",
+      drink_mode: "all_drinks",
+    };
+    await view.rerender(
+      <ProstProvider>
+        <Consumer />
+      </ProstProvider>,
+    );
+    expect(screen.getByTestId("toastLabel").props.children).toBe(
+      "To the Couple!",
+    );
+    expect(screen.getByTestId("toastEmoji").props.children).toBe("🥤");
+    expect(screen.getByTestId("toastIcon").props.children).toBe("cafe-outline");
+    expect(screen.getByTestId("accentColor").props.children).toBe("#E5C158");
   });
 });

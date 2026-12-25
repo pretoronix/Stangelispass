@@ -16,11 +16,11 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("expo-blur", () => ({ BlurView: () => null }));
 jest.mock("@/providers/AppProvider", () => ({ useApp: () => mockApp }));
+jest.mock("@/providers/QueryProvider", () => ({
+  queryClient: { invalidateQueries: jest.fn() },
+}));
 jest.mock("@/hooks/home/useHomeEventData", () => ({
   useHomeEventData: () => mockData,
-}));
-jest.mock("@/hooks/home/useHomeSubscriptions", () => ({
-  useHomeSubscriptions: jest.fn(),
 }));
 jest.mock("@/hooks/home/usePassPaywall", () => ({
   usePassPaywall: () => jest.fn(),
@@ -63,9 +63,16 @@ jest.mock("@/components/home/HomeModals", () => ({
     return null;
   },
 }));
+const mockMeetingPoint = jest.fn();
 jest.mock("@/components/features/vip/VipSpotlightCard", () => ({
   VipSpotlightCard: (props: any) => {
     mockVip(props);
+    return null;
+  },
+}));
+jest.mock("@/components/features/MeetingPointCard", () => ({
+  MeetingPointCard: (props: any) => {
+    mockMeetingPoint(props);
     return null;
   },
 }));
@@ -90,6 +97,8 @@ beforeEach(() => {
     showRecap: false,
     setShowRecap: jest.fn(),
     refreshUsers: jest.fn(),
+    eventMembers: [],
+    refreshEventMembers: jest.fn(),
     eventPermissions: {
       canManageEvent: true,
       canCloseEvent: true,
@@ -160,10 +169,26 @@ describe("HomeScreen", () => {
     expect(screen.getByText("No estimate")).toBeTruthy();
   });
 
-  it("shares the bill of the active round", async () => {
+  it("opens the round bill modal for the active round", async () => {
     await render(<HomeScreen />);
+    expect(modals().showRoundBill).toBe(false);
     await fireEvent.press(screen.getByTestId("home.share_bill"));
-    expect(mockShareBill).toHaveBeenCalledTimes(1);
+    expect(modals().showRoundBill).toBe(true);
+    expect(mockShareBill).not.toHaveBeenCalled();
+  });
+
+  it("renders MeetingPointCard for the active round", async () => {
+    mockApp.activeEvent = {
+      ...event,
+      meeting_point: "Bar Bahnhof",
+      meeting_point_note: "Meet at 22:00",
+    };
+    await render(<HomeScreen />);
+    expect(mockMeetingPoint.mock.calls[0][0]).toMatchObject({
+      eventId: "e1",
+      meetingPoint: "Bar Bahnhof",
+      meetingPointNote: "Meet at 22:00",
+    });
   });
 
   it("exports the active round", async () => {
@@ -193,7 +218,18 @@ describe("HomeScreen", () => {
   });
 
   it("ends the round only after confirmation and keeps the recap data", async () => {
+    mockApp.activeEvent = {
+      ...event,
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    };
     const view = await render(<HomeScreen />);
+    expect(mockVip.mock.calls[0][0]).toMatchObject({
+      eventTemplate: "bride",
+      accentColor: "#F2A7B5",
+    });
+
     await fireEvent.press(screen.getByTestId("home.end_round"));
     expect(mockApp.closeEvent).not.toHaveBeenCalled();
     const [title, , buttons] = alertSpy.mock.calls[0] as any[];
@@ -209,6 +245,9 @@ describe("HomeScreen", () => {
       recapEventName: "Night Out",
       vipName: "Bob",
       vipTitle: "Groom",
+      recapEventTemplate: "bride",
+      recapDrinkMode: "prosecco",
+      recapAccentColor: "#F2A7B5",
     });
 
     await act(async () => modals().setShowRecap(true));

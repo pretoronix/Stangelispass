@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   View,
@@ -8,20 +8,83 @@ import {
   Linking,
   Platform,
 } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/theme";
 import { BACStats } from "@/services/safety";
 import { NO_BAC_ESTIMATE } from "@/utils/bacCalculator";
+import {
+  setMemberSafeHome,
+  summarizeSafeHomeMembers,
+  type SafeHomeMember,
+} from "@/services/groupSafety";
 
-interface SafeRideCardProps {
+export interface SafeRideCardProps {
   stats: BACStats;
   roundHasBeers: boolean;
+  eventId?: string | null;
+  currentUserId?: string | null;
+  members?: SafeHomeMember[];
+  onSafeHomeUpdated?: () => void;
+  accentColor?: string;
 }
 
 export const SafeRideCard: React.FC<SafeRideCardProps> = ({
   stats,
   roundHasBeers,
+  eventId,
+  currentUserId,
+  members,
+  onSafeHomeUpdated,
+  accentColor,
 }) => {
+  const resolvedAccent = accentColor || colors.primary;
+  const canShowCheckIn = Boolean(
+    eventId && eventId !== "local" && currentUserId,
+  );
+  const [optimisticSafe, setOptimisticSafe] = useState<boolean | null>(null);
+  const [savingSafeHome, setSavingSafeHome] = useState(false);
+
+  const serverSummary = useMemo(
+    () => summarizeSafeHomeMembers(members ?? [], currentUserId),
+    [members, currentUserId],
+  );
+
+  useEffect(() => {
+    setOptimisticSafe(null);
+  }, [eventId, currentUserId]);
+
+  useEffect(() => {
+    if (
+      optimisticSafe !== null &&
+      serverSummary.isCurrentUserSafe === optimisticSafe
+    ) {
+      setOptimisticSafe(null);
+    }
+  }, [serverSummary.isCurrentUserSafe, optimisticSafe]);
+
+  const effectiveMembers = useMemo(() => {
+    const base = members ?? [];
+    if (optimisticSafe === null || !currentUserId) return base;
+    if (!base.some((m) => m.userId === currentUserId)) return base;
+    return base.map((m) =>
+      m.userId === currentUserId
+        ? {
+            ...m,
+            safeHomeAt: optimisticSafe ? m.safeHomeAt || "optimistic" : null,
+          }
+        : m,
+    );
+  }, [members, optimisticSafe, currentUserId]);
+
+  const summary = useMemo(
+    () => summarizeSafeHomeMembers(effectiveMembers, currentUserId),
+    [effectiveMembers, currentUserId],
+  );
+
+  const isCheckedIn =
+    optimisticSafe !== null ? optimisticSafe : summary.isCurrentUserSafe;
+
   const openUber = () => {
     const url = "uber://?action=setPickup&pickup=my_location";
     const webUrl = "https://m.uber.com";
@@ -66,8 +129,37 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
       });
   };
 
+  const handleToggleSafeHome = async () => {
+    if (!canShowCheckIn || !eventId || !currentUserId || savingSafeHome) return;
+    const nextSafeState = !isCheckedIn;
+    setOptimisticSafe(nextSafeState);
+    setSavingSafeHome(true);
+
+    const res = await setMemberSafeHome({
+      eventId,
+      userId: currentUserId,
+      isSafeHome: nextSafeState,
+    });
+    setSavingSafeHome(false);
+
+    if (!res.success) {
+      setOptimisticSafe(null);
+      Alert.alert(
+        "Could not update check-in",
+        res.error || "Please try again.",
+      );
+      return;
+    }
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
+    onSafeHomeUpdated?.();
+  };
+
   const hasEstimate = stats.bac > 0;
-  if (!hasEstimate && !roundHasBeers) return null;
+  const showBacSection = hasEstimate || roundHasBeers;
+  if (!showBacSection && !canShowCheckIn) return null;
 
   return (
     <View style={styles.card}>
@@ -88,33 +180,39 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
         <Text style={styles.title}>Get Home Safely</Text>
       </View>
 
-      <View style={styles.statsRow}>
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>
-            {hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE}
-          </Text>
-          <Text style={styles.statLabel}>Est. BAC</Text>
-        </View>
-        {hasEstimate && (
-          <>
-            <View style={styles.divider} />
+      {showBacSection && (
+        <>
+          <View style={styles.statsRow}>
             <View style={styles.stat}>
-              <Text style={styles.statValue}>{stats.clearInHours}h</Text>
-              <Text style={styles.statLabel}>Until 0‰</Text>
+              <Text style={[styles.statValue, { color: resolvedAccent }]}>
+                {hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE}
+              </Text>
+              <Text style={styles.statLabel}>Est. BAC</Text>
             </View>
-          </>
-        )}
-      </View>
+            {hasEstimate && (
+              <>
+                <View style={styles.divider} />
+                <View style={styles.stat}>
+                  <Text style={[styles.statValue, { color: resolvedAccent }]}>
+                    {stats.clearInHours}h
+                  </Text>
+                  <Text style={styles.statLabel}>Until 0‰</Text>
+                </View>
+              </>
+            )}
+          </View>
 
-      <View style={styles.warningBox}>
-        <Text style={styles.warningText}>Never drive after drinking.</Text>
-      </View>
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>Never drive after drinking.</Text>
+          </View>
 
-      <Text style={styles.disclaimer}>
-        Rough estimate based on the beers you logged, your weight and gender.
-        Not a measurement, not legal advice, and no indication that you are fit
-        to drive.
-      </Text>
+          <Text style={styles.disclaimer}>
+            Rough estimate based on the beers you logged, your weight and
+            gender. Not a measurement, not legal advice, and no indication that
+            you are fit to drive.
+          </Text>
+        </>
+      )}
 
       <View style={styles.buttonRow}>
         <TouchableOpacity
@@ -131,7 +229,11 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.button, styles.taxiButton]}
+          style={[
+            styles.button,
+            styles.taxiButton,
+            { backgroundColor: resolvedAccent },
+          ]}
           onPress={findTaxi}
           accessibilityRole="button"
         >
@@ -145,6 +247,58 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {canShowCheckIn && (
+        <View style={styles.safeHomeSection}>
+          <TouchableOpacity
+            style={[
+              styles.homeSafeButton,
+              isCheckedIn && styles.homeSafeButtonChecked,
+            ]}
+            onPress={handleToggleSafeHome}
+            disabled={savingSafeHome}
+            testID="safe_ride.home_safe_button"
+            accessibilityRole="button"
+            accessibilityState={{
+              checked: isCheckedIn,
+              disabled: savingSafeHome,
+            }}
+          >
+            <Ionicons
+              name={
+                isCheckedIn ? "checkmark-circle" : "checkmark-circle-outline"
+              }
+              size={20}
+              color={isCheckedIn ? colors.success : colors.textPrimary}
+            />
+            <Text
+              style={[
+                styles.homeSafeButtonText,
+                isCheckedIn && styles.homeSafeButtonTextChecked,
+              ]}
+            >
+              {isCheckedIn ? "Home Safe ✓ (Tap to undo)" : "I'm Home Safe"}
+            </Text>
+          </TouchableOpacity>
+
+          {summary.totalMembers > 0 && (
+            <View style={styles.crewStatus} testID="safe_ride.crew_status">
+              <Text style={styles.crewStatusLabel}>
+                Home safe: {summary.safeCount}/{summary.totalMembers}
+              </Text>
+              {summary.safeMembers.length > 0 && (
+                <View style={styles.crewChips}>
+                  {summary.safeMembers.map((member) => (
+                    <View key={member.userId} style={styles.crewChip}>
+                      <Text style={styles.crewChipText}>✓ {member.name}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 };
@@ -234,5 +388,63 @@ const styles = StyleSheet.create({
   },
   taxiButtonText: {
     color: colors.background,
+  },
+  safeHomeSection: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceLight,
+    gap: spacing.sm,
+  },
+  homeSafeButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: 12,
+    gap: spacing.xs,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.surfaceLight,
+  },
+  homeSafeButtonChecked: {
+    backgroundColor: colors.success + "1A",
+    borderColor: colors.success,
+  },
+  homeSafeButtonText: {
+    ...typography.body,
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+  homeSafeButtonTextChecked: {
+    color: colors.success,
+  },
+  crewStatus: {
+    gap: 6,
+  },
+  crewStatusLabel: {
+    ...typography.small,
+    color: colors.textSecondary,
+    fontWeight: "600",
+  },
+  crewChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  crewChip: {
+    backgroundColor: colors.success + "1A",
+    borderRadius: 999,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: colors.success + "55",
+  },
+  crewChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.success,
   },
 });

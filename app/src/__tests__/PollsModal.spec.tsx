@@ -64,7 +64,7 @@ const poll = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const props = {
+const props: React.ComponentProps<typeof PollsModal> = {
   visible: true,
   onClose: jest.fn(),
   eventId: "e1",
@@ -316,6 +316,41 @@ describe("PollsModal: creating", () => {
     expect(screen.getByTestId("polls.question_input").props.value).toBe(
       "bad words",
     );
+  });
+
+  it("renders template-tailored presets for bride, groom, and couple rounds", async () => {
+    await renderPolls({ eventTemplate: "bride", accentColor: "#F2A7B5" });
+    expect(
+      screen.getByTestId("polls.preset.Next Bride challenge?"),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("polls.preset.Who cries first at the wedding?"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("polls.preset.Next Groom challenge?")).toBeNull();
+
+    await fireEvent.press(
+      screen.getByTestId("polls.preset.Next Bride challenge?"),
+    );
+    expect(screen.getByTestId("polls.question_input").props.value).toBe(
+      "Next Bride challenge?",
+    );
+  });
+
+  it("renders groom and couple presets for those templates", async () => {
+    const view = await render(
+      <PollsModal {...props} eventTemplate="groom" />,
+    );
+    await waitFor(() => expect(mocked.get).toHaveBeenCalled());
+    expect(
+      screen.getByTestId("polls.preset.Next Groom challenge?"),
+    ).toBeTruthy();
+
+    await view.rerender(
+      <PollsModal {...props} eventTemplate="couple" accentColor="#E5C158" />,
+    );
+    expect(
+      screen.getByTestId("polls.preset.Team Bride vs. Team Groom?"),
+    ).toBeTruthy();
   });
 
   it("cancels the form again", async () => {

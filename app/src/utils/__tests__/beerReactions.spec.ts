@@ -15,9 +15,12 @@ const rx = (
 });
 
 describe("utils/beerReactions", () => {
-  it("exposes the 4 fixed preset emojis", () => {
+  it("exposes all 7 fixed preset emojis", () => {
     expect(REACTION_EMOJIS.map((r) => r.id)).toEqual([
       "prost",
+      "cheers",
+      "ring",
+      "crown",
       "laugh",
       "fire",
       "clap",
@@ -30,6 +33,8 @@ describe("utils/beerReactions", () => {
       rx("b1", "u1", "prost"), // duplicate ignored
       rx("b1", "u2", "prost"),
       rx("b1", "u3", "prost"), // blocked
+      rx("b1", "u1", "cheers"),
+      rx("b1", "u2", "ring"),
       rx("b1", "u2", "fire"),
       rx("b2", "u1", "clap"), // different beer
     ];
@@ -42,6 +47,27 @@ describe("utils/beerReactions", () => {
         label: "Prost",
         count: 2,
         reactedByMe: true,
+      },
+      {
+        id: "cheers",
+        emoji: "🥂",
+        label: "Cheers",
+        count: 1,
+        reactedByMe: true,
+      },
+      {
+        id: "ring",
+        emoji: "💍",
+        label: "Ring",
+        count: 1,
+        reactedByMe: false,
+      },
+      {
+        id: "crown",
+        emoji: "👑",
+        label: "VIP",
+        count: 0,
+        reactedByMe: false,
       },
       {
         id: "laugh",

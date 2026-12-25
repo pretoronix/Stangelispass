@@ -298,4 +298,74 @@ describe("useEventActions", () => {
     expect(addUser).not.toHaveBeenCalled();
     await waitFor(() => expect(result.current.promptSubmitting).toBe(false));
   });
+
+  it("applies JGA template presets, updates default price, and forwards options", async () => {
+    const startEvent = jest.fn().mockResolvedValue(undefined);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+
+    await act(() => {
+      result.current.openNamePrompt("start_round");
+      result.current.setStartRoundName("Sophie");
+      result.current.selectEventTemplate("bride");
+    });
+
+    expect(result.current.eventTemplate).toBe("bride");
+    expect(result.current.drinkMode).toBe("prosecco");
+    expect(result.current.accentTheme).toBe("rose_gold");
+    expect(result.current.beerPrice).toBe("8.00");
+
+    await act(() => {
+      result.current.selectDrinkMode("cocktails");
+    });
+    expect(result.current.beerPrice).toBe("14.00");
+
+    await act(async () => {
+      await result.current.submitNamePrompt();
+    });
+
+    expect(startEvent).toHaveBeenCalledWith(
+      "Bachelorette Party",
+      "day",
+      14,
+      expect.objectContaining({ id: "u1" }),
+      {
+        eventTemplate: "bride",
+        drinkMode: "cocktails",
+        accentTheme: "rose_gold",
+      },
+    );
+    // Resets back to defaults after successful start
+    expect(result.current.eventTemplate).toBe("classic");
+    expect(result.current.drinkMode).toBe("beer");
+    expect(result.current.accentTheme).toBe("amber");
+  });
+
+  it("passes custom options to priceSubmit without overwriting custom price", async () => {
+    const onSubmit = jest.fn().mockResolvedValue(true);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), jest.fn(), jest.fn()),
+    );
+
+    await act(() => result.current.openPricePrompt(onSubmit));
+    await act(() => result.current.setBeerPrice("9.50"));
+    await act(() => result.current.selectEventTemplate("couple"));
+
+    // Custom price is preserved when switching templates
+    expect(result.current.beerPrice).toBe("9.50");
+    expect(result.current.drinkMode).toBe("all_drinks");
+    expect(result.current.accentTheme).toBe("midnight_gold");
+
+    await act(async () => {
+      await result.current.submitNamePrompt();
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith(9.5, {
+      eventTemplate: "couple",
+      drinkMode: "all_drinks",
+      accentTheme: "midnight_gold",
+    });
+    expect(result.current.showStartRoundPrompt).toBe(false);
+  });
 });

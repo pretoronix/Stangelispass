@@ -38,6 +38,7 @@ Feature-specific documentation
 
 ### 🧪 [/testing](./testing)
 Testing documentation and results
+- **[simulator-tests.md](./testing/simulator-tests.md)** - UI tests in the iOS simulator
 - **[integration-tests.md](./testing/integration-tests.md)** - Integration test guide (70 tests)
 - **[phase-1-summary.md](./testing/phase-1-summary.md)** - Event flow tests
 - **[phase-2-summary.md](./testing/phase-2-summary.md)** - Achievement tests

@@ -1,6 +1,11 @@
 import { supabase, isSupabaseConfigured } from "./client";
 import { reportError } from "@/utils/logger";
 import { checkCommentText } from "./contentFilter";
+import {
+  getPollPresetsForTemplate,
+  type EventPollPreset,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
 
 export interface EventPollVote {
   poll_id: string;
@@ -21,10 +26,16 @@ export interface EventPoll {
   votes: EventPollVote[];
 }
 
-export const POLL_PRESETS: { question: string; options: string[] }[] = [
+export const POLL_PRESETS: EventPollPreset[] = [
   { question: "Next bar?", options: ["Stay here", "Walk to next spot", "Rooftop"] },
   { question: "Late-night food?", options: ["Kebab", "Pizza", "Burgers"] },
 ];
+
+export function getPollPresets(
+  templateId?: EventTemplateId | null,
+): EventPollPreset[] {
+  return getPollPresetsForTemplate(templateId);
+}
 
 const MISSING_TABLE_CODES = new Set(["PGRST205", "42P01", "PGRST202"]);
 const isMissingSchemaError = (err: any) =>

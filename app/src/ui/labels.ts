@@ -56,6 +56,18 @@ export const labels = {
       testID: "settings.live_beer_log",
       accessibilityLabel: "Toggle live beer log updates",
     },
+    eventTemplate: (id: string) => ({
+      testID: `start_event.template.${id}`,
+      accessibilityLabel: `Select ${id} event template`,
+    }),
+    drinkMode: (id: string) => ({
+      testID: `start_event.drink_mode.${id}`,
+      accessibilityLabel: `Select ${id} drink mode`,
+    }),
+    accentTheme: (id: string) => ({
+      testID: `start_event.theme.${id}`,
+      accessibilityLabel: `Select ${id} accent theme`,
+    }),
   },
   comments: {
     list: { testID: "comments.list", accessibilityLabel: "Comments list" },

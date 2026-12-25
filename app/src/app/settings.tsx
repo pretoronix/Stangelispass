@@ -142,6 +142,12 @@ export default function SettingsScreen() {
         onChangePassType={eventManagement.setNewEventPassType}
         beerPrice={eventManagement.newEventBeerPrice}
         onChangeBeerPrice={eventManagement.setNewEventBeerPrice}
+        eventTemplate={eventManagement.newEventTemplate}
+        onChangeEventTemplate={eventManagement.handleSelectEventTemplate}
+        drinkMode={eventManagement.newEventDrinkMode}
+        onChangeDrinkMode={eventManagement.handleSelectDrinkMode}
+        accentTheme={eventManagement.newEventAccentTheme}
+        onChangeAccentTheme={eventManagement.setNewEventAccentTheme}
         onCancel={() => {
           if (!eventManagement.isStarting) {
             eventManagement.setShowEventModal(false);

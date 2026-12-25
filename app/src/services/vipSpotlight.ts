@@ -14,7 +14,15 @@ const MISSING_SCHEMA_CODES = new Set(["PGRST205", "42P01", "PGRST202"]);
 const isMissingSchemaError = (err: any) =>
   !!err?.code && MISSING_SCHEMA_CODES.has(err.code);
 
-export const VIP_TITLE_PRESETS = ["Groom", "Bride", "Birthday VIP", "Legend"];
+export const VIP_TITLE_PRESETS = [
+  "Bride",
+  "Groom",
+  "Bride & Groom",
+  "Maid of Honor",
+  "Best Man",
+  "Birthday VIP",
+  "Legend",
+];
 
 export async function getVipQuotes(eventId: string): Promise<VipQuote[]> {
   if (!isSupabaseConfigured || !eventId) return [];
@@ -46,7 +54,7 @@ export async function setEventVip(params: {
   vipUserId: string | null;
   vipTitle?: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const title = (params.vipTitle ?? "Groom").trim();
+  const title = (params.vipTitle ?? "VIP").trim();
   if (params.vipUserId && title.length > 40) {
     return { success: false, error: "Title must be 40 characters or fewer." };
   }
@@ -64,7 +72,7 @@ export async function setEventVip(params: {
       p_event_id: params.eventId,
       p_caller_id: params.callerId,
       p_vip_user_id: params.vipUserId,
-      p_vip_title: params.vipUserId ? title || "Groom" : null,
+      p_vip_title: params.vipUserId ? title || "VIP" : null,
     });
     if (error) {
       return {

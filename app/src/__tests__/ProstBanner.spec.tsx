@@ -47,4 +47,30 @@ describe("ProstBanner", () => {
     await render(<ProstBanner />);
     expect(screen.queryByTestId("prost.banner.back")).toBeNull();
   });
+
+  it("renders event-aware toast emoji, reply label, and accent color", async () => {
+    mockProst.bannerText = "Lea clinked glasses — To the Bride!";
+    mockProst.canProstBack = true;
+    mockProst.toastEmoji = "🥂";
+    mockProst.toastBackLabel = "Cheers!";
+    mockProst.accentColor = "#F2A7B5";
+    await render(<ProstBanner />);
+
+    expect(screen.getByText("🥂")).toBeTruthy();
+    expect(screen.getByText("Cheers!")).toBeTruthy();
+    const card = screen.getByLabelText(
+      "Lea clinked glasses — To the Bride!. Tap to dismiss",
+    );
+    expect(card.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ borderColor: "#F2A7B5" }),
+      ]),
+    );
+    const backBtn = screen.getByTestId("prost.banner.back");
+    expect(backBtn.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ backgroundColor: "#F2A7B5" }),
+      ]),
+    );
+  });
 });

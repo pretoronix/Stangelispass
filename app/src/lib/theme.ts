@@ -28,6 +28,63 @@ export const colors = {
   beerDark: "#92400E",
 };
 
+export type EventThemeId = "amber" | "rose_gold" | "midnight_gold";
+
+export interface EventAccentPalette {
+  id: EventThemeId;
+  label: string;
+  primary: string;
+  primaryDark: string;
+  primaryLight: string;
+}
+
+export const DEFAULT_EVENT_THEME: EventThemeId = "amber";
+
+export const EVENT_THEMES: Record<EventThemeId, EventAccentPalette> = {
+  amber: {
+    id: "amber",
+    label: "Amber Gold",
+    primary: "#F59E0B",
+    primaryDark: "#D97706",
+    primaryLight: "#FBBF24",
+  },
+  rose_gold: {
+    id: "rose_gold",
+    label: "Champagne Rose",
+    primary: "#F2A7B5",
+    primaryDark: "#C97B8B",
+    primaryLight: "#FAD2DA",
+  },
+  midnight_gold: {
+    id: "midnight_gold",
+    label: "Midnight Gold",
+    primary: "#E5C158",
+    primaryDark: "#C49E35",
+    primaryLight: "#F5DF99",
+  },
+};
+
+export const EVENT_THEME_LIST: readonly EventAccentPalette[] = [
+  EVENT_THEMES.amber,
+  EVENT_THEMES.rose_gold,
+  EVENT_THEMES.midnight_gold,
+];
+
+export function isEventThemeId(value: unknown): value is EventThemeId {
+  return (
+    value === "amber" || value === "rose_gold" || value === "midnight_gold"
+  );
+}
+
+export function getEventAccentPalette(
+  themeId?: string | null,
+): EventAccentPalette {
+  if (isEventThemeId(themeId)) {
+    return EVENT_THEMES[themeId];
+  }
+  return EVENT_THEMES[DEFAULT_EVENT_THEME];
+}
+
 export const spacing = {
   xs: 4,
   sm: 8,

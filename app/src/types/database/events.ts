@@ -8,6 +8,14 @@ export type EventsTable = {
     beer_price: number;
     expires_at: string | null;
     created_at: string;
+    vip_user_id?: string | null;
+    vip_title?: string | null;
+    event_template?: string | null;
+    drink_mode?: string | null;
+    accent_theme?: string | null;
+    meeting_point?: string | null;
+    meeting_point_note?: string | null;
+    meeting_point_updated_at?: string | null;
   };
   Insert: {
     id?: string;
@@ -18,6 +26,14 @@ export type EventsTable = {
     beer_price?: number;
     expires_at?: string | null;
     created_at?: string;
+    vip_user_id?: string | null;
+    vip_title?: string | null;
+    event_template?: string | null;
+    drink_mode?: string | null;
+    accent_theme?: string | null;
+    meeting_point?: string | null;
+    meeting_point_note?: string | null;
+    meeting_point_updated_at?: string | null;
   };
   Update: {
     id?: string;
@@ -28,5 +44,13 @@ export type EventsTable = {
     beer_price?: number;
     expires_at?: string | null;
     created_at?: string;
+    vip_user_id?: string | null;
+    vip_title?: string | null;
+    event_template?: string | null;
+    drink_mode?: string | null;
+    accent_theme?: string | null;
+    meeting_point?: string | null;
+    meeting_point_note?: string | null;
+    meeting_point_updated_at?: string | null;
   };
 };

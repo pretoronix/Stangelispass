@@ -6,6 +6,7 @@ import type {
   EventMembership,
 } from "@/services/supabase";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
+import type { EventCreationOptions } from "@/utils/eventPresets";
 
 export interface AppContextType {
   currentUser: User | null;
@@ -20,6 +21,7 @@ export interface AppContextType {
     passType: Event["pass_type"],
     beerPrice?: number,
     userOverride?: User,
+    options?: EventCreationOptions,
   ) => Promise<void>;
   closeEvent: () => Promise<void>;
   showRecap: boolean;

@@ -16,6 +16,7 @@ let mockQuery: any;
 let mockLive = false;
 const mockRemove = jest.fn();
 const mockInvalidate = jest.fn();
+let mockReactions: any[] = [];
 const mockChannel: any = {
   on: jest.fn(() => mockChannel),
   subscribe: jest.fn(() => mockChannel),
@@ -70,7 +71,7 @@ jest.mock("@/hooks/query", () => ({
   BEER_QUERY_KEYS: { beers: (id: string) => ["beers", id] },
 }));
 jest.mock("@/hooks/useReactionsQuery", () => ({
-  useEventReactions: () => ({ data: [] }),
+  useEventReactions: () => ({ data: mockReactions }),
   useToggleReaction: () => ({ mutate: jest.fn() }),
   REACTION_QUERY_KEYS: { byEvent: (id: string) => ["beer-reactions", id] },
 }));
@@ -103,6 +104,8 @@ const confirmRemoval = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockLive = false;
+  mockReactions = [];
+  mockInvalidate.mockResolvedValue(undefined);
   mockRemove.mockResolvedValue(undefined);
   mockApp = {
     activeEvent: { id: "e1" },
@@ -178,6 +181,18 @@ describe("HistoryScreen: list", () => {
   });
 });
 
+describe("HistoryScreen: pull to refresh", () => {
+  // Without live updates this is the only way to see new reactions.
+  it("refreshes beers and reactions", async () => {
+    await render(<HistoryScreen />);
+    await fireEvent.press(screen.getByTestId("list.refresh"));
+    expect(mockQuery.refetch).toHaveBeenCalledTimes(1);
+    expect(mockInvalidate).toHaveBeenCalledWith({
+      queryKey: ["beer-reactions", "e1"],
+    });
+  });
+});
+
 describe("HistoryScreen: removing beers", () => {
   it("removes an own beer", async () => {
     (Haptics.notificationAsync as jest.Mock).mockRejectedValueOnce(
@@ -243,5 +258,24 @@ describe("HistoryScreen: live updates", () => {
     });
     await view.unmount();
     expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannel);
+  });
+
+  // A DELETE only carries the id, so a filter on event_id never matches it.
+  it.each([
+    ["beers", "b2", ["beers", "e1"]],
+    ["beer_reactions", "r1", ["beer-reactions", "e1"]],
+  ])("follows deletions in %s without a filter", async (table, id, queryKey) => {
+    mockLive = true;
+    mockReactions = [{ id: "r1", beer_id: "b1", user_id: "bob" }];
+    await render(<HistoryScreen />);
+    const [, filter, onDelete] = mockChannel.on.mock.calls.find(
+      ([, f]: any[]) => f.event === "DELETE" && f.table === table,
+    );
+    expect(filter.filter).toBeUndefined();
+
+    await act(async () => onDelete({ old: { id: "of-another-round" } }));
+    expect(mockInvalidate).not.toHaveBeenCalled();
+    await act(async () => onDelete({ old: { id } }));
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey });
   });
 });

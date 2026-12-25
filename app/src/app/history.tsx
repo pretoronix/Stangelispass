@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useMemo } from "react";
+import React, { useEffect, useCallback, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -30,7 +30,7 @@ import {
   REACTION_QUERY_KEYS,
 } from "@/hooks/useReactionsQuery";
 import { useBlockedUsers } from "@/hooks/useModeration";
-import type { ReactionEmoji } from "@/services/types";
+import type { BeerReaction, ReactionEmoji } from "@/services/types";
 import { useQueryClient } from "@tanstack/react-query";
 
 export default function HistoryScreen() {
@@ -54,6 +54,12 @@ export default function HistoryScreen() {
     () => (beersQuery.data?.pages ?? []).flat(),
     [beersQuery.data],
   );
+
+  const shownRef = useRef<{ beers: Beer[]; reactions: BeerReaction[] }>({
+    beers,
+    reactions,
+  });
+  shownRef.current = { beers, reactions };
 
   useEffect(() => {
     if (!liveBeerLogPreference.enabled || !activeEvent?.id) return;
@@ -88,6 +94,33 @@ export default function HistoryScreen() {
           });
         },
       )
+      // No filter: a DELETE only carries the id, so `event_id` never matches.
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "beers" },
+        (payload) => {
+          if (!shownRef.current.beers.some((b) => b.id === payload.old?.id)) {
+            return;
+          }
+          queryClient.invalidateQueries({
+            queryKey: BEER_QUERY_KEYS.beers(activeEvent.id),
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "beer_reactions" },
+        (payload) => {
+          if (
+            !shownRef.current.reactions.some((r) => r.id === payload.old?.id)
+          ) {
+            return;
+          }
+          queryClient.invalidateQueries({
+            queryKey: REACTION_QUERY_KEYS.byEvent(activeEvent.id),
+          });
+        },
+      )
       .subscribe();
 
     return () => {
@@ -103,7 +136,14 @@ export default function HistoryScreen() {
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
     });
-  }, [beersQuery]);
+    if (activeEvent?.id) {
+      queryClient
+        .invalidateQueries({
+          queryKey: REACTION_QUERY_KEYS.byEvent(activeEvent.id),
+        })
+        .catch(() => null);
+    }
+  }, [activeEvent?.id, beersQuery, queryClient]);
 
   const removeBeer = async (beerId: string) => {
     try {

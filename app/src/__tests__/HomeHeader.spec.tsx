@@ -99,4 +99,78 @@ describe("HomeHeader (responsible drinking)", () => {
     );
     expect(screen.getByText("Prost! (12s)")).toBeTruthy();
   });
+
+  it("adapts toast label, drink total label, badge, and accent for Bride/Cocktails/Couple JGA rounds", async () => {
+    const onProst = jest.fn();
+    const brideEvent = {
+      ...props.activeEvent,
+      name: "Sarah's Bachelorette",
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    } as any;
+    const screen = await render(
+      <HomeHeader
+        {...props}
+        activeEvent={brideEvent}
+        onProst={onProst}
+        prostCooldownSeconds={0}
+      />,
+    );
+
+    // Scan still stays first among home.* action buttons
+    const [first] = screen.getAllByTestId(/^home\./);
+    expect(first?.props.testID).toBe("home.scan");
+
+    expect(screen.getByText("To the Bride!")).toBeTruthy();
+    expect(screen.getByText("Drinks Total")).toBeTruthy();
+    expect(screen.getByTestId("event.template_badge")).toBeTruthy();
+    expect(screen.getByText("👰 Bride JGA · 🥂 Spritz")).toBeTruthy();
+
+    // Accent color applied to event name and total count
+    expect(screen.getByText("Sarah's Bachelorette").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#F2A7B5" })]),
+    );
+    expect(screen.getByText("6").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#F2A7B5" })]),
+    );
+
+    await screen.rerender(
+      <HomeHeader
+        {...props}
+        activeEvent={brideEvent}
+        onProst={onProst}
+        prostCooldownSeconds={9}
+      />,
+    );
+    expect(screen.getByText("To the Bride! (9s)")).toBeTruthy();
+
+    // Cocktails mode uses "Cocktails Total"
+    await screen.rerender(
+      <HomeHeader
+        {...props}
+        activeEvent={{
+          ...props.activeEvent,
+          event_template: "couple",
+          drink_mode: "cocktails",
+        }}
+        onProst={onProst}
+        prostCooldownSeconds={0}
+      />,
+    );
+    expect(screen.getByText("To the Couple!")).toBeTruthy();
+    expect(screen.getByText("Cocktails Total")).toBeTruthy();
+    expect(screen.getByText("💍 Joint JGA · 🍸 Cocktails")).toBeTruthy();
+
+    // Classic mode hides template badge and uses Stängeli Total
+    await screen.rerender(
+      <HomeHeader
+        {...props}
+        activeEvent={{ ...props.activeEvent, event_template: "classic" }}
+        onProst={onProst}
+      />,
+    );
+    expect(screen.queryByTestId("event.template_badge")).toBeNull();
+    expect(screen.getByText("Stängeli Total")).toBeTruthy();
+  });
 });

@@ -328,6 +328,16 @@ describe("RankingScreen", () => {
       expect(line("u2")).toBeTruthy();
     });
 
+    it("gives no medal to people without a beer", async () => {
+      mockData.beerCounts = [
+        { userId: "u1", name: "Alice", count: 2 },
+        { userId: "u2", name: "Bob", count: 0 },
+        { userId: "u3", name: "Cleo", count: 0 },
+      ];
+      await render(<RankingScreen />);
+      expect(screen.getAllByText("2", { exact: true })).toHaveLength(3); // Alice's count, two ranks
+    });
+
     it("supports stacked bar and Beers/CHF toggle in Split and Reset in Timeline", async () => {
       mockApp.activeEvent = { id: "e1", name: "Friday", beer_price: 5 };
       await render(<RankingScreen />);

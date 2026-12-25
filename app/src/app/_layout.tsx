@@ -22,6 +22,7 @@ import { ProstProvider } from "@/providers/ProstProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useNotificationHandler } from "@/hooks/useNotificationHandler";
+import { useRoundLiveUpdates } from "@/hooks/useRoundLiveUpdates";
 import { useIapTransactionObserver } from "@/hooks/iap/useIapTransactionObserver";
 import { useApp } from "@/providers/AppProvider";
 import { queryClient } from "@/providers/QueryProvider";
@@ -80,6 +81,7 @@ function RootLayoutContent() {
   const { activeEvent, currentUser, refreshUsers } = useApp();
   // StoreKit: finish deferred / interrupted purchases once verified.
   useIapTransactionObserver(currentUser?.id, refreshUsers);
+  useRoundLiveUpdates(activeEvent?.id);
 
   useEffect(() => {
     if (!activeEvent?.id) return;

@@ -10,6 +10,7 @@ let mockApp: any;
 const mockScreens: any[] = [];
 const mockPrefetch = jest.fn();
 const mockObserver = jest.fn();
+const mockLiveUpdates = jest.fn();
 
 jest.mock("expo-router", () => {
   const { Text } = jest.requireActual("react-native");
@@ -69,6 +70,9 @@ jest.mock("@/hooks/useNotificationHandler", () => ({
 jest.mock("@/hooks/iap/useIapTransactionObserver", () => ({
   useIapTransactionObserver: (...args: any[]) => mockObserver(...args),
 }));
+jest.mock("@/hooks/useRoundLiveUpdates", () => ({
+  useRoundLiveUpdates: (id: unknown) => mockLiveUpdates(id),
+}));
 jest.mock("@/hooks/prefetchEventQueries", () => ({
   prefetchEventQueries: (...args: any[]) => mockPrefetch(...args),
 }));
@@ -115,6 +119,12 @@ describe("RootLayout", () => {
   it("watches StoreKit transactions for the active profile", async () => {
     await render(<RootLayout />);
     expect(mockObserver).toHaveBeenCalledWith("u1", mockApp.refreshUsers);
+  });
+
+  it("keeps the active round live whichever tab opens first", async () => {
+    mockApp.activeEvent = { id: "e1" };
+    await render(<RootLayout />);
+    expect(mockLiveUpdates).toHaveBeenCalledWith("e1");
   });
 
   it("warms the cache for the active round only", async () => {

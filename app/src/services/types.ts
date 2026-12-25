@@ -1,4 +1,6 @@
 import { Database } from "@/types/database.types";
+import type { EventThemeId } from "@/lib/theme";
+import type { DrinkMode, EventTemplateId } from "@/utils/eventPresets";
 /**
  * Type definitions for Supabase entities
  * Centralizes all type exports for better organization
@@ -64,9 +66,15 @@ export type Event = {
   pass_type: "free" | "day" | "week" | "year";
   expires_at: string;
   created_at: string;
-  beer_price?: number; // Price per beer in CHF (default: 5.00)
+  beer_price?: number; // Price per drink in CHF (default: 5.00)
   vip_user_id?: string | null;
   vip_title?: string | null;
+  event_template?: EventTemplateId | null;
+  drink_mode?: DrinkMode | null;
+  accent_theme?: EventThemeId | null;
+  meeting_point?: string | null;
+  meeting_point_note?: string | null;
+  meeting_point_updated_at?: string | null;
 };
 
 export type EventMembership = {
@@ -78,6 +86,7 @@ export type EventMembership = {
   invited_by: string | null;
   joined_at: string;
   created_at: string;
+  safe_home_at?: string | null;
   user?: Pick<User, "id" | "name" | "is_admin"> | null;
 };
 
@@ -173,7 +182,14 @@ export type CommentUpdate = {
   text: string;
 };
 
-export type ReactionEmoji = "prost" | "laugh" | "fire" | "clap";
+export type ReactionEmoji =
+  | "prost"
+  | "cheers"
+  | "ring"
+  | "crown"
+  | "laugh"
+  | "fire"
+  | "clap";
 
 export type BeerReaction = {
   id: string;

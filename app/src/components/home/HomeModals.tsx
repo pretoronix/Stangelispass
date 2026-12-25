@@ -7,6 +7,14 @@ import { InviteModal } from "@/components/features/InviteModal";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { PollsModal } from "@/components/features/polls/PollsModal";
 import { MomentsModal } from "@/components/features/moments/MomentsModal";
+import { RoundBillModal } from "@/components/features/RoundBillModal";
+import {
+  getDrinkMode,
+  getEventAccent,
+  type DrinkMode,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
+import type { RoundBillParticipant } from "@/utils/roundBill";
 
 interface HomeModalsProps {
   showRecap: boolean;
@@ -25,8 +33,15 @@ interface HomeModalsProps {
   setShowPolls?: (val: boolean) => void;
   showMoments?: boolean;
   setShowMoments?: (val: boolean) => void;
+  showRoundBill?: boolean;
+  setShowRoundBill?: (val: boolean) => void;
+  billCounts?: RoundBillParticipant[];
   canManageEvent?: boolean;
   recapEventName?: string;
+  recapEventTemplate?: EventTemplateId | null;
+  recapDrinkMode?: DrinkMode | null;
+  recapAccentColor?: string;
+  accentColor?: string;
   vipName?: string | null;
   vipTitle?: string | null;
   vipFeaturedQuote?: string | null;
@@ -49,12 +64,30 @@ export function HomeModals({
   setShowPolls,
   showMoments = false,
   setShowMoments,
+  showRoundBill = false,
+  setShowRoundBill,
+  billCounts = [],
   canManageEvent = false,
   recapEventName,
+  recapEventTemplate,
+  recapDrinkMode,
+  recapAccentColor,
+  accentColor,
   vipName,
   vipTitle,
   vipFeaturedQuote,
 }: HomeModalsProps) {
+  const resolvedAccentColor =
+    accentColor ??
+    getEventAccent(activeEvent?.accent_theme, activeEvent?.event_template)
+      .primary;
+  const resolvedRecapTemplate =
+    recapEventTemplate ?? activeEvent?.event_template;
+  const resolvedRecapDrinkMode = recapDrinkMode ?? activeEvent?.drink_mode;
+  const resolvedRecapAccentColor =
+    recapAccentColor ??
+    getEventAccent(activeEvent?.accent_theme, resolvedRecapTemplate).primary;
+
   return (
     <>
       {/* Round recap (uses Bachelor Party / VIP template when VIP is set) */}
@@ -65,6 +98,9 @@ export function HomeModals({
         vipName={vipName}
         vipTitle={vipTitle}
         featuredQuote={vipFeaturedQuote}
+        eventTemplate={resolvedRecapTemplate}
+        drinkMode={resolvedRecapDrinkMode}
+        accentColor={resolvedRecapAccentColor}
       />
 
       {/* QR Scanner Modal */}
@@ -85,6 +121,12 @@ export function HomeModals({
         setStartRoundName={eventActions.setStartRoundName}
         beerPrice={eventActions.beerPrice}
         setBeerPrice={eventActions.setBeerPrice}
+        eventTemplate={eventActions.eventTemplate}
+        onSelectEventTemplate={eventActions.selectEventTemplate}
+        drinkMode={eventActions.drinkMode}
+        onSelectDrinkMode={eventActions.selectDrinkMode}
+        accentTheme={eventActions.accentTheme}
+        onSelectAccentTheme={eventActions.setAccentTheme}
         pendingJoinEventName={eventActions.pendingJoinEventName}
         promptSubmitting={eventActions.promptSubmitting}
         onSubmit={eventActions.submitNamePrompt}
@@ -119,6 +161,8 @@ export function HomeModals({
           eventId={activeEvent.id}
           currentUserId={currentUser.id}
           canManageEvent={canManageEvent}
+          eventTemplate={activeEvent?.event_template}
+          accentColor={resolvedAccentColor}
         />
       )}
 
@@ -130,6 +174,22 @@ export function HomeModals({
           eventName={activeEvent.name}
           currentUserId={currentUser.id}
           canManageEvent={canManageEvent}
+        />
+      )}
+
+      {activeEvent && setShowRoundBill && (
+        <RoundBillModal
+          visible={showRoundBill}
+          onClose={() => setShowRoundBill(false)}
+          eventId={activeEvent.id}
+          eventName={activeEvent.name}
+          pricePerBeer={activeEvent.beer_price}
+          drinkUnit={getDrinkMode(activeEvent.drink_mode).billUnit}
+          counts={billCounts}
+          vipUserId={activeEvent.vip_user_id}
+          vipName={vipName}
+          vipTitle={activeEvent.vip_title}
+          accentColor={resolvedAccentColor}
         />
       )}
     </>

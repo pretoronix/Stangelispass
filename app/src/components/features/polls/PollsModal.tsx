@@ -17,14 +17,15 @@ import { colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
 import {
-  POLL_PRESETS,
   closeEventPoll,
   createEventPoll,
   getEventPolls,
+  getPollPresets,
   tallyPollVotes,
   voteEventPoll,
   type EventPoll,
 } from "@/services/polls";
+import type { EventTemplateId } from "@/utils/eventPresets";
 import { useHiddenContent } from "@/hooks/useModeration";
 import { filterVisibleItems } from "@/services/moderation";
 import {
@@ -38,6 +39,8 @@ interface PollsModalProps {
   eventId: string;
   currentUserId: string;
   canManageEvent: boolean;
+  eventTemplate?: EventTemplateId | null;
+  accentColor?: string;
 }
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -55,8 +58,15 @@ export function PollsModal({
   eventId,
   currentUserId,
   canManageEvent,
+  eventTemplate,
+  accentColor,
 }: PollsModalProps) {
   const insets = useSafeInsets();
+  const resolvedAccent = accentColor || colors.primary;
+  const pollPresets = useMemo(
+    () => getPollPresets(eventTemplate),
+    [eventTemplate],
+  );
   const [polls, setPolls] = useState<EventPoll[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -224,7 +234,7 @@ export function PollsModal({
         >
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <Ionicons name="stats-chart" size={20} color={colors.primary} />
+              <Ionicons name="stats-chart" size={20} color={resolvedAccent} />
               <Text style={styles.title}>Group Polls</Text>
             </View>
             <Pressable
@@ -247,14 +257,16 @@ export function PollsModal({
             onLayout={showFocusedField}
           >
             <View style={styles.presetRow}>
-              {POLL_PRESETS.map((preset) => (
+              {pollPresets.map((preset) => (
                 <Pressable
                   key={preset.question}
                   style={styles.presetChip}
                   onPress={() => applyPreset(preset)}
                   testID={`polls.preset.${preset.question}`}
                 >
-                  <Text style={styles.presetText}>+ {preset.question}</Text>
+                  <Text style={[styles.presetText, { color: resolvedAccent }]}>
+                    + {preset.question}
+                  </Text>
                 </Pressable>
               ))}
               <Pressable
@@ -271,7 +283,7 @@ export function PollsModal({
                 accessibilityRole="button"
                 testID="polls.toggle_form"
               >
-                <Text style={styles.presetText}>
+                <Text style={[styles.presetText, { color: resolvedAccent }]}>
                   {showForm ? "Cancel" : "+ Custom"}
                 </Text>
               </Pressable>
@@ -335,9 +347,13 @@ export function PollsModal({
                     <Ionicons
                       name="add-circle-outline"
                       size={16}
-                      color={colors.primary}
+                      color={resolvedAccent}
                     />
-                    <Text style={styles.addOptionText}>Add option</Text>
+                    <Text
+                      style={[styles.addOptionText, { color: resolvedAccent }]}
+                    >
+                      Add option
+                    </Text>
                   </Pressable>
                 )}
               </View>
@@ -345,7 +361,7 @@ export function PollsModal({
 
             {loading ? (
               <ActivityIndicator
-                color={colors.primary}
+                color={resolvedAccent}
                 style={styles.loader}
               />
             ) : loadError ? (
@@ -388,7 +404,12 @@ export function PollsModal({
                             accessibilityLabel="Close poll"
                             testID={`polls.close_poll.${poll.id}`}
                           >
-                            <Text style={styles.closePollText}>
+                            <Text
+                              style={[
+                                styles.closePollText,
+                                { color: resolvedAccent },
+                              ]}
+                            >
                               {closingPollId === poll.id ? "Closing..." : "Close"}
                             </Text>
                           </Pressable>
@@ -427,7 +448,10 @@ export function PollsModal({
                           key={`${poll.id}-${idx}`}
                           style={[
                             styles.optionRow,
-                            selected && styles.optionRowSelected,
+                            selected && [
+                              styles.optionRowSelected,
+                              { borderColor: resolvedAccent },
+                            ],
                           ]}
                           disabled={
                             poll.is_closed || votingPollId === poll.id
@@ -437,7 +461,13 @@ export function PollsModal({
                         >
                           <View style={StyleSheet.absoluteFill}>
                             <View
-                              style={[styles.optionBar, { width: `${pct}%` }]}
+                              style={[
+                                styles.optionBar,
+                                {
+                                  width: `${pct}%`,
+                                  backgroundColor: `${resolvedAccent}30`,
+                                },
+                              ]}
                             />
                           </View>
                           <Text style={styles.optionLabel} numberOfLines={1}>
@@ -465,6 +495,7 @@ export function PollsModal({
                 title={creating ? "Sending Poll..." : "Launch Poll & Notify"}
                 onPress={handleCreate}
                 disabled={creating}
+                style={{ backgroundColor: resolvedAccent }}
                 testID="polls.submit"
               />
             </View>

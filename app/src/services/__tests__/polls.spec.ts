@@ -1,6 +1,8 @@
 import {
+  POLL_PRESETS,
   createEventPoll,
   getEventPolls,
+  getPollPresets,
   tallyPollVotes,
   type EventPoll,
 } from "@/services/polls";
@@ -32,6 +34,20 @@ jest.mock("@/services/client", () => ({
 }));
 
 describe("services/polls", () => {
+  it("returns template-specific poll presets and keeps POLL_PRESETS backward compatible", () => {
+    expect(POLL_PRESETS.length).toBeGreaterThanOrEqual(2);
+    expect(getPollPresets("classic")).toEqual(getPollPresets(null));
+    expect(getPollPresets("groom").map((p) => p.question)).toContain(
+      "Next Groom challenge?",
+    );
+    expect(getPollPresets("bride").map((p) => p.question)).toContain(
+      "Next Bride challenge?",
+    );
+    expect(getPollPresets("couple").map((p) => p.question)).toContain(
+      "Team Bride vs. Team Groom?",
+    );
+  });
+
   it("tallies votes and identifies current user's vote", () => {
     const poll: Pick<EventPoll, "options" | "votes"> = {
       options: ["Kebab", "Pizza", "Burgers"],

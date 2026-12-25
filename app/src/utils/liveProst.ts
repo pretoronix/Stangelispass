@@ -75,17 +75,27 @@ export const addProstSender = (
   return [...current, next];
 };
 
-export const formatProstBannerText = (senders: ProstSender[]): string => {
+export type FormatProstBannerOptions = {
+  toastWord?: string;
+  toastVerb?: string;
+};
+
+export const formatProstBannerText = (
+  senders: ProstSender[],
+  options?: FormatProstBannerOptions,
+): string => {
   const [first, second] = senders;
   if (!first) return "";
+  const toastWord = options?.toastWord || "Prost!";
+  const toastVerb = options?.toastVerb || "raised a glass";
   if (!second) {
-    return `${first.name} raised a glass — Prost!`;
+    return `${first.name} ${toastVerb} — ${toastWord}`;
   }
   if (senders.length === 2) {
-    return `${first.name} & ${second.name} raised a glass — Prost!`;
+    return `${first.name} & ${second.name} ${toastVerb} — ${toastWord}`;
   }
   const others = senders.length - 1;
-  return `${first.name} + ${others} others — Prost!`;
+  return `${first.name} + ${others} others — ${toastWord}`;
 };
 
 export const getCooldownRemainingMs = (

@@ -9,6 +9,9 @@ export interface ReactionPreset {
 /** Fixed allow-list of preset emoji reactions (zero free-text UGC risk). */
 export const REACTION_EMOJIS: readonly ReactionPreset[] = [
   { id: "prost", emoji: "🍻", label: "Prost" },
+  { id: "cheers", emoji: "🥂", label: "Cheers" },
+  { id: "ring", emoji: "💍", label: "Ring" },
+  { id: "crown", emoji: "👑", label: "VIP" },
   { id: "laugh", emoji: "😂", label: "Laugh" },
   { id: "fire", emoji: "🔥", label: "Fire" },
   { id: "clap", emoji: "👏", label: "Clap" },

@@ -112,6 +112,23 @@ describe("ProfileScreen", () => {
       String(screen.getByTestId("profile.total_cost").props.children),
     ).toContain("5.00");
   });
+
+  it("renders drink mode plural label and event accent color in CostSummaryCard", async () => {
+    mockApp.activeEvent = {
+      id: "e-bride",
+      name: "Sarah's JGA",
+      beer_price: 8,
+      event_template: "bride",
+      drink_mode: "prosecco",
+      accent_theme: "rose_gold",
+    };
+    mockProfile.roundBeers = [{ created_at: now() }, { created_at: now() }];
+    await render(<ProfileScreen />);
+    expect(screen.getByText("Drinks")).toBeTruthy();
+    expect(screen.getByTestId("profile.total_cost").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#F2A7B5" })]),
+    );
+  });
 });
 
 describe("badges", () => {

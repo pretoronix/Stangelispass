@@ -8,6 +8,7 @@ export type EventMembershipsTable = {
     invited_by: string | null;
     joined_at: string | null;
     created_at: string;
+    safe_home_at?: string | null;
   };
   Insert: {
     id?: string;
@@ -18,6 +19,7 @@ export type EventMembershipsTable = {
     invited_by?: string | null;
     joined_at?: string | null;
     created_at?: string;
+    safe_home_at?: string | null;
   };
   Update: {
     id?: string;
@@ -28,5 +30,6 @@ export type EventMembershipsTable = {
     invited_by?: string | null;
     joined_at?: string | null;
     created_at?: string;
+    safe_home_at?: string | null;
   };
 };

@@ -59,7 +59,7 @@ export const getBeers = async (
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 50;
 
-const fetchAllPages = async <T>(
+export const fetchAllPages = async <T>(
   buildQuery: () => any,
 ): Promise<{ data: T[]; error: any }> => {
   const rows: T[] = [];

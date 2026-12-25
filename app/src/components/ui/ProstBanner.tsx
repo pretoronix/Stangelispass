@@ -13,7 +13,15 @@ function useTopInset(): number {
 }
 
 export function ProstBanner() {
-  const { bannerText, canProstBack, sendProst, dismissBanner } = useProst();
+  const {
+    bannerText,
+    canProstBack,
+    sendProst,
+    dismissBanner,
+    toastEmoji = "🍻",
+    toastBackLabel = "Prost back!",
+    accentColor = colors.primary,
+  } = useProst();
   const topInset = useTopInset();
   const visible = !!bannerText;
   const hiddenY = -(100 + topInset);
@@ -64,9 +72,9 @@ export function ProstBanner() {
         onPress={dismissBanner}
         accessibilityRole="button"
         accessibilityLabel={`${lastText}. Tap to dismiss`}
-        style={styles.card}
+        style={[styles.card, { borderColor: accentColor }]}
       >
-        <Text style={styles.emoji}>🍻</Text>
+        <Text style={styles.emoji}>{toastEmoji}</Text>
         <View style={styles.textWrap}>
           <Text style={styles.text} numberOfLines={2}>
             {lastText}
@@ -77,11 +85,11 @@ export function ProstBanner() {
             testID="prost.banner.back"
             onPress={sendProst}
             accessibilityRole="button"
-            accessibilityLabel="Prost back"
+            accessibilityLabel={toastBackLabel.replace(/!$/, "")}
             hitSlop={8}
-            style={styles.backButton}
+            style={[styles.backButton, { backgroundColor: accentColor }]}
           >
-            <Text style={styles.backText}>Prost back!</Text>
+            <Text style={styles.backText}>{toastBackLabel}</Text>
           </Pressable>
         )}
       </Pressable>

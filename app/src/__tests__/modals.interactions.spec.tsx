@@ -96,10 +96,10 @@ describe("MVPModal", () => {
         featuredQuote="To love!"
       />,
     );
-    expect(screen.getByText("GROOM RECAP")).toBeTruthy();
+    expect(screen.getByText("VIP RECAP")).toBeTruthy();
     await fireEvent.press(screen.getByText("Share & Close"));
     const message = (share.mock.calls[0]![0] as any).message as string;
-    expect(message).toContain("celebrating Groom Bob");
+    expect(message).toContain("celebrating VIP Bob");
     expect(message).toContain("“To love!”");
     expect(message).not.toMatch(/\d/);
     expect(onClose).toHaveBeenCalledTimes(1);

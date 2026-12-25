@@ -1,19 +1,31 @@
 import { supabase, isSupabaseConfigured } from "./client";
 import type { BeerReaction, ReactionEmoji } from "./types";
 import { isMissingTableError } from "./helpers";
+import { fetchAllPages } from "./beers/beerQueries";
 import { logExpected } from "@/utils/logger";
 
-const ALLOWED_EMOJIS = new Set<ReactionEmoji>(["prost", "laugh", "fire", "clap"]);
+const ALLOWED_EMOJIS = new Set<ReactionEmoji>([
+  "prost",
+  "cheers",
+  "ring",
+  "crown",
+  "laugh",
+  "fire",
+  "clap",
+]);
 
 export const getReactionsByEvent = async (
   eventId: string,
 ): Promise<BeerReaction[]> => {
   if (!isSupabaseConfigured || !eventId || eventId === "local") return [];
 
-  const { data, error } = await (supabase.from("beer_reactions") as any)
-    .select("id, beer_id, event_id, user_id, emoji, created_at")
-    .eq("event_id", eventId)
-    .order("created_at", { ascending: true });
+  const { data, error } = await fetchAllPages<BeerReaction>(() =>
+    (supabase.from("beer_reactions") as any)
+      .select("id, beer_id, event_id, user_id, emoji, created_at")
+      .eq("event_id", eventId)
+      // A stable order, so that no page skips or repeats rows.
+      .order("id", { ascending: true }),
+  );
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -26,7 +38,7 @@ export const getReactionsByEvent = async (
     throw error;
   }
 
-  return (data as BeerReaction[]) || [];
+  return data;
 };
 
 export const addBeerReaction = async (

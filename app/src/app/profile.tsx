@@ -14,6 +14,7 @@ import { useBacEstimate } from "@/hooks/useBacEstimate";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { CostSummaryCard } from "@/components/features/CostSummaryCard";
+import { getDrinkMode, getEventAccent } from "@/utils/eventPresets";
 import { useProfileData } from "@/hooks/profile/useProfileData";
 import {
   ProfileAchievements,
@@ -83,6 +84,13 @@ export default function ProfileScreen() {
                 beerCount={roundBeers.length}
                 pricePerBeer={activeEvent.beer_price ?? 5.0}
                 eventName={activeEvent.name}
+                drinkPluralLabel={getDrinkMode(activeEvent.drink_mode).plural}
+                accentColor={
+                  getEventAccent(
+                    activeEvent.accent_theme,
+                    activeEvent.event_template,
+                  ).primary
+                }
               />
             </View>
           )}

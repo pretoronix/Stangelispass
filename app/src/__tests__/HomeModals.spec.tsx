@@ -18,6 +18,12 @@ jest.mock("@/components/features/InviteModal", () => ({
 jest.mock("@/components/notifications/BroadcastModal", () => ({
   BroadcastModal: jest.fn(() => null),
 }));
+jest.mock("@/components/features/polls/PollsModal", () => ({
+  PollsModal: jest.fn(() => null),
+}));
+jest.mock("@/components/features/RoundBillModal", () => ({
+  RoundBillModal: jest.fn(() => null),
+}));
 
 describe("HomeModals", () => {
   const defaultProps = {
@@ -121,5 +127,103 @@ describe("HomeModals", () => {
       <HomeModals {...defaultProps} showBroadcast={true} activeEvent={null} />,
     );
     expect(BroadcastModal).not.toHaveBeenCalled();
+  });
+
+  it("forwards JGA template, drink mode, and accent props to MVPModal, PollsModal, and StartRoundPrompt", async () => {
+    const { MVPModal } = require("@/components/features/MVPModal");
+    const { PollsModal } = require("@/components/features/polls/PollsModal");
+    const { StartRoundPrompt } = require("@/components/home/StartRoundPrompt");
+
+    const selectEventTemplate = jest.fn();
+    const selectDrinkMode = jest.fn();
+    const setAccentTheme = jest.fn();
+
+    await render(
+      <HomeModals
+        {...defaultProps}
+        showRecap={true}
+        showPolls={true}
+        setShowPolls={jest.fn()}
+        activeEvent={{
+          id: "e1",
+          name: "Sarah's JGA",
+          event_template: "bride",
+          drink_mode: "prosecco",
+          accent_theme: "rose_gold",
+        }}
+        recapEventTemplate="bride"
+        recapDrinkMode="prosecco"
+        recapAccentColor="#F2A7B5"
+        accentColor="#F2A7B5"
+        eventActions={{
+          ...defaultProps.eventActions,
+          eventTemplate: "bride",
+          selectEventTemplate,
+          drinkMode: "prosecco",
+          selectDrinkMode,
+          accentTheme: "rose_gold",
+          setAccentTheme,
+        }}
+      />,
+    );
+
+    expect(MVPModal.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        eventTemplate: "bride",
+        drinkMode: "prosecco",
+        accentColor: "#F2A7B5",
+      }),
+    );
+    expect(PollsModal.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        eventTemplate: "bride",
+        accentColor: "#F2A7B5",
+      }),
+    );
+    expect(StartRoundPrompt.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        eventTemplate: "bride",
+        onSelectEventTemplate: selectEventTemplate,
+        drinkMode: "prosecco",
+        onSelectDrinkMode: selectDrinkMode,
+        accentTheme: "rose_gold",
+        onSelectAccentTheme: setAccentTheme,
+      }),
+    );
+  });
+
+  it("renders RoundBillModal with VIP and drink unit props when showRoundBill is true", async () => {
+    const { RoundBillModal } = require("@/components/features/RoundBillModal");
+    await render(
+      <HomeModals
+        {...defaultProps}
+        showRoundBill={true}
+        setShowRoundBill={jest.fn()}
+        billCounts={[{ userId: "u1", name: "Alice", count: 2 }]}
+        vipName="Sarah"
+        vipTitle="Bride"
+        activeEvent={{
+          id: "e1",
+          name: "Sarah's JGA",
+          beer_price: 8,
+          drink_mode: "prosecco",
+          vip_user_id: "u2",
+          vip_title: "Bride",
+          accent_theme: "rose_gold",
+        }}
+      />,
+    );
+    expect(RoundBillModal.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        visible: true,
+        eventId: "e1",
+        eventName: "Sarah's JGA",
+        drinkUnit: "drinks",
+        vipUserId: "u2",
+        vipName: "Sarah",
+        vipTitle: "Bride",
+        accentColor: "#F2A7B5",
+      }),
+    );
   });
 });

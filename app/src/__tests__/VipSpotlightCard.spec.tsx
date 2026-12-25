@@ -26,7 +26,8 @@ jest.mock("@expo/vector-icons", () => {
   return { Ionicons: ({ name }: any) => <Text>{`icon:${name}`}</Text> };
 });
 jest.mock("@/services/vipSpotlight", () => ({
-  VIP_TITLE_PRESETS: ["Groom", "Bride"],
+  VIP_TITLE_PRESETS: jest.requireActual("@/services/vipSpotlight")
+    .VIP_TITLE_PRESETS,
   getVipQuotes: jest.fn(),
   addVipQuote: jest.fn(),
   deleteVipQuote: jest.fn(),
@@ -98,9 +99,25 @@ describe("VipSpotlightCard: display", () => {
 
   it("falls back to neutral texts for an unknown VIP without title", async () => {
     await renderCard({ vipUserId: "left", vipTitle: null });
-    expect(screen.getByText("GROOM")).toBeTruthy();
-    expect(screen.getByText("VIP")).toBeTruthy();
+    expect(screen.getAllByText("VIP")).toHaveLength(2);
   });
+
+  it.each([
+    ["bride", "BRIDE"],
+    ["groom", "GROOM"],
+    ["couple", "BRIDE & GROOM"],
+    ["classic", "LEGEND"],
+  ] as const)(
+    "uses template-aware default title for %s when vipTitle is missing",
+    async (eventTemplate, expectedBadge) => {
+      await renderCard({
+        vipUserId: "vip",
+        vipTitle: null,
+        eventTemplate,
+      });
+      expect(screen.getByText(expectedBadge)).toBeTruthy();
+    },
+  );
 
   it("hides quotes of blocked members and reported quotes (1.2)", async () => {
     mockHidden = { blockedUserIds: ["bob"], reportedVipQuoteIds: ["q3"] };
@@ -241,11 +258,39 @@ describe("VipSpotlightCard: organizer picker", () => {
     expect(screen.queryByText("👑 VIP Spotlight")).toBeNull();
   });
 
+  it("renders all 7 VIP title presets and applies template default in picker", async () => {
+    await renderCard({
+      canManageEvent: true,
+      vipUserId: null,
+      vipTitle: null,
+      eventTemplate: "bride",
+      accentColor: "#F2A7B5",
+    });
+    expect(
+      screen.getByText("Pin a Bride / VIP Spotlight for the night"),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("vip.pin_button"));
+
+    for (const preset of [
+      "Bride",
+      "Groom",
+      "Bride & Groom",
+      "Maid of Honor",
+      "Best Man",
+      "Birthday VIP",
+      "Legend",
+    ]) {
+      expect(screen.getByText(preset)).toBeTruthy();
+    }
+    const input = screen.getByPlaceholderText(/Custom title/);
+    expect(input.props.value).toBe("Bride");
+  });
+
   it("changes to a custom title, starting from the current one", async () => {
     await renderCard({ canManageEvent: true, vipTitle: null });
     await fireEvent.press(screen.getByTestId("vip.edit_button"));
     const input = screen.getByPlaceholderText(/Custom title/);
-    expect(input.props.value).toBe("Groom");
+    expect(input.props.value).toBe("VIP");
     await fireEvent.changeText(input, "Captain");
     await fireEvent.press(screen.getByTestId("vip.select.vip"));
     expect(s.set).toHaveBeenCalledWith(

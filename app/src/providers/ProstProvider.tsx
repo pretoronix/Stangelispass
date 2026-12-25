@@ -9,8 +9,14 @@ import React, {
 } from "react";
 import { supabase, isSupabaseConfigured } from "@/services/client";
 import { audioService } from "@/services/audio";
+import { colors } from "@/lib/theme";
 import { useApp } from "@/providers/AppProvider";
 import { useBlockedUsers } from "@/hooks/useModeration";
+import {
+  getEventAccent,
+  getEventToastConfig,
+  type DrinkModeConfig,
+} from "@/utils/eventPresets";
 import {
   PROST_BANNER_DURATION_MS,
   PROST_COOLDOWN_MS,
@@ -35,6 +41,16 @@ export interface ProstContextValue {
   isProstAvailable: boolean;
   /** Whole seconds remaining on sender cooldown (0 when ready). */
   cooldownSeconds: number;
+  /** Event-aware primary toast CTA label (e.g. "Prost!", "To the Bride!"). */
+  toastLabel: string;
+  /** Event-aware reply toast label (e.g. "Prost back!", "Cheers!"). */
+  toastBackLabel: string;
+  /** Event-aware toast emoji (e.g. "🍻", "🥂", "🍸", "🥤"). */
+  toastEmoji: string;
+  /** Event-aware Ionicons icon name for toast buttons. */
+  toastIcon: DrinkModeConfig["icon"];
+  /** Event accent primary color. */
+  accentColor: string;
   sendProst: () => void;
   dismissBanner: () => void;
 }
@@ -45,6 +61,11 @@ const DEFAULT_VALUE: ProstContextValue = {
   canSendProst: false,
   isProstAvailable: false,
   cooldownSeconds: 0,
+  toastLabel: "Prost!",
+  toastBackLabel: "Prost back!",
+  toastEmoji: "🍻",
+  toastIcon: "beer-outline",
+  accentColor: colors.primary,
   sendProst: () => {},
   dismissBanner: () => {},
 };
@@ -194,9 +215,27 @@ export function ProstProvider({ children }: { children: React.ReactNode }) {
     }
   }, [eventId, lastSentAt, showToast]);
 
+  const toastConfig = useMemo(
+    () =>
+      getEventToastConfig(activeEvent?.event_template, activeEvent?.drink_mode),
+    [activeEvent?.event_template, activeEvent?.drink_mode],
+  );
+  const accentColor = useMemo(
+    () =>
+      getEventAccent(activeEvent?.accent_theme, activeEvent?.event_template)
+        .primary,
+    [activeEvent?.accent_theme, activeEvent?.event_template],
+  );
+
   const bannerText = useMemo(
-    () => (senders.length > 0 ? formatProstBannerText(senders) : null),
-    [senders],
+    () =>
+      senders.length > 0
+        ? formatProstBannerText(senders, {
+            toastWord: toastConfig.toastWord,
+            toastVerb: toastConfig.toastVerb,
+          })
+        : null,
+    [senders, toastConfig.toastWord, toastConfig.toastVerb],
   );
 
   const canSendProst = isProstAvailable && cooldownSeconds === 0;
@@ -211,6 +250,11 @@ export function ProstProvider({ children }: { children: React.ReactNode }) {
       canSendProst,
       isProstAvailable,
       cooldownSeconds,
+      toastLabel: toastConfig.buttonLabel,
+      toastBackLabel: toastConfig.backLabel,
+      toastEmoji: toastConfig.emoji,
+      toastIcon: toastConfig.icon,
+      accentColor,
       sendProst,
       dismissBanner,
     }),
@@ -220,6 +264,11 @@ export function ProstProvider({ children }: { children: React.ReactNode }) {
       canSendProst,
       isProstAvailable,
       cooldownSeconds,
+      toastConfig.buttonLabel,
+      toastConfig.backLabel,
+      toastConfig.emoji,
+      toastConfig.icon,
+      accentColor,
       sendProst,
       dismissBanner,
     ],

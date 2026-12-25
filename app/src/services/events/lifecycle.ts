@@ -7,17 +7,30 @@ import { reportError } from "@/utils/logger";
 import { getPassExpiresAt } from "@/providers/appProviderUtils";
 import { isPaymentsUiOnly } from "@/config/payments";
 import { createUuid } from "@/utils/uuid";
+import { DEFAULT_EVENT_THEME, type EventThemeId } from "@/lib/theme";
+import {
+  DEFAULT_DRINK_MODE,
+  DEFAULT_EVENT_TEMPLATE,
+  normalizeDrinkMode,
+  normalizeEventTemplate,
+  normalizeEventTheme,
+  type DrinkMode,
+  type EventTemplateId,
+} from "@/utils/eventPresets";
 
-interface StartEventInput {
+export interface StartEventInput {
   name: string;
   userId: string;
   passType: Event["pass_type"];
   beerPrice?: number;
   /** Repeating a start with the same id never spends a second pass. */
   requestId?: string;
+  eventTemplate?: EventTemplateId;
+  drinkMode?: DrinkMode;
+  accentTheme?: EventThemeId;
 }
 
-/** Reasons of `start_round` (20261221001000_start_round.sql). */
+/** Reasons of `start_round` (20261221001000_start_round.sql / 20261225000300). */
 const START_REJECTED_MESSAGES: Record<string, string> = {
   no_credits: "NO_EVENT_CREDITS",
   not_allowed: "Only admins can start a round",
@@ -26,8 +39,21 @@ const START_REJECTED_MESSAGES: Record<string, string> = {
   invalid_name: "The round name is empty or too long",
   invalid_pass_type: "This event pass type is not available",
   invalid_price: "The beer price is not valid",
+  invalid_event_template: "This event template is not available",
+  invalid_drink_mode: "This drink profile is not available",
+  invalid_accent_theme: "This event theme is not available",
   request_used: "This round was already closed",
 };
+
+const isMissingRpcSignatureError = (error: { code?: string } | null | undefined) =>
+  error?.code === "PGRST202" || error?.code === "42883";
+
+const isMissingPresetColumnError = (
+  error: { code?: string; message?: string } | null | undefined,
+) =>
+  error?.code === "42703" ||
+  error?.code === "PGRST204" ||
+  /event_template|drink_mode|accent_theme/i.test(String(error?.message ?? ""));
 
 /** The server declined the start; repeating the same request is pointless. */
 const startRejected = (reason: string, message?: string) =>
@@ -53,17 +79,47 @@ export async function startEventInSupabase(
   }
   if (isPaymentsUiOnly()) return insertEventWithoutPass(input);
 
-  const { data, error } = await (supabase as any).rpc("start_round", {
+  const resolvedTemplate = normalizeEventTemplate(input.eventTemplate);
+  const resolvedDrinkMode = normalizeDrinkMode(input.drinkMode);
+  const resolvedAccentTheme = normalizeEventTheme(input.accentTheme);
+  const hasCustomPresets =
+    resolvedTemplate !== DEFAULT_EVENT_TEMPLATE ||
+    resolvedDrinkMode !== DEFAULT_DRINK_MODE ||
+    resolvedAccentTheme !== DEFAULT_EVENT_THEME;
+
+  const baseParams = {
     p_user_id: input.userId,
     p_name: input.name,
     p_pass_type: input.passType,
     p_request_id: input.requestId ?? createStartRequestId(),
     p_beer_price: input.beerPrice ?? null,
-  });
+  };
+
+  let data: any;
+  let error: any;
+  let usedLegacyRpcFallback = false;
+
+  if (hasCustomPresets) {
+    ({ data, error } = await (supabase as any).rpc("start_round", {
+      ...baseParams,
+      p_event_template: resolvedTemplate,
+      p_drink_mode: resolvedDrinkMode,
+      p_accent_theme: resolvedAccentTheme,
+    }));
+
+    // Older server without migration 20261225000300: retry with the 5-param
+    // signature and attach the selected presets client-side.
+    if (error && isMissingRpcSignatureError(error)) {
+      usedLegacyRpcFallback = true;
+      ({ data, error } = await (supabase as any).rpc("start_round", baseParams));
+    }
+  } else {
+    ({ data, error } = await (supabase as any).rpc("start_round", baseParams));
+  }
 
   if (error) {
     // No fallback to "spend a pass, then insert": that can lose a paid pass.
-    if (error.code === "PGRST202" || error.code === "42883") {
+    if (isMissingRpcSignatureError(error)) {
       throw startRejected(
         "unavailable",
         "The server cannot start rounds yet: migration 20261221001000 is missing.",
@@ -77,6 +133,14 @@ export async function startEventInSupabase(
       "Failed to create event: Supabase returned no data. Check database connection and migrations (start_round).",
     );
   }
+  if (usedLegacyRpcFallback) {
+    return {
+      ...(data.event as Event),
+      event_template: resolvedTemplate,
+      drink_mode: resolvedDrinkMode,
+      accent_theme: resolvedAccentTheme,
+    };
+  }
   return data.event as Event;
 }
 
@@ -86,6 +150,9 @@ async function insertEventWithoutPass({
   userId,
   passType,
   beerPrice,
+  eventTemplate,
+  drinkMode,
+  accentTheme,
 }: StartEventInput): Promise<Event> {
   let resolvedPassType: Event["pass_type"] = passType;
 
@@ -109,17 +176,51 @@ async function insertEventWithoutPass({
     }
   }
 
-  const { data, error } = await (supabase.from("events") as any)
-    .insert({
-      name,
-      created_by: userId,
-      is_active: true,
-      pass_type: resolvedPassType,
-      beer_price: beerPrice ?? 5.0,
-      expires_at: getPassExpiresAt(resolvedPassType),
-    })
-    .select()
-    .single();
+  const resolvedTemplate = normalizeEventTemplate(eventTemplate);
+  const resolvedDrinkMode = normalizeDrinkMode(drinkMode);
+  const resolvedAccentTheme = normalizeEventTheme(accentTheme);
+  const hasCustomPresets =
+    resolvedTemplate !== DEFAULT_EVENT_TEMPLATE ||
+    resolvedDrinkMode !== DEFAULT_DRINK_MODE ||
+    resolvedAccentTheme !== DEFAULT_EVENT_THEME;
+
+  const basePayload = {
+    name,
+    created_by: userId,
+    is_active: true,
+    pass_type: resolvedPassType,
+    beer_price: beerPrice ?? 5.0,
+    expires_at: getPassExpiresAt(resolvedPassType),
+  };
+
+  let data: any;
+  let error: any;
+  let usedLegacyInsertFallback = false;
+
+  if (hasCustomPresets) {
+    ({ data, error } = await (supabase.from("events") as any)
+      .insert({
+        ...basePayload,
+        event_template: resolvedTemplate,
+        drink_mode: resolvedDrinkMode,
+        accent_theme: resolvedAccentTheme,
+      })
+      .select()
+      .single());
+
+    if (error && isMissingPresetColumnError(error)) {
+      usedLegacyInsertFallback = true;
+      ({ data, error } = await (supabase.from("events") as any)
+        .insert(basePayload)
+        .select()
+        .single());
+    }
+  } else {
+    ({ data, error } = await (supabase.from("events") as any)
+      .insert(basePayload)
+      .select()
+      .single());
+  }
 
   if (error) {
     throw error;
@@ -129,6 +230,15 @@ async function insertEventWithoutPass({
     throw new Error(
       "Failed to create event: Supabase returned no data. Check database connection, migrations (beer_price), and RLS policies.",
     );
+  }
+
+  if (usedLegacyInsertFallback) {
+    return {
+      ...(data as Event),
+      event_template: resolvedTemplate,
+      drink_mode: resolvedDrinkMode,
+      accent_theme: resolvedAccentTheme,
+    };
   }
 
   return data as Event;

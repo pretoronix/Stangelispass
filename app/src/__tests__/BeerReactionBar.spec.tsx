@@ -31,7 +31,7 @@ const sample: BeerReaction[] = [
 ];
 
 describe("BeerReactionBar", () => {
-  it("renders all 4 pills, hides blocked users, and toggles on tap", async () => {
+  it("renders all 7 pills, hides blocked users, and toggles on tap", async () => {
     const onToggle = jest.fn();
     await render(
       <BeerReactionBar
@@ -39,15 +39,40 @@ describe("BeerReactionBar", () => {
         reactions={sample}
         currentUserId="u1"
         blockedUserIds={["u9"]}
+        accentColor="#F2A7B5"
         onToggle={onToggle}
       />,
     );
 
+    for (const id of [
+      "prost",
+      "cheers",
+      "ring",
+      "crown",
+      "laugh",
+      "fire",
+      "clap",
+    ]) {
+      expect(screen.getByTestId(`reactions.pill.b1.${id}`)).toBeTruthy();
+    }
+
     expect(screen.getByLabelText("Prost, 2 reactions")).toBeTruthy();
+    expect(screen.getByLabelText("React with Cheers")).toBeTruthy();
+    expect(screen.getByLabelText("React with Ring")).toBeTruthy();
+    expect(screen.getByLabelText("React with VIP")).toBeTruthy();
     expect(screen.getByLabelText("React with Fire")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("reactions.pill.b1.prost"));
     expect(onToggle).toHaveBeenCalledWith("prost", true);
+
+    await fireEvent.press(screen.getByTestId("reactions.pill.b1.cheers"));
+    expect(onToggle).toHaveBeenCalledWith("cheers", false);
+
+    await fireEvent.press(screen.getByTestId("reactions.pill.b1.ring"));
+    expect(onToggle).toHaveBeenCalledWith("ring", false);
+
+    await fireEvent.press(screen.getByTestId("reactions.pill.b1.crown"));
+    expect(onToggle).toHaveBeenCalledWith("crown", false);
 
     await fireEvent.press(screen.getByTestId("reactions.pill.b1.laugh"));
     expect(onToggle).toHaveBeenCalledWith("laugh", false);

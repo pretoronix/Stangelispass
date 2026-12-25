@@ -3,12 +3,24 @@ import { Platform, Alert, Share } from "react-native";
 import { reportError } from "@/utils/logger";
 import { buildRoundBillText } from "@/utils/roundBill";
 import { getStartFailureMessage } from "@/utils/startRound";
+import {
+  EVENT_TEMPLATES,
+  getDrinkMode,
+  normalizeEventTemplate,
+  type EventCreationOptions,
+} from "@/utils/eventPresets";
 
 interface UseHomeActionsProps {
   currentUser: any;
   activeEvent: any;
   eventPermissions: any;
-  startEvent: (name: string, type: string, beerPrice: number) => Promise<void>;
+  startEvent: (
+    name: string,
+    type: string,
+    beerPrice: number,
+    userOverride?: any,
+    options?: EventCreationOptions,
+  ) => Promise<void>;
   eventActions: any;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
@@ -44,6 +56,7 @@ export function useHomeActions({
       eventName: activeEvent.name,
       pricePerBeer: activeEvent.beer_price,
       counts: beerCounts,
+      drinkUnit: getDrinkMode(activeEvent.drink_mode).billUnit,
     });
     if (!bill) {
       Alert.alert("No Bill Yet", "Nobody has logged a beer in this round.");
@@ -80,14 +93,23 @@ export function useHomeActions({
 
   /** Resolves to true when the price prompt may close. */
   const startRound = useCallback(
-    async (beerPrice: number): Promise<boolean> => {
+    async (
+      beerPrice: number,
+      options?: EventCreationOptions,
+    ): Promise<boolean> => {
+      const templateId = normalizeEventTemplate(options?.eventTemplate);
+      const eventName = EVENT_TEMPLATES[templateId].defaultEventName;
       try {
-        await startEvent("Night Out", "day", beerPrice);
+        if (options) {
+          await startEvent(eventName, "day", beerPrice, undefined, options);
+        } else {
+          await startEvent(eventName, "day", beerPrice);
+        }
         return true;
       } catch (e) {
         if ((e as Error)?.message === "NO_EVENT_CREDITS") {
           showPassRequired(() => {
-            startRound(beerPrice).catch(() => undefined);
+            startRound(beerPrice, options).catch(() => undefined);
           });
           return true;
         }
