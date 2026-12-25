@@ -65,19 +65,31 @@ describe("StartEventModal", () => {
     await fireEvent.press(getByTestId(labels.settings.eventTemplate("groom").testID));
     expect(onChangeEventTemplate).toHaveBeenCalledWith("groom");
 
-    await fireEvent.press(getByTestId(labels.settings.eventTemplate("couple").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.eventTemplate("couple").testID),
+    );
     expect(onChangeEventTemplate).toHaveBeenCalledWith("couple");
 
-    await fireEvent.press(getByTestId(labels.settings.drinkMode("prosecco").testID));
+    await fireEvent.press(getByTestId("start_event.customize_toggle"));
+
+    await fireEvent.press(
+      getByTestId(labels.settings.drinkMode("prosecco").testID),
+    );
     expect(onChangeDrinkMode).toHaveBeenCalledWith("prosecco");
 
-    await fireEvent.press(getByTestId(labels.settings.drinkMode("cocktails").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.drinkMode("cocktails").testID),
+    );
     expect(onChangeDrinkMode).toHaveBeenCalledWith("cocktails");
 
-    await fireEvent.press(getByTestId(labels.settings.drinkMode("all_drinks").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.drinkMode("all_drinks").testID),
+    );
     expect(onChangeDrinkMode).toHaveBeenCalledWith("all_drinks");
 
-    await fireEvent.press(getByTestId(labels.settings.accentTheme("rose_gold").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.accentTheme("rose_gold").testID),
+    );
     expect(onChangeAccentTheme).toHaveBeenCalledWith("rose_gold");
 
     await fireEvent.press(
@@ -108,6 +120,7 @@ describe("StartEventModal", () => {
     expect(getByTestId("start_event.price").props.accessibilityLabel).toBe(
       "Cocktail price in CHF",
     );
+    await fireEvent.press(getByTestId("start_event.customize_toggle"));
     expect(
       getByTestId(labels.settings.accentTheme("rose_gold").testID).props
         .accessibilityState,
@@ -115,5 +128,38 @@ describe("StartEventModal", () => {
     expect(
       getByTestId(labels.settings.eventTemplate("bride").testID),
     ).toHaveStyle({ backgroundColor: EVENT_THEMES.rose_gold.primary });
+  });
+
+  it("renders inline paywall inside StartEventModal when no passes are left", async () => {
+    const onBuyEventPassAndStart = jest.fn();
+    const { getByTestId, queryByText } = await render(
+      <StartEventModal
+        visible={true}
+        eventName="Weekend Bash"
+        passType="week"
+        beerPrice="5.00"
+        passStatus={{ kind: "needs_pass" }}
+        purchase={{
+          purchasesAvailable: true,
+          eventPassPrice: "CHF 4.00",
+          lifetimePrice: "CHF 49.00",
+          productsLoading: false,
+          purchasing: null,
+          restoring: false,
+          onBuyEventPassAndStart,
+          onBuyLifetimeAndStart: jest.fn(),
+          onRestorePurchases: jest.fn(),
+        }}
+        onChangeEventName={jest.fn()}
+        onChangePassType={jest.fn()}
+        onChangeBeerPrice={jest.fn()}
+        onCancel={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+
+    expect(queryByText("Start")).toBeNull();
+    await fireEvent.press(getByTestId("start_round.buy_event_pass"));
+    expect(onBuyEventPassAndStart).toHaveBeenCalledTimes(1);
   });
 });

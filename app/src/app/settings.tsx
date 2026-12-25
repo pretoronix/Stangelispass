@@ -17,6 +17,7 @@ import {
 } from "@/hooks/settings";
 import { StartEventModal } from "@/components/settings";
 import { SettingsSections } from "@/screens/settings/SettingsSections";
+import { getRoundPassStatus } from "@/utils/startRound";
 
 export default function SettingsScreen() {
   const {
@@ -107,6 +108,57 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleBuyAndStartEvent = async (kind: "eventPass1" | "lifetime") => {
+    if (
+      typeof eventManagement.validateStartEventInputs === "function" &&
+      !eventManagement.validateStartEventInputs()
+    ) {
+      return;
+    }
+    try {
+      const outcome =
+        kind === "eventPass1"
+          ? await eventPasses.handleBuyEventPass({ silentSuccess: true })
+          : await eventPasses.handleBuyLifetime({ silentSuccess: true });
+      if (outcome?.status === "success") {
+        eventManagement.setPassRequired?.(false);
+        await eventManagement.handleStartEvent();
+      }
+    } catch (e) {
+      reportError(e instanceof Error ? e : new Error(String(e)), {
+        scope: "settings",
+        action: "buy_pass_and_start",
+      });
+      Alert.alert(
+        "Purchase Failed",
+        "Could not complete the purchase. Please try again later.",
+      );
+    }
+  };
+
+  const startEventPassStatus = eventManagement.passRequired
+    ? ({ kind: "needs_pass" } as const)
+    : getRoundPassStatus(currentUser);
+
+  const startEventPurchase = {
+    purchasesAvailable: !!eventPasses.purchasesAvailable,
+    eventPassPrice: eventPasses.eventPassPrice ?? null,
+    lifetimePrice: eventPasses.lifetimePrice ?? null,
+    productsLoading: !!eventPasses.productsLoading,
+    purchasing: eventPasses.purchasing ?? null,
+    restoring: !!eventPasses.restoring,
+    onBuyEventPassAndStart: () => {
+      void handleBuyAndStartEvent("eventPass1");
+    },
+    onBuyLifetimeAndStart: () => {
+      void handleBuyAndStartEvent("lifetime");
+    },
+    onRestorePurchases: () => {
+      void eventPasses.handleRestorePurchases?.();
+    },
+    onRetryProducts: eventPasses.retryProducts,
+  };
+
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -148,6 +200,8 @@ export default function SettingsScreen() {
         onChangeDrinkMode={eventManagement.handleSelectDrinkMode}
         accentTheme={eventManagement.newEventAccentTheme}
         onChangeAccentTheme={eventManagement.setNewEventAccentTheme}
+        passStatus={startEventPassStatus}
+        purchase={startEventPurchase}
         onCancel={() => {
           if (!eventManagement.isStarting) {
             eventManagement.setShowEventModal(false);

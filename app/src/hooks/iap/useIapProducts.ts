@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { iapService, isIapAvailable, type IapProducts } from "@/services/iap";
 import { reportError } from "@/utils/logger";
 
@@ -41,21 +41,39 @@ export function useIapProducts() {
   const available = isIapAvailable();
   const [products, setProducts] = useState<IapProducts>({});
   const [loading, setLoading] = useState(available);
+  const aliveRef = useRef(true);
+
+  const load = useCallback(
+    (forceReset: boolean) => {
+      if (!available) return;
+      if (forceReset) {
+        productsPromise = null;
+      }
+      setLoading(true);
+      loadIapProductsOnce()
+        .then((p) => {
+          if (aliveRef.current) setProducts(p);
+        })
+        .finally(() => {
+          if (aliveRef.current) setLoading(false);
+        });
+    },
+    [available],
+  );
 
   useEffect(() => {
-    if (!available) return;
-    let alive = true;
-    loadIapProductsOnce()
-      .then((p) => {
-        if (alive) setProducts(p);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+    aliveRef.current = true;
+    if (available) {
+      load(false);
+    }
     return () => {
-      alive = false;
+      aliveRef.current = false;
     };
-  }, [available]);
+  }, [available, load]);
 
-  return { products, loading, available };
+  const retry = useCallback(() => {
+    load(true);
+  }, [load]);
+
+  return { products, loading, available, retry };
 }

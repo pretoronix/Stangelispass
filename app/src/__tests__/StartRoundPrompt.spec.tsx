@@ -4,7 +4,7 @@ import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { EVENT_THEMES } from "@/lib/theme";
 import { labels } from "@/ui/labels";
 
-describe("StartRoundPrompt JGA presets", () => {
+describe("StartRoundPrompt", () => {
   const baseProps = {
     visible: true,
     asksForName: false,
@@ -19,12 +19,12 @@ describe("StartRoundPrompt JGA presets", () => {
     onCancel: jest.fn(),
   };
 
-  it("renders template, drink mode, and theme chips when handlers are provided", async () => {
+  it("renders template chips immediately and expands drink mode and theme chips on customize toggle", async () => {
     const onSelectEventTemplate = jest.fn();
     const onSelectDrinkMode = jest.fn();
     const onSelectAccentTheme = jest.fn();
 
-    const { getByTestId, getByText } = await render(
+    const { getByTestId, getByText, queryByTestId } = await render(
       <StartRoundPrompt
         {...baseProps}
         eventTemplate="classic"
@@ -39,20 +39,120 @@ describe("StartRoundPrompt JGA presets", () => {
     expect(getByText("Beer Price (CHF):")).toBeTruthy();
     expect(getByTestId("start_round.price")).toBeTruthy();
 
-    await fireEvent.press(getByTestId(labels.settings.eventTemplate("bride").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.eventTemplate("bride").testID),
+    );
     expect(onSelectEventTemplate).toHaveBeenCalledWith("bride");
 
-    await fireEvent.press(getByTestId(labels.settings.eventTemplate("groom").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.eventTemplate("groom").testID),
+    );
     expect(onSelectEventTemplate).toHaveBeenCalledWith("groom");
 
-    await fireEvent.press(getByTestId(labels.settings.eventTemplate("couple").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.eventTemplate("couple").testID),
+    );
     expect(onSelectEventTemplate).toHaveBeenCalledWith("couple");
 
-    await fireEvent.press(getByTestId(labels.settings.drinkMode("prosecco").testID));
+    // Drinks & theme are collapsed by default to keep the prompt compact
+    expect(
+      queryByTestId(labels.settings.drinkMode("prosecco").testID),
+    ).toBeNull();
+    await fireEvent.press(getByTestId("start_round.customize_toggle"));
+
+    await fireEvent.press(
+      getByTestId(labels.settings.drinkMode("prosecco").testID),
+    );
     expect(onSelectDrinkMode).toHaveBeenCalledWith("prosecco");
 
-    await fireEvent.press(getByTestId(labels.settings.accentTheme("rose_gold").testID));
+    await fireEvent.press(
+      getByTestId(labels.settings.accentTheme("rose_gold").testID),
+    );
     expect(onSelectAccentTheme).toHaveBeenCalledWith("rose_gold");
+  });
+
+  it("supports editing round name and choosing Single Event or Weekend duration", async () => {
+    const setRoundName = jest.fn();
+    const setPassType = jest.fn();
+
+    const { getByTestId } = await render(
+      <StartRoundPrompt
+        {...baseProps}
+        roundName="Night Out"
+        setRoundName={setRoundName}
+        passType="day"
+        setPassType={setPassType}
+      />,
+    );
+
+    await fireEvent.changeText(getByTestId("start_round.name"), "Max's JGA");
+    expect(setRoundName).toHaveBeenCalledWith("Max's JGA");
+
+    await fireEvent.press(getByTestId("start_round.pass_type.week"));
+    expect(setPassType).toHaveBeenCalledWith("week");
+  });
+
+  it("shows inline purchase actions and hides Start when a pass is required", async () => {
+    const onBuyEventPassAndStart = jest.fn();
+    const onBuyLifetimeAndStart = jest.fn();
+    const onRestorePurchases = jest.fn();
+
+    const { getByTestId, getByText, queryByText } = await render(
+      <StartRoundPrompt
+        {...baseProps}
+        passType="week"
+        passStatus={{ kind: "needs_pass" }}
+        purchase={{
+          purchasesAvailable: true,
+          eventPassPrice: "CHF 4.00",
+          lifetimePrice: "CHF 49.00",
+          productsLoading: false,
+          purchasing: null,
+          restoring: false,
+          onBuyEventPassAndStart,
+          onBuyLifetimeAndStart,
+          onRestorePurchases,
+        }}
+      />,
+    );
+
+    expect(getByTestId("start_round.paywall")).toBeTruthy();
+    expect(getByText(/3 days/i)).toBeTruthy();
+    expect(queryByText("Start")).toBeNull();
+
+    await fireEvent.press(getByTestId("start_round.buy_event_pass"));
+    expect(onBuyEventPassAndStart).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(getByTestId("start_round.buy_lifetime_pass"));
+    expect(onBuyLifetimeAndStart).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(getByTestId("start_round.restore_purchases"));
+    expect(onRestorePurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a retry button when StoreKit products fail to load", async () => {
+    const onRetryProducts = jest.fn();
+    const { getByTestId } = await render(
+      <StartRoundPrompt
+        {...baseProps}
+        passStatus={{ kind: "needs_pass" }}
+        purchase={{
+          purchasesAvailable: true,
+          eventPassPrice: null,
+          lifetimePrice: null,
+          productsLoading: false,
+          purchasing: null,
+          restoring: false,
+          onBuyEventPassAndStart: jest.fn(),
+          onBuyLifetimeAndStart: jest.fn(),
+          onRestorePurchases: jest.fn(),
+          onRetryProducts,
+        }}
+      />,
+    );
+
+    await fireEvent.press(getByTestId("start_round.retry_products"));
+    expect(onRetryProducts).toHaveBeenCalledTimes(1);
   });
 
   it("updates price label and accent highlight for prosecco / rose_gold", async () => {
@@ -78,7 +178,7 @@ describe("StartRoundPrompt JGA presets", () => {
     ).toHaveStyle({ backgroundColor: EVENT_THEMES.rose_gold.primary });
   });
 
-  it("hides preset chips when joining an existing event", async () => {
+  it("hides preset chips and customize toggle when joining an existing event", async () => {
     const { queryByTestId } = await render(
       <StartRoundPrompt
         {...baseProps}
@@ -93,8 +193,9 @@ describe("StartRoundPrompt JGA presets", () => {
       />,
     );
 
-    expect(queryByTestId(labels.settings.eventTemplate("bride").testID)).toBeNull();
-    expect(queryByTestId(labels.settings.drinkMode("prosecco").testID)).toBeNull();
-    expect(queryByTestId(labels.settings.accentTheme("rose_gold").testID)).toBeNull();
+    expect(
+      queryByTestId(labels.settings.eventTemplate("bride").testID),
+    ).toBeNull();
+    expect(queryByTestId("start_round.customize_toggle")).toBeNull();
   });
 });

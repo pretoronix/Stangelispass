@@ -208,10 +208,6 @@ export const useAppProviderState = (): AppContextType => {
     ) => {
       const actingUser = userOverride ?? currentUser;
       if (!actingUser) throw new Error("No current user selected");
-      const canManage = userOverride
-        ? !!userOverride.is_admin
-        : eventPermissions.canManageEvent;
-      if (!canManage) throw new Error("Only admins can start a round");
 
       // A start stays pending until the server confirms it. Repeating it (lost
       // response, double tap) uses the same request id, so it cannot cost a
@@ -277,7 +273,6 @@ export const useAppProviderState = (): AppContextType => {
     },
     [
       currentUser,
-      eventPermissions.canManageEvent,
       refreshUsers,
       startEventMutation,
       queryClient,

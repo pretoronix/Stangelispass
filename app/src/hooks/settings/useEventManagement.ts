@@ -103,7 +103,20 @@ export const useEventManagement = ({
   const [newEventAccentTheme, setNewEventAccentTheme] =
     useState<EventThemeId>(DEFAULT_EVENT_THEME);
   const [isStarting, setIsStarting] = useState(false);
+  const [passRequired, setPassRequired] = useState(false);
   const startingRef = useRef(false);
+
+  const handleSetShowEventModal = useCallback((visible: boolean) => {
+    setPassRequired(false);
+    if (visible) {
+      setNewEventName((prev) =>
+        prev.trim()
+          ? prev
+          : EVENT_TEMPLATES[DEFAULT_EVENT_TEMPLATE].defaultEventName,
+      );
+    }
+    setShowEventModal(visible);
+  }, []);
 
   const handleSelectEventTemplate = useCallback(
     (templateId: EventTemplateId) => {
@@ -145,25 +158,26 @@ export const useEventManagement = ({
     return users.filter((user) => !currentMemberIds.has(user.id));
   }, [activeEvent, eventMembers, users]);
 
-  const handleStartEvent = useCallback(async () => {
-    if (startingRef.current) return;
+  const validateStartEventInputs = useCallback((): boolean => {
     if (!currentUser) {
       Alert.alert("No User", "Select a user before starting a new event.");
-      return;
-    }
-    if (!eventPermissions.canManageEvent) {
-      Alert.alert("Not Authorized", "Only admins can start new events.");
-      return;
+      return false;
     }
     if (!newEventName.trim()) {
       Alert.alert("Error", "Enter a name for the event.");
-      return;
+      return false;
     }
-    const beerPrice = parseBeerPrice(newEventBeerPrice);
-    if (beerPrice === null) {
+    if (parseBeerPrice(newEventBeerPrice) === null) {
       Alert.alert("Invalid Price", INVALID_BEER_PRICE_MESSAGE);
-      return;
+      return false;
     }
+    return true;
+  }, [currentUser, newEventBeerPrice, newEventName]);
+
+  const handleStartEvent = useCallback(async () => {
+    if (startingRef.current) return;
+    if (!validateStartEventInputs() || !currentUser) return;
+    const beerPrice = parseBeerPrice(newEventBeerPrice) as number;
 
     startingRef.current = true;
     setIsStarting(true);
@@ -224,6 +238,7 @@ export const useEventManagement = ({
       setNewEventTemplate(DEFAULT_EVENT_TEMPLATE);
       setNewEventDrinkMode(DEFAULT_DRINK_MODE);
       setNewEventAccentTheme(DEFAULT_EVENT_THEME);
+      setPassRequired(false);
       setShowEventModal(false);
 
       // Only after the new round exists: a declined start keeps the old one.
@@ -250,10 +265,11 @@ export const useEventManagement = ({
       Alert.alert("Event Started", "A new event is now active.");
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
+        setPassRequired(true);
         Alert.alert(
           "Event Pass Required",
           isIapAvailable()
-            ? "You have no event passes left. Buy one in the Current Tier card above to start a round."
+            ? "You have no event passes left. Buy one below to start a round."
             : getNoEventCreditsMessage(false),
         );
         return;
@@ -284,6 +300,7 @@ export const useEventManagement = ({
     newEventAccentTheme,
     queryClient,
     startEvent,
+    validateStartEventInputs,
   ]);
 
   const handleResetEventData = useCallback(() => {
@@ -462,7 +479,9 @@ export const useEventManagement = ({
 
   return {
     showEventModal,
-    setShowEventModal,
+    setShowEventModal: handleSetShowEventModal,
+    passRequired,
+    setPassRequired,
     newEventName,
     setNewEventName,
     newEventPassType,
@@ -478,6 +497,7 @@ export const useEventManagement = ({
     newEventAccentTheme,
     setNewEventAccentTheme,
     isStarting,
+    validateStartEventInputs,
     availableUsersForEvent,
     handleStartEvent,
     handleResetEventData,

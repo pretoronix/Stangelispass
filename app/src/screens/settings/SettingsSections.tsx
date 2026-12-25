@@ -175,6 +175,7 @@ export function SettingsSections({
           onBuyEventPass={eventPasses.handleBuyEventPass}
           onBuyLifetime={eventPasses.handleBuyLifetime}
           onRestorePurchases={eventPasses.handleRestorePurchases}
+          onRetryProducts={eventPasses.retryProducts}
         />
       </View>
 

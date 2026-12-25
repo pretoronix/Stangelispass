@@ -11,15 +11,28 @@ interface UseIapPurchasesProps {
   refreshUsers: () => Promise<void>;
 }
 
+export interface BuyOptions {
+  /** Skip the standalone success alert when the caller continues right away (e.g. starting a round). */
+  silentSuccess?: boolean;
+}
+
 /** Purchase / restore actions with user feedback, for Home and Settings. */
 export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesProps) {
-  const { products, loading: productsLoading, available } = useIapProducts();
+  const {
+    products,
+    loading: productsLoading,
+    available,
+    retry: retryProducts,
+  } = useIapProducts();
   const [purchasing, setPurchasing] = useState<IapProductKey | null>(null);
   const [restoring, setRestoring] = useState(false);
   const inFlightRef = useRef(false);
 
   const buy = useCallback(
-    async (key: IapProductKey): Promise<PurchaseOutcome | null> => {
+    async (
+      key: IapProductKey,
+      options?: BuyOptions,
+    ): Promise<PurchaseOutcome | null> => {
       if (inFlightRef.current) return null;
       if (!currentUser) {
         Alert.alert("Select User", "Please select a profile before purchasing.");
@@ -30,7 +43,9 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
       try {
         const outcome = await iapService.purchase(key, currentUser.id);
         if (outcome.status === "success") await refreshUsers().catch(() => undefined);
-        alertPurchaseOutcome(outcome);
+        if (!(options?.silentSuccess && outcome.status === "success")) {
+          alertPurchaseOutcome(outcome);
+        }
         return outcome;
       } finally {
         inFlightRef.current = false;
@@ -61,5 +76,14 @@ export function useIapPurchases({ currentUser, refreshUsers }: UseIapPurchasesPr
     }
   }, [currentUser, refreshUsers]);
 
-  return { available, products, productsLoading, purchasing, restoring, buy, restore };
+  return {
+    available,
+    products,
+    productsLoading,
+    retryProducts,
+    purchasing,
+    restoring,
+    buy,
+    restore,
+  };
 }

@@ -9,6 +9,7 @@ import {
   DRINK_MODES,
   DRINK_MODE_LIST,
   EVENT_TEMPLATES,
+  isDefaultTemplateName,
   type DrinkMode,
   type EventCreationOptions,
   type EventTemplateId,
@@ -20,13 +21,21 @@ import {
   INVALID_BEER_PRICE_MESSAGE,
   parseBeerPrice,
 } from "@/utils/startRound";
+import type { PassType } from "@/utils/settings/settingsConstants";
 import { getNameErrorMessage } from "@/utils/userName";
 
 type PendingAction = "start_round" | "join_event";
+
+export interface StartRoundMeta {
+  name?: string;
+  passType?: PassType;
+}
+
 /** Starts the round; resolves to true when the prompt may close. */
 export type PriceSubmit = (
   beerPrice: number,
   options?: EventCreationOptions,
+  meta?: StartRoundMeta,
 ) => Promise<boolean>;
 
 const isDefaultDrinkPrice = (price: string): boolean => {
@@ -51,6 +60,10 @@ export function useEventActions(
 ) {
   const [showStartRoundPrompt, setShowStartRoundPrompt] = useState(false);
   const [startRoundName, setStartRoundName] = useState("");
+  const [roundName, setRoundName] = useState(
+    EVENT_TEMPLATES[DEFAULT_EVENT_TEMPLATE].defaultEventName,
+  );
+  const [passType, setPassType] = useState<PassType>("day");
   const [beerPrice, setBeerPrice] = useState(DEFAULT_BEER_PRICE_INPUT);
   const [eventTemplate, setEventTemplate] = useState<EventTemplateId>(
     DEFAULT_EVENT_TEMPLATE,
@@ -65,16 +78,20 @@ export function useEventActions(
     string | undefined
   >(undefined);
   const [promptSubmitting, setPromptSubmitting] = useState(false);
-  // Set while the prompt only asks a signed-in organizer for the price.
+  const [passRequiredInPrompt, setPassRequiredInPrompt] = useState(false);
+  // Set while the prompt only asks a signed-in user for round settings.
   const [priceSubmit, setPriceSubmit] = useState<PriceSubmit | null>(null);
   // Profile created by an earlier try of this prompt; creating it again would
   // fail as a duplicate.
   const createdUser = useRef<User | null>(null);
 
   const resetEventPresets = () => {
+    setRoundName(EVENT_TEMPLATES[DEFAULT_EVENT_TEMPLATE].defaultEventName);
+    setPassType("day");
     setEventTemplate(DEFAULT_EVENT_TEMPLATE);
     setDrinkMode(DEFAULT_DRINK_MODE);
     setAccentTheme(DEFAULT_EVENT_THEME);
+    setPassRequiredInPrompt(false);
   };
 
   const selectEventTemplate = (templateId: EventTemplateId) => {
@@ -82,6 +99,9 @@ export function useEventActions(
     setEventTemplate(templateId);
     setDrinkMode(template.defaultDrinkMode);
     setAccentTheme(template.defaultTheme);
+    if (!roundName.trim() || isDefaultTemplateName(roundName)) {
+      setRoundName(template.defaultEventName);
+    }
     if (isDefaultDrinkPrice(beerPrice)) {
       setBeerPrice(DRINK_MODES[template.defaultDrinkMode].defaultPriceInput);
     }
@@ -119,6 +139,22 @@ export function useEventActions(
     setShowStartRoundPrompt(true);
   };
 
+  const validateStartInputs = (): boolean => {
+    const cleanName = startRoundName.trim();
+    if (!cleanName && !priceSubmit) {
+      Alert.alert("Name Required", "Please enter your name.");
+      return false;
+    }
+    if (pendingAction === "start_round") {
+      const price = parseBeerPrice(beerPrice);
+      if (price === null) {
+        Alert.alert("Invalid Price", INVALID_BEER_PRICE_MESSAGE);
+        return false;
+      }
+    }
+    return true;
+  };
+
   const submitNamePrompt = async () => {
     const cleanName = startRoundName.trim();
     if ((!cleanName && !priceSubmit) || promptSubmitting) return;
@@ -138,12 +174,25 @@ export function useEventActions(
       ? { eventTemplate, drinkMode, accentTheme }
       : undefined;
 
+    const defaultName = EVENT_TEMPLATES[eventTemplate].defaultEventName;
+    const resolvedRoundName = roundName.trim() || defaultName;
+    const hasCustomMeta =
+      resolvedRoundName !== defaultName || passType !== "day";
+    const meta: StartRoundMeta | undefined = hasCustomMeta
+      ? { name: resolvedRoundName, passType }
+      : undefined;
+
     setPromptSubmitting(true);
     try {
       if (priceSubmit) {
-        const closed = creationOptions
-          ? await priceSubmit(price as number, creationOptions)
-          : await priceSubmit(price as number);
+        let closed: boolean;
+        if (meta) {
+          closed = await priceSubmit(price as number, creationOptions, meta);
+        } else if (creationOptions) {
+          closed = await priceSubmit(price as number, creationOptions);
+        } else {
+          closed = await priceSubmit(price as number);
+        }
         if (closed) {
           setShowStartRoundPrompt(false);
           setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
@@ -164,21 +213,16 @@ export function useEventActions(
       createdUser.current = user;
       await setCurrentUser(user);
       if (pendingAction === "start_round") {
-        if (!user.is_admin) {
-          Alert.alert("Admin Required", "Only an admin can start a round.");
-          return;
-        }
-        const eventName = EVENT_TEMPLATES[eventTemplate].defaultEventName;
         if (creationOptions) {
           await startEvent(
-            eventName,
-            "day",
+            resolvedRoundName,
+            passType,
             price as number,
             user,
             creationOptions,
           );
         } else {
-          await startEvent(eventName, "day", price as number, user);
+          await startEvent(resolvedRoundName, passType, price as number, user);
         }
       } else {
         if (pendingJoinEventId) {
@@ -211,6 +255,7 @@ export function useEventActions(
       refresh();
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
+        setPassRequiredInPrompt(true);
         if (onNoEventCredits) {
           onNoEventCredits();
         } else {
@@ -248,6 +293,10 @@ export function useEventActions(
     setShowStartRoundPrompt,
     startRoundName,
     setStartRoundName,
+    roundName,
+    setRoundName,
+    passType,
+    setPassType,
     beerPrice,
     setBeerPrice,
     eventTemplate,
@@ -259,9 +308,12 @@ export function useEventActions(
     pendingAction,
     pendingJoinEventName,
     promptSubmitting,
+    passRequiredInPrompt,
+    setPassRequiredInPrompt,
     asksForName: !priceSubmit,
     openNamePrompt,
     openPricePrompt,
+    validateStartInputs,
     submitNamePrompt,
   };
 }

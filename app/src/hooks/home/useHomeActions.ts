@@ -3,6 +3,7 @@ import { Platform, Alert, Share } from "react-native";
 import { reportError } from "@/utils/logger";
 import { buildRoundBillText } from "@/utils/roundBill";
 import { getStartFailureMessage } from "@/utils/startRound";
+import type { StartRoundMeta } from "@/hooks/home/useEventActions";
 import {
   EVENT_TEMPLATES,
   getDrinkMode,
@@ -24,7 +25,7 @@ interface UseHomeActionsProps {
   eventActions: any;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
-  showAdminRequired: (msg: string) => void;
+  showAdminRequired?: (msg: string) => void;
   showNoActiveRound: (msg: string) => void;
   /** Paywall; `retry` re-runs the action after a successful purchase. */
   showPassRequired: (retry: () => void) => void;
@@ -33,12 +34,10 @@ interface UseHomeActionsProps {
 export function useHomeActions({
   currentUser,
   activeEvent,
-  eventPermissions,
   startEvent,
   eventActions,
   beerCounts,
   selectRandomPayer,
-  showAdminRequired,
   showNoActiveRound,
   showPassRequired,
 }: UseHomeActionsProps) {
@@ -91,25 +90,32 @@ export function useHomeActions({
     }
   }, [activeEvent, beerCounts, showNoActiveRound]);
 
-  /** Resolves to true when the price prompt may close. */
+  /** Resolves to true when the start prompt may close. */
   const startRound = useCallback(
     async (
       beerPrice: number,
       options?: EventCreationOptions,
+      meta?: StartRoundMeta,
     ): Promise<boolean> => {
       const templateId = normalizeEventTemplate(options?.eventTemplate);
-      const eventName = EVENT_TEMPLATES[templateId].defaultEventName;
+      const eventName =
+        meta?.name?.trim() || EVENT_TEMPLATES[templateId].defaultEventName;
+      const passType = meta?.passType ?? "day";
       try {
         if (options) {
-          await startEvent(eventName, "day", beerPrice, undefined, options);
+          await startEvent(eventName, passType, beerPrice, undefined, options);
         } else {
-          await startEvent(eventName, "day", beerPrice);
+          await startEvent(eventName, passType, beerPrice);
         }
         return true;
       } catch (e) {
         if ((e as Error)?.message === "NO_EVENT_CREDITS") {
+          if (typeof eventActions?.setPassRequiredInPrompt === "function") {
+            eventActions.setPassRequiredInPrompt(true);
+            return false;
+          }
           showPassRequired(() => {
-            startRound(beerPrice, options).catch(() => undefined);
+            startRound(beerPrice, options, meta).catch(() => undefined);
           });
           return true;
         }
@@ -120,7 +126,7 @@ export function useHomeActions({
         return false;
       }
     },
-    [startEvent, showPassRequired],
+    [eventActions, startEvent, showPassRequired],
   );
 
   const handleStartRound = useCallback(() => {
@@ -128,18 +134,8 @@ export function useHomeActions({
       eventActions.openNamePrompt("start_round");
       return;
     }
-    if (!eventPermissions.canManageEvent) {
-      showAdminRequired("Only admins can start a round and invite others.");
-      return;
-    }
     eventActions.openPricePrompt(startRound);
-  }, [
-    currentUser,
-    eventActions,
-    eventPermissions.canManageEvent,
-    showAdminRequired,
-    startRound,
-  ]);
+  }, [currentUser, eventActions, startRound]);
 
   return {
     handleWhoPays,

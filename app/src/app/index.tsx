@@ -28,6 +28,9 @@ import { useEventActions } from "@/hooks/home/useEventActions";
 import { useExportData } from "@/hooks/home/useExportData";
 import { useHomeStats } from "@/hooks/home/useHomeStats";
 import { usePassPaywall } from "@/hooks/home/usePassPaywall";
+import { useIapPurchases } from "@/hooks/iap/useIapPurchases";
+import type { IapProductKey } from "@/services/iap";
+import { reportError } from "@/utils/logger";
 
 // Extracted components
 import { HomeHeader } from "@/components/home/HomeHeader";
@@ -68,6 +71,7 @@ export default function HomeScreen() {
   } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
+  const iap = useIapPurchases({ currentUser, refreshUsers });
 
   // Business logic & data hooks
   const {
@@ -163,7 +167,58 @@ export default function HomeScreen() {
     setCurrentUser,
     startEvent as any,
     refresh,
+    () => undefined,
   );
+
+  const handleBuyPassAndStart = async (product: IapProductKey) => {
+    if (
+      typeof eventActions.validateStartInputs === "function" &&
+      !eventActions.validateStartInputs()
+    ) {
+      return;
+    }
+    try {
+      const outcome = await iap.buy(product, { silentSuccess: true });
+      if (outcome?.status === "success") {
+        eventActions.setPassRequiredInPrompt?.(false);
+        await eventActions.submitNamePrompt();
+      }
+    } catch (e) {
+      reportError(e instanceof Error ? e : new Error(String(e)), {
+        scope: "home_screen",
+        action: "buy_pass_and_start",
+      });
+      Alert.alert(
+        "Purchase Failed",
+        "Could not complete the purchase. Please try again later.",
+      );
+    }
+  };
+
+  const handleOpenPromoSettings = () => {
+    eventActions.setShowStartRoundPrompt(false);
+    require("expo-router").router.push("/settings");
+  };
+
+  const startRoundPurchase = {
+    purchasesAvailable: iap.available,
+    eventPassPrice: iap.products.eventPass1?.displayPrice ?? null,
+    lifetimePrice: iap.products.lifetime?.displayPrice ?? null,
+    productsLoading: iap.productsLoading,
+    purchasing: iap.purchasing,
+    restoring: iap.restoring,
+    onBuyEventPassAndStart: () => {
+      void handleBuyPassAndStart("eventPass1");
+    },
+    onBuyLifetimeAndStart: () => {
+      void handleBuyPassAndStart("lifetime");
+    },
+    onRestorePurchases: () => {
+      void iap.restore();
+    },
+    onRetryProducts: iap.retryProducts,
+    onOpenPromoSettings: handleOpenPromoSettings,
+  };
   const { handleExportData } = useExportData();
   const { handleScan } = useScanHandler(
     currentUser,
@@ -264,6 +319,7 @@ export default function HomeScreen() {
         eventActions={eventActions}
         activeEvent={activeEvent}
         currentUser={currentUser}
+        startRoundPurchase={startRoundPurchase}
         showInvite={showInvite}
         setShowInvite={setShowInvite}
         showBroadcast={showBroadcast}

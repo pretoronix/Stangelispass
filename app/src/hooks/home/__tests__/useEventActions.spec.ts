@@ -53,7 +53,7 @@ describe("useEventActions", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("blocks start_round when user is not admin", async () => {
+  it("allows a newly created non-admin profile owner to start a round", async () => {
     (addUser as jest.Mock).mockResolvedValueOnce({
       id: "u2",
       name: "NoAdmin",
@@ -71,14 +71,25 @@ describe("useEventActions", () => {
     await act(() => {
       result.current.openNamePrompt("start_round");
       result.current.setStartRoundName("NoAdmin");
+      result.current.setRoundName("Max's JGA");
+      result.current.setPassType("week");
     });
 
     await act(async () => {
       await result.current.submitNamePrompt();
     });
 
-    expect(alertSpy).toHaveBeenCalledWith("Admin Required", expect.any(String));
-    expect(startEvent).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalledWith(
+      "Admin Required",
+      expect.anything(),
+    );
+    expect(startEvent).toHaveBeenCalledWith(
+      "Max's JGA",
+      "week",
+      5,
+      expect.objectContaining({ id: "u2", is_admin: false }),
+    );
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("blocks start_round when price is invalid", async () => {
@@ -238,6 +249,7 @@ describe("useEventActions", () => {
       await result.current.submitNamePrompt();
     });
     expect(onNoEventCredits).toHaveBeenCalledTimes(1);
+    expect(result.current.passRequiredInPrompt).toBe(true);
 
     const { result: fallback } = await renderHook(() =>
       useEventActions(jest.fn(), startEvent, jest.fn()),

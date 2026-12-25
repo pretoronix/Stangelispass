@@ -164,8 +164,14 @@ export const useEventPasses = ({
   // verify-iap-purchase edge function, never by the client.
   const iap = useIapPurchases({ currentUser, refreshUsers });
   const { buy } = iap;
-  const handleBuyEventPass = useCallback(() => buy("eventPass1"), [buy]);
-  const handleBuyLifetime = useCallback(() => buy("lifetime"), [buy]);
+  const handleBuyEventPass = useCallback(
+    (options?: { silentSuccess?: boolean }) => buy("eventPass1", options),
+    [buy],
+  );
+  const handleBuyLifetime = useCallback(
+    (options?: { silentSuccess?: boolean }) => buy("lifetime", options),
+    [buy],
+  );
 
   const handleConsumeForStart = useCallback(async () => {
     if (!currentUser) return { ok: false, reason: "no_user" as const };
@@ -191,6 +197,7 @@ export const useEventPasses = ({
     eventPassPrice: iap.products.eventPass1?.displayPrice ?? null,
     lifetimePrice: iap.products.lifetime?.displayPrice ?? null,
     productsLoading: iap.productsLoading,
+    retryProducts: iap.retryProducts,
     purchasing: iap.purchasing,
     restoring: iap.restoring,
     handleBuyEventPass,

@@ -96,8 +96,28 @@ describe("products", () => {
   it("are not requested where purchases are unavailable", async () => {
     mocked(isIapAvailable).mockReturnValue(false);
     const { result } = await renderHook(() => useIapProducts());
-    expect(result.current).toEqual({ products: {}, loading: false, available: false });
+    expect(result.current).toEqual({
+      products: {},
+      loading: false,
+      available: false,
+      retry: expect.any(Function),
+    });
     expect(iapService.loadProducts).not.toHaveBeenCalled();
+  });
+
+  it("reloads StoreKit products when retry() is called after an error", async () => {
+    mocked(iapService.loadProducts)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(products);
+    const { result } = await renderHook(() => useIapProducts());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.products).toEqual({});
+
+    await act(async () => {
+      result.current.retry();
+    });
+    await waitFor(() => expect(result.current.products).toEqual(products));
+    expect(iapService.loadProducts).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -139,6 +159,23 @@ describe("useIapPurchases", () => {
     expect(refreshUsers).toHaveBeenCalledTimes(1);
     expect(alertSpy.mock.calls[0]?.[0]).toBe("Lifetime Pass Unlocked");
     expect(result.current.purchasing).toBeNull();
+  });
+
+  it("suppresses the standalone success alert when silentSuccess is true", async () => {
+    mocked(iapService.purchase).mockResolvedValue({
+      status: "success",
+      product: "eventPass1",
+      grant: "granted",
+    });
+    const { result, refreshUsers } = await setup();
+    await act(async () => {
+      const outcome = await result.current.buy("eventPass1", {
+        silentSuccess: true,
+      });
+      expect(outcome?.status).toBe("success");
+    });
+    expect(refreshUsers).toHaveBeenCalledTimes(1);
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it("does not refresh after an unsuccessful purchase", async () => {

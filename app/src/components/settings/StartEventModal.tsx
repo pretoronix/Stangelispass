@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Modal,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import {
   colors,
   spacing,
@@ -19,6 +20,10 @@ import {
 } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { KeyboardOverlay } from "@/components/ui/KeyboardOverlay";
+import {
+  RoundPassSection,
+  type RoundPassPurchaseOptions,
+} from "@/components/features/RoundPassSection";
 import { labels } from "@/ui/labels";
 import {
   DEFAULT_DRINK_MODE,
@@ -35,6 +40,7 @@ import {
   PASS_TYPE_DURATIONS_DAYS,
   PassType,
 } from "@/utils/settings/settingsConstants";
+import type { RoundPassStatus } from "@/utils/startRound";
 
 export interface StartEventModalProps {
   visible: boolean;
@@ -50,6 +56,8 @@ export interface StartEventModalProps {
   onChangeDrinkMode?: (mode: DrinkMode) => void;
   accentTheme?: EventThemeId;
   onChangeAccentTheme?: (theme: EventThemeId) => void;
+  passStatus?: RoundPassStatus;
+  purchase?: RoundPassPurchaseOptions;
   starting?: boolean;
   onCancel: () => void;
   onStart: () => void;
@@ -69,23 +77,36 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
   onChangeDrinkMode,
   accentTheme = DEFAULT_EVENT_THEME,
   onChangeAccentTheme,
+  passStatus = { kind: "unknown" },
+  purchase,
   starting = false,
   onCancel,
   onStart,
 }) => {
+  const [showCustomize, setShowCustomize] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setShowCustomize(false);
+    }
+  }, [visible]);
+
   const safePassType = passType ?? "day";
   const durationDays = PASS_TYPE_DURATIONS_DAYS[safePassType];
   const durationLabel = durationDays === 1 ? "1 day" : `${durationDays} days`;
-  const benefitsLabel = "Unlimited features for this event";
   const activeDrinkMode = getDrinkMode(drinkMode);
   const accent = getEventAccentPalette(accentTheme);
+  const isBusy = starting || !!purchase?.purchasing || !!purchase?.restoring;
+  const needsPassInline = passStatus.kind === "needs_pass" && !!purchase;
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!isBusy) onCancel();
+      }}
     >
       <KeyboardOverlay style={styles.modalOverlay}>
         <View style={styles.modalCard}>
@@ -95,6 +116,16 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
             contentContainerStyle={styles.scrollContent}
           >
             <Text style={styles.modalTitle}>Start New Event</Text>
+
+            <Text style={styles.inputLabel}>Round Name</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Event name..."
+              placeholderTextColor={colors.textMuted}
+              value={eventName}
+              onChangeText={onChangeEventName}
+              maxLength={120}
+            />
 
             <Text style={styles.sectionLabel}>Occasion</Text>
             <View style={styles.chipWrap}>
@@ -123,110 +154,14 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
                         active && styles.chipTextActive,
                       ]}
                     >
-                      {`${template.emoji} ${template.label}`}
+                      {`${template.emoji} ${template.shortLabel}`}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            <Text style={styles.sectionLabel}>Drink Profile</Text>
-            <View style={styles.chipWrap}>
-              {DRINK_MODE_LIST.map((mode) => {
-                const active = drinkMode === mode.id;
-                const a11y = labels.settings.drinkMode(mode.id);
-                const chipLabel =
-                  mode.id === "all_drinks" ? mode.shortLabel : mode.label;
-                return (
-                  <Pressable
-                    key={mode.id}
-                    testID={a11y.testID}
-                    accessibilityLabel={a11y.accessibilityLabel}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => onChangeDrinkMode?.(mode.id)}
-                    style={[
-                      styles.chip,
-                      active && {
-                        backgroundColor: accent.primary,
-                        borderColor: accent.primary,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        active && styles.chipTextActive,
-                      ]}
-                    >
-                      {`${mode.emoji} ${chipLabel}`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.sectionLabel}>Accent Theme</Text>
-            <View style={styles.chipWrap}>
-              {EVENT_THEME_LIST.map((theme) => {
-                const active = accentTheme === theme.id;
-                const a11y = labels.settings.accentTheme(theme.id);
-                return (
-                  <Pressable
-                    key={theme.id}
-                    testID={a11y.testID}
-                    accessibilityLabel={a11y.accessibilityLabel}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => onChangeAccentTheme?.(theme.id)}
-                    style={[
-                      styles.chip,
-                      styles.themeChip,
-                      active && {
-                        backgroundColor: accent.primary,
-                        borderColor: accent.primary,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.swatchDot,
-                        { backgroundColor: theme.primary },
-                        active && styles.swatchDotActive,
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.chipText,
-                        active && styles.chipTextActive,
-                      ]}
-                    >
-                      {theme.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Event name..."
-              placeholderTextColor={colors.textMuted}
-              value={eventName}
-              onChangeText={onChangeEventName}
-              maxLength={120}
-            />
-            <Text style={styles.inputLabel}>{activeDrinkMode.priceLabel}</Text>
-            <TextInput
-              testID="start_event.price"
-              accessibilityLabel={activeDrinkMode.priceAccessibilityLabel}
-              style={styles.input}
-              placeholder={activeDrinkMode.defaultPriceInput}
-              placeholderTextColor={colors.textMuted}
-              value={beerPrice}
-              onChangeText={onChangeBeerPrice}
-              keyboardType="decimal-pad"
-            />
+            <Text style={styles.sectionLabel}>Duration</Text>
             <View style={styles.passTypeRow}>
               {PASS_TYPES.map((type) => (
                 <Pressable
@@ -248,24 +183,146 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.passTypeHint}>
-              {/* No hardcoded price: passes are sold via the App Store (Settings). */}
-              {`${benefitsLabel} · ${durationLabel} · uses 1 event pass`}
-            </Text>
+
+            <Text style={styles.inputLabel}>{activeDrinkMode.priceLabel}</Text>
+            <TextInput
+              testID="start_event.price"
+              accessibilityLabel={activeDrinkMode.priceAccessibilityLabel}
+              style={styles.input}
+              placeholder={activeDrinkMode.defaultPriceInput}
+              placeholderTextColor={colors.textMuted}
+              value={beerPrice}
+              onChangeText={onChangeBeerPrice}
+              keyboardType="decimal-pad"
+            />
+
+            <View style={styles.customizeSection}>
+              <Pressable
+                testID="start_event.customize_toggle"
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showCustomize }}
+                onPress={() => setShowCustomize((prev) => !prev)}
+                style={styles.customizeToggle}
+              >
+                <Text style={styles.customizeSummary}>
+                  {`Drinks & Theme: ${activeDrinkMode.emoji} ${activeDrinkMode.shortLabel} · ${accent.label}`}
+                </Text>
+                <Ionicons
+                  name={showCustomize ? "chevron-up" : "chevron-down"}
+                  size={16}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+              {showCustomize && (
+                <View style={styles.customizeBody}>
+                  <Text style={styles.sectionLabel}>Drink Profile</Text>
+                  <View style={styles.chipWrap}>
+                    {DRINK_MODE_LIST.map((mode) => {
+                      const active = drinkMode === mode.id;
+                      const a11y = labels.settings.drinkMode(mode.id);
+                      const chipLabel =
+                        mode.id === "all_drinks" ? mode.shortLabel : mode.label;
+                      return (
+                        <Pressable
+                          key={mode.id}
+                          testID={a11y.testID}
+                          accessibilityLabel={a11y.accessibilityLabel}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => onChangeDrinkMode?.(mode.id)}
+                          style={[
+                            styles.chip,
+                            active && {
+                              backgroundColor: accent.primary,
+                              borderColor: accent.primary,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {`${mode.emoji} ${chipLabel}`}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.sectionLabel}>Accent Theme</Text>
+                  <View style={styles.chipWrap}>
+                    {EVENT_THEME_LIST.map((theme) => {
+                      const active = accentTheme === theme.id;
+                      const a11y = labels.settings.accentTheme(theme.id);
+                      return (
+                        <Pressable
+                          key={theme.id}
+                          testID={a11y.testID}
+                          accessibilityLabel={a11y.accessibilityLabel}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => onChangeAccentTheme?.(theme.id)}
+                          style={[
+                            styles.chip,
+                            styles.themeChip,
+                            active && {
+                              backgroundColor: accent.primary,
+                              borderColor: accent.primary,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.swatchDot,
+                              { backgroundColor: theme.primary },
+                              active && styles.swatchDotActive,
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {theme.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <RoundPassSection
+              status={passStatus}
+              durationLabel={durationLabel}
+              accentColor={accent.primary}
+              busy={starting}
+              purchase={purchase}
+            />
+
             <View style={styles.modalActions}>
               <Button
                 title="Cancel"
                 variant="ghost"
                 onPress={onCancel}
-                disabled={starting}
+                disabled={isBusy}
                 style={styles.modalButton}
               />
-              <Button
-                title={starting ? "Starting..." : "Start"}
-                onPress={onStart}
-                disabled={starting}
-                style={[styles.modalButton, { backgroundColor: accent.primary }]}
-              />
+              {!needsPassInline && (
+                <Button
+                  title={starting ? "Starting..." : "Start"}
+                  onPress={onStart}
+                  disabled={isBusy}
+                  style={[
+                    styles.modalButton,
+                    { backgroundColor: accent.primary },
+                  ]}
+                />
+              )}
             </View>
           </ScrollView>
         </View>
@@ -361,11 +418,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.md,
   },
-  passTypeHint: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    marginBottom: spacing.md,
-  },
   passTypeButton: {
     flex: 1,
     paddingVertical: spacing.sm,
@@ -374,13 +426,34 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   passTypeText: {
-    fontSize: 16,
+    fontSize: 15,
     color: colors.textSecondary,
     fontWeight: "600",
     textTransform: "capitalize",
   },
   passTypeTextActive: {
     color: colors.background,
+  },
+  customizeSection: {
+    marginBottom: spacing.md,
+  },
+  customizeToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surfaceLight,
+  },
+  customizeSummary: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  customizeBody: {
+    marginTop: spacing.sm,
   },
   modalActions: {
     flexDirection: "row",

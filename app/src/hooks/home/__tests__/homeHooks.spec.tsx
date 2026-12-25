@@ -106,20 +106,45 @@ describe("useHomeActions", () => {
     return ok.props.eventActions.openPricePrompt.mock.lastCall[0](price);
   };
 
-  it("starts a round with the price, or asks for a profile or admin rights first", async () => {
+  it("starts a round for any signed-in profile, or asks for a profile first", async () => {
     const ok = await setup();
     await expect(startWithPrice(ok)).resolves.toBe(true);
     expect(ok.props.startEvent).toHaveBeenCalledWith("Night Out", "day", 5.5);
 
     const noUser = await setup({ currentUser: null });
     await noUser.result.current.handleStartRound();
-    expect(noUser.props.eventActions.openNamePrompt).toHaveBeenCalledWith("start_round");
+    expect(noUser.props.eventActions.openNamePrompt).toHaveBeenCalledWith(
+      "start_round",
+    );
+    expect(noUser.props.startEvent).not.toHaveBeenCalled();
 
     const member = await setup({ eventPermissions: { canManageEvent: false } });
     await member.result.current.handleStartRound();
-    expect(member.props.showAdminRequired).toHaveBeenCalled();
-    expect(noUser.props.startEvent).not.toHaveBeenCalled();
-    expect(member.props.startEvent).not.toHaveBeenCalled();
+    expect(member.props.eventActions.openPricePrompt).toHaveBeenCalledTimes(1);
+    const submit = member.props.eventActions.openPricePrompt.mock.lastCall[0];
+    await expect(
+      submit(7, undefined, { name: "Weekend Trip", passType: "week" }),
+    ).resolves.toBe(true);
+    expect(member.props.startEvent).toHaveBeenCalledWith(
+      "Weekend Trip",
+      "week",
+      7,
+    );
+  });
+
+  it("flips inline paywall without closing when eventActions supports passRequiredInPrompt", async () => {
+    const setPassRequiredInPrompt = jest.fn();
+    const hook = await setup({
+      startEvent: jest.fn().mockRejectedValue(new Error("NO_EVENT_CREDITS")),
+      eventActions: {
+        openNamePrompt: jest.fn(),
+        openPricePrompt: jest.fn(),
+        setPassRequiredInPrompt,
+      },
+    });
+    await expect(startWithPrice(hook)).resolves.toBe(false);
+    expect(setPassRequiredInPrompt).toHaveBeenCalledWith(true);
+    expect(hook.props.showPassRequired).not.toHaveBeenCalled();
   });
 
   it("opens the paywall without a pass and retries after the purchase", async () => {

@@ -10,6 +10,7 @@ import {
   getEventTemplate,
   getEventToastConfig,
 } from "@/utils/eventPresets";
+import { getRoundPassStatus } from "@/utils/startRound";
 import type { Event, EventPermissions, User } from "@/services/supabase";
 import type { UserBeerCount } from "@/hooks/useBeers";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
@@ -75,6 +76,19 @@ export function HomeHeader({
     activeEvent?.event_template,
   );
   const showTemplateBadge = !!activeEvent && eventTemplate.id !== "classic";
+  const passStatus = getRoundPassStatus(currentUser);
+  const bannerHint =
+    passStatus.kind === "new_user" || passStatus.kind === "free"
+      ? "First round is always free!"
+      : passStatus.kind === "lifetime"
+        ? "Lifetime Pass active"
+        : passStatus.kind === "paid"
+          ? passStatus.count === 1
+            ? "1 event pass ready"
+            : `${passStatus.count} event passes ready`
+          : passStatus.kind === "needs_pass" && startRoundPriceLabel
+            ? `Requires 1 event pass (${startRoundPriceLabel})`
+            : null;
 
   return (
     <View style={styles.header}>
@@ -83,19 +97,13 @@ export function HomeHeader({
           <Ionicons name="sparkles" size={24} color={colors.primary} />
           <Text style={styles.startEventText}>No active round</Text>
           <Button
-            title={
-              startRoundPriceLabel
-                ? `Start a Round (${startRoundPriceLabel})`
-                : "Start a Round"
-            }
+            title="Start a Round"
             testID={labels.home.startRound.testID}
             accessibilityLabel={labels.home.startRound.accessibilityLabel}
             onPress={onStartRound}
             style={styles.startButton}
           />
-          {(currentUser?.free_event_credits ?? 1) > 0 && (
-            <Text style={styles.trialText}>First round is always free!</Text>
-          )}
+          {bannerHint && <Text style={styles.trialText}>{bannerHint}</Text>}
         </View>
       ) : (
         <View

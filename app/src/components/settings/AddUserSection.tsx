@@ -74,7 +74,7 @@ export const AddUserSection: React.FC<AddUserSectionProps> = ({
           onPress={onStartEvent}
           testID={labels.settings.startEvent.testID}
           accessibilityLabel={labels.settings.startEvent.accessibilityLabel}
-          disabled={!hasCurrentUser || !canManageEvent}
+          disabled={!hasCurrentUser}
           style={styles.adminActionButton}
         />
         <Button

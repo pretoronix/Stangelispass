@@ -3,6 +3,7 @@ import { Modal } from "react-native";
 import { MVPModal } from "@/components/features/MVPModal";
 import { QRScanner } from "@/components/features/QRScanner";
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
+import type { RoundPassPurchaseOptions } from "@/components/features/RoundPassSection";
 import { InviteModal } from "@/components/features/InviteModal";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { PollsModal } from "@/components/features/polls/PollsModal";
@@ -14,6 +15,7 @@ import {
   type DrinkMode,
   type EventTemplateId,
 } from "@/utils/eventPresets";
+import { getRoundPassStatus, type RoundPassStatus } from "@/utils/startRound";
 import type { RoundBillParticipant } from "@/utils/roundBill";
 
 interface HomeModalsProps {
@@ -25,6 +27,7 @@ interface HomeModalsProps {
   eventActions: any;
   activeEvent: any;
   currentUser: any;
+  startRoundPurchase?: RoundPassPurchaseOptions;
   showInvite: boolean;
   setShowInvite: (val: boolean) => void;
   showBroadcast: boolean;
@@ -56,6 +59,7 @@ export function HomeModals({
   eventActions,
   activeEvent,
   currentUser,
+  startRoundPurchase,
   showInvite,
   setShowInvite,
   showBroadcast,
@@ -87,6 +91,10 @@ export function HomeModals({
   const resolvedRecapAccentColor =
     recapAccentColor ??
     getEventAccent(activeEvent?.accent_theme, resolvedRecapTemplate).primary;
+  const startRoundPassStatus: RoundPassStatus =
+    eventActions.passRequiredInPrompt
+      ? { kind: "needs_pass" }
+      : getRoundPassStatus(currentUser);
 
   return (
     <>
@@ -119,6 +127,10 @@ export function HomeModals({
         pendingAction={eventActions.pendingAction}
         startRoundName={eventActions.startRoundName}
         setStartRoundName={eventActions.setStartRoundName}
+        roundName={eventActions.roundName}
+        setRoundName={eventActions.setRoundName}
+        passType={eventActions.passType}
+        setPassType={eventActions.setPassType}
         beerPrice={eventActions.beerPrice}
         setBeerPrice={eventActions.setBeerPrice}
         eventTemplate={eventActions.eventTemplate}
@@ -127,12 +139,15 @@ export function HomeModals({
         onSelectDrinkMode={eventActions.selectDrinkMode}
         accentTheme={eventActions.accentTheme}
         onSelectAccentTheme={eventActions.setAccentTheme}
+        passStatus={startRoundPassStatus}
+        purchase={startRoundPurchase}
         pendingJoinEventName={eventActions.pendingJoinEventName}
         promptSubmitting={eventActions.promptSubmitting}
         onSubmit={eventActions.submitNamePrompt}
         onCancel={() => {
           eventActions.setStartRoundName("");
           eventActions.setBeerPrice("5.00");
+          eventActions.setPassRequiredInPrompt?.(false);
           eventActions.setShowStartRoundPrompt(false);
         }}
       />

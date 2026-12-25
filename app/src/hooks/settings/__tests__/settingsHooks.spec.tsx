@@ -213,14 +213,30 @@ describe("useEventManagement", () => {
 
   it.each([
     ["No User", { currentUser: null }, "Round"],
-    ["Not Authorized", { eventPermissions: { canManageEvent: false } }, "Round"],
-    ["Error", {}, "   "],
+    ["Error", { activeEvent: null }, "   "],
   ])("does not start: %s", async (title, overrides, name) => {
     const { props, result } = await setup(overrides);
     await act(async () => result.current.setNewEventName(name));
     await act(async () => result.current.handleStartEvent());
     expect(titles()).toEqual([title]);
     expect(props.startEvent).not.toHaveBeenCalled();
+  });
+
+  it("allows a non-admin profile owner to start a round when no other round is active", async () => {
+    const { props, result } = await setup({
+      currentUser: member,
+      isAdmin: false,
+      activeEvent: null,
+      eventPermissions: {
+        canManageEvent: false,
+        canManageMembers: false,
+        canCloseEvent: false,
+      },
+    });
+    await act(async () => result.current.setShowEventModal(true));
+    expect(result.current.newEventName).toBe("Night Out");
+    await act(async () => result.current.handleStartEvent());
+    expect(props.startEvent).toHaveBeenCalledWith("Night Out", "day", 5);
   });
 
   it("starts with the trimmed name and closes the dialog", async () => {

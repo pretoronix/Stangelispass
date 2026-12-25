@@ -1,8 +1,8 @@
--- start_round(): one transaction for permission, pass and event
--- (migration 20261221001000, ADR 0011). Everything is rolled back.
+-- start_round(): one transaction for ownership, pass and event
+-- (migrations 20261221001000 & 20261225000500, ADR 0011). Everything is rolled back.
 
 BEGIN;
-SELECT plan(38);
+SELECT plan(37);
 
 INSERT INTO auth.users (id, is_anonymous) VALUES
   ('aaaaaaaa-0000-4000-8000-000000000001', true),
@@ -44,8 +44,6 @@ SELECT throws_ok($$SELECT public.start_round('b0000000-0000-4000-8000-0000000000
   '42501', NULL, 'a round cannot be started with a profile of someone else');
 SELECT is(pg_temp.passes('b0000000-0000-4000-8000-0000000000b1') || ' ' || pg_temp.rounds('b0000000-0000-4000-8000-0000000000b1'),
   '1/0/0 0', 'the other profile keeps its pass');
-SELECT is(public.start_round('a0000000-0000-4000-8000-0000000000a4', 'Friday', 'day', gen_random_uuid()),
-  '{"ok": false, "reason": "not_allowed"}'::jsonb, 'a profile without admin rights cannot start a round');
 SELECT throws_ok($$SELECT public.start_round('a0000000-0000-4000-8000-0000000000a1', 'Friday', 'day', NULL)$$,
   '22023', NULL, 'a request id is required');
 
@@ -122,19 +120,12 @@ SELECT is(pg_temp.passes('a0000000-0000-4000-8000-0000000000a2'), '1/1/1', 'and 
 SELECT is(public.start_round('a0000000-0000-4000-8000-0000000000a3', 'Friday', 'day', gen_random_uuid()) ->> 'used',
   'lifetime', 'the lifetime tier counts as well');
 
--- Admins of an active round may start the next one ------------------------------------------
-RESET ROLE;
-INSERT INTO public.event_memberships (event_id, user_id, role, status)
-  SELECT id, 'a0000000-0000-4000-8000-0000000000a4', 'admin', 'active' FROM public.events
-   WHERE start_request_id = '10000000-0000-4000-8000-000000000001';
-SET LOCAL ROLE authenticated;
-SELECT is(public.start_round('a0000000-0000-4000-8000-0000000000a4', 'Friday', 'day', gen_random_uuid()) ->> 'reason',
-  'not_allowed', 'admin of a closed round is not enough');
-RESET ROLE;
-UPDATE public.events SET is_active = true WHERE start_request_id = '10000000-0000-4000-8000-000000000001';
-SET LOCAL ROLE authenticated;
-SELECT is(public.start_round('a0000000-0000-4000-8000-0000000000a4', 'Friday', 'day', gen_random_uuid()) ->> 'used',
-  'free', 'the admin of an active round can start the next one');
+-- Any authenticated profile owner (even non-admin) can start a round and owns it ---------
+SELECT is(public.start_round('a0000000-0000-4000-8000-0000000000a4', 'Guest Round', 'day', '10000000-0000-4000-8000-000000000009') ->> 'used',
+  'free', 'a non-admin profile owner can start a round with their free pass');
+SELECT is((SELECT m.role || '/' || m.status FROM public.event_memberships m JOIN public.events e ON e.id = m.event_id
+    WHERE e.start_request_id = '10000000-0000-4000-8000-000000000009' AND m.user_id = e.created_by),
+  'owner/active', 'the non-admin starter becomes owner of their round');
 
 -- Installed app versions --------------------------------------------------------------------
 SELECT lives_ok($$INSERT INTO public.events (name, created_by, is_active, pass_type, beer_price, expires_at)
