@@ -69,6 +69,14 @@ jest.mock("@/hooks/query", () => ({
   useRemoveBeer: () => ({ mutateAsync: mockRemove }),
   BEER_QUERY_KEYS: { beers: (id: string) => ["beers", id] },
 }));
+jest.mock("@/hooks/useReactionsQuery", () => ({
+  useEventReactions: () => ({ data: [] }),
+  useToggleReaction: () => ({ mutate: jest.fn() }),
+  REACTION_QUERY_KEYS: { byEvent: (id: string) => ["beer-reactions", id] },
+}));
+jest.mock("@/hooks/useModeration", () => ({
+  useBlockedUsers: () => ({ data: [] }),
+}));
 jest.mock("@/components/features/BeerLogItemWithComments", () => {
   const { Text } = jest.requireActual("react-native");
   return {
@@ -223,6 +231,16 @@ describe("HistoryScreen: live updates", () => {
     expect(filter).toMatchObject({ table: "beers", filter: "event_id=eq.e1" });
     await act(async () => onChange());
     expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["beers", "e1"] });
+
+    const [, reactionFilter, onReactionChange] = mockChannel.on.mock.calls[1];
+    expect(reactionFilter).toMatchObject({
+      table: "beer_reactions",
+      filter: "event_id=eq.e1",
+    });
+    await act(async () => onReactionChange());
+    expect(mockInvalidate).toHaveBeenCalledWith({
+      queryKey: ["beer-reactions", "e1"],
+    });
     await view.unmount();
     expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannel);
   });

@@ -25,6 +25,12 @@ jest.mock("@/hooks/useModeration", () => ({
   useAdminDeleteComment: () => ({ mutate: jest.fn() }),
 }));
 
+jest.mock("@/hooks/useReactionsQuery", () => ({
+  useEventReactions: () => ({ data: [] }),
+  useToggleReaction: () => ({ mutate: jest.fn() }),
+  REACTION_QUERY_KEYS: { byEvent: (id?: string) => ["beer-reactions", id] },
+}));
+
 // Mock Expo Router
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn() }),

@@ -17,6 +17,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { AgeGate } from "@/components/AgeGate";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
+import { ProstBanner } from "@/components/ui/ProstBanner";
+import { ProstProvider } from "@/providers/ProstProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useNotificationHandler } from "@/hooks/useNotificationHandler";
@@ -108,8 +110,9 @@ function RootLayoutContent() {
   }, [activeEvent?.id]);
 
   return (
-    <>
+    <ProstProvider>
       <OfflineBanner />
+      <ProstBanner />
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -189,6 +192,6 @@ function RootLayoutContent() {
           }}
         />
       </Tabs>
-    </>
+    </ProstProvider>
   );
 }

@@ -8,11 +8,13 @@ export const labels = {
     shareBill: { testID: "home.share_bill", accessibilityLabel: "Share bill" },
     export: { testID: "home.export", accessibilityLabel: "Export data" },
     scan: { testID: "home.scan", accessibilityLabel: "Scan QR" },
+    prost: { testID: "home.prost", accessibilityLabel: "Send Prost toast" },
     endRound: { testID: "home.end_round", accessibilityLabel: "End round" },
     invite: { testID: "home.invite", accessibilityLabel: "Invite friends" },
   },
   ranking: {
     share: { testID: "ranking.share", accessibilityLabel: "Share leaderboard" },
+    prost: { testID: "ranking.prost", accessibilityLabel: "Send Prost toast" },
   },
   add: {
     addBeer: { testID: "add.add_beer", accessibilityLabel: "Add beer" },

@@ -24,6 +24,13 @@ import {
   useRemoveBeer,
   BEER_QUERY_KEYS,
 } from "@/hooks/query";
+import {
+  useEventReactions,
+  useToggleReaction,
+  REACTION_QUERY_KEYS,
+} from "@/hooks/useReactionsQuery";
+import { useBlockedUsers } from "@/hooks/useModeration";
+import type { ReactionEmoji } from "@/services/types";
 import { useQueryClient } from "@tanstack/react-query";
 
 export default function HistoryScreen() {
@@ -33,6 +40,16 @@ export default function HistoryScreen() {
   const queryClient = useQueryClient();
   const removeBeerMutation = useRemoveBeer();
   const beersQuery = useInfiniteBeersQuery(activeEvent?.id, 50);
+  const { data: reactions = [] } = useEventReactions(activeEvent?.id);
+  const toggleReaction = useToggleReaction(activeEvent?.id);
+  const { data: blockedUsers = [] } = useBlockedUsers(
+    !!activeEvent?.id,
+    currentUser?.id,
+  );
+  const blockedUserIds = useMemo(
+    () => blockedUsers.map((b) => b.userId),
+    [blockedUsers],
+  );
   const beers = useMemo<Beer[]>(
     () => (beersQuery.data?.pages ?? []).flat(),
     [beersQuery.data],
@@ -54,6 +71,20 @@ export default function HistoryScreen() {
         () => {
           queryClient.invalidateQueries({
             queryKey: BEER_QUERY_KEYS.beers(activeEvent.id),
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "beer_reactions",
+          filter: `event_id=eq.${activeEvent.id}`,
+        },
+        () => {
+          queryClient.invalidateQueries({
+            queryKey: REACTION_QUERY_KEYS.byEvent(activeEvent.id),
           });
         },
       )
@@ -106,6 +137,19 @@ export default function HistoryScreen() {
     ]);
   };
 
+  const handleToggleReaction = useCallback(
+    (beerId: string, emoji: ReactionEmoji, currentlyReacted: boolean) => {
+      if (!currentUser?.id) return;
+      toggleReaction.mutate({
+        beerId,
+        userId: currentUser.id,
+        emoji,
+        currentlyReacted,
+      });
+    },
+    [currentUser?.id, toggleReaction],
+  );
+
   const renderItem = ({ item }: { item: Beer }) => {
     return (
       <BeerLogItemWithComments
@@ -113,6 +157,9 @@ export default function HistoryScreen() {
         currentUserId={currentUser?.id}
         currentUserIsAdmin={eventPermissions.canManageLogs}
         onDelete={handleRemove}
+        reactions={reactions}
+        blockedUserIds={blockedUserIds}
+        onToggleReaction={handleToggleReaction}
       />
     );
   };

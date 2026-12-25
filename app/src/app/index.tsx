@@ -12,6 +12,7 @@ import { colors } from "@/lib/theme";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useHomeSubscriptions } from "@/hooks/home/useHomeSubscriptions";
 import { useApp } from "@/providers/AppProvider";
+import { useProst } from "@/providers/ProstProvider";
 import { HomeModals } from "@/components/home/HomeModals";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -57,6 +58,7 @@ export default function HomeScreen() {
     eventPermissions,
     refreshUsers,
   } = useApp();
+  const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
 
   // Business logic & data hooks
@@ -248,6 +250,8 @@ export default function HomeScreen() {
             onShareBill={handleShareBill}
             onExport={() => activeEvent && handleExportData(activeEvent)}
             onScan={() => setScanning(true)}
+            onProst={isProstAvailable ? sendProst : undefined}
+            prostCooldownSeconds={cooldownSeconds}
             onEnd={handleEndRound}
             onInvite={handleInvite}
             onBroadcast={() => setShowBroadcast(true)}

@@ -172,3 +172,14 @@ export type CommentInput = {
 export type CommentUpdate = {
   text: string;
 };
+
+export type ReactionEmoji = "prost" | "laugh" | "fire" | "clap";
+
+export type BeerReaction = {
+  id: string;
+  beer_id: string;
+  event_id: string | null;
+  user_id: string;
+  emoji: ReactionEmoji;
+  created_at: string;
+};

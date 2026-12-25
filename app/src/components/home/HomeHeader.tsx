@@ -17,6 +17,8 @@ type HomeHeaderProps = {
   onShareBill?: () => void;
   onExport: () => void;
   onScan: () => void;
+  onProst?: () => void;
+  prostCooldownSeconds?: number;
   onEnd: () => void;
   onInvite: () => void;
   onBroadcast: () => void;
@@ -41,6 +43,8 @@ export function HomeHeader({
   onShareBill,
   onExport,
   onScan,
+  onProst,
+  prostCooldownSeconds = 0,
   onEnd,
   onInvite,
   onBroadcast,
@@ -97,6 +101,22 @@ export function HomeHeader({
               icon="qr-code"
               style={styles.scanButton}
             />
+            {onProst && (
+              <Button
+                title={
+                  prostCooldownSeconds > 0
+                    ? `Prost! (${prostCooldownSeconds}s)`
+                    : "Prost!"
+                }
+                testID={labels.home.prost.testID}
+                accessibilityLabel={labels.home.prost.accessibilityLabel}
+                onPress={onProst}
+                disabled={prostCooldownSeconds > 0}
+                icon="beer-outline"
+                variant="ghost"
+                style={styles.whoPaysButton}
+              />
+            )}
             <Button
               title="Who Pays?"
               testID={labels.home.whoPays.testID}

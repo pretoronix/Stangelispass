@@ -48,3 +48,10 @@ export {
 
 // User session hook
 export { useCurrentUser } from "./useCurrentUser";
+
+// Reaction hooks
+export {
+  useEventReactions,
+  useToggleReaction,
+  REACTION_QUERY_KEYS,
+} from "./useReactionsQuery";

@@ -83,4 +83,20 @@ describe("HomeHeader (responsible drinking)", () => {
     );
     expect(screen.queryByTestId("home.share_bill")).toBeNull();
   });
+
+  it("renders Prost! with cooldown state and keeps Scan first", async () => {
+    const onProst = jest.fn();
+    const screen = await render(
+      <HomeHeader {...props} onProst={onProst} prostCooldownSeconds={0} />,
+    );
+    const [first] = screen.getAllByTestId(/^home\./);
+    expect(first?.props.testID).toBe("home.scan");
+    await fireEvent.press(screen.getByTestId("home.prost"));
+    expect(onProst).toHaveBeenCalledTimes(1);
+
+    await screen.rerender(
+      <HomeHeader {...props} onProst={onProst} prostCooldownSeconds={12} />,
+    );
+    expect(screen.getByText("Prost! (12s)")).toBeTruthy();
+  });
 });

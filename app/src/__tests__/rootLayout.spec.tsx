@@ -57,6 +57,12 @@ jest.mock("@/components/AgeGate", () => ({
 jest.mock("@/components/ui/OfflineBanner", () => ({
   OfflineBanner: () => null,
 }));
+jest.mock("@/components/ui/ProstBanner", () => ({
+  ProstBanner: () => null,
+}));
+jest.mock("@/providers/ProstProvider", () => ({
+  ProstProvider: ({ children }: any) => <>{children}</>,
+}));
 jest.mock("@/hooks/useNotificationHandler", () => ({
   useNotificationHandler: jest.fn(),
 }));

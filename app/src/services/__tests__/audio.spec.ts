@@ -124,4 +124,66 @@ describe("services/audio", () => {
       expect.objectContaining({ scope: "audio", action: "play_psst" }),
     );
   });
+
+  test("playClink triggers double haptic when muted without playing audio", async () => {
+    const expoAudio = require("expo-audio");
+    const Haptics = require("expo-haptics");
+    const { audioService } = require("@/services/audio");
+
+    audioService.setMuted(true);
+    await audioService.playClink();
+
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(2);
+    // Clink player is never lazily created while muted.
+    expect(expoAudio.createAudioPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  test("playClink lazily loads clink.m4a, seeks to 0, and plays when unmuted", async () => {
+    const expoAudio = require("expo-audio");
+    const Haptics = require("expo-haptics");
+    const { audioService } = require("@/services/audio");
+
+    audioService.setMuted(false);
+    await audioService.playClink();
+
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(2);
+    expect(expoAudio.createAudioPlayer).toHaveBeenCalledTimes(2);
+    const clinkPlayer = expoAudio.createAudioPlayer.mock.results[1].value;
+    expect(clinkPlayer.seekTo).toHaveBeenCalledWith(0);
+    expect(clinkPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
+  test("playClink reloads on failure and reports error if retry fails", async () => {
+    const expoAudio = require("expo-audio");
+    const { reportError } = require("@/utils/logger");
+
+    expoAudio.createAudioPlayer
+      .mockImplementationOnce(() => ({
+        play: jest.fn(),
+        seekTo: jest.fn(),
+        release: jest.fn(),
+      }))
+      .mockImplementationOnce(() => ({
+        play: jest.fn(() => {
+          throw new Error("clink fail");
+        }),
+        seekTo: jest.fn(),
+        release: jest.fn(),
+      }))
+      .mockImplementationOnce(() => ({
+        play: jest.fn(() => {
+          throw new Error("clink retry fail");
+        }),
+        seekTo: jest.fn(),
+        release: jest.fn(),
+      }));
+
+    const { audioService } = require("@/services/audio");
+    audioService.setMuted(false);
+    await expect(audioService.playClink()).resolves.toBeUndefined();
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ scope: "audio", action: "play_clink" }),
+    );
+  });
 });

@@ -4,14 +4,22 @@ import { Ionicons } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
 import { CommentButton } from "./CommentButton";
 import { CommentsList } from "./CommentsList";
+import { BeerReactionBar } from "./BeerReactionBar";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
-import type { Beer } from "@/services/types";
+import type { Beer, BeerReaction, ReactionEmoji } from "@/services/types";
 
 interface BeerLogItemWithCommentsProps {
   beer: Beer;
   currentUserId?: string;
   currentUserIsAdmin?: boolean;
   onDelete?: (beerId: string) => void;
+  reactions?: BeerReaction[];
+  blockedUserIds?: string[];
+  onToggleReaction?: (
+    beerId: string,
+    emoji: ReactionEmoji,
+    currentlyReacted: boolean,
+  ) => void;
 }
 
 /**
@@ -23,6 +31,9 @@ export function BeerLogItemWithComments({
   currentUserId,
   currentUserIsAdmin = false,
   onDelete,
+  reactions,
+  blockedUserIds,
+  onToggleReaction,
 }: BeerLogItemWithCommentsProps) {
   const [commentsExpanded, setCommentsExpanded] = useState(false);
 
@@ -66,6 +77,20 @@ export function BeerLogItemWithComments({
           </TouchableOpacity>
         )}
       </View>
+
+      {/* 1-tap preset emoji reactions */}
+      {reactions && onToggleReaction && (
+        <BeerReactionBar
+          beerId={beer.id}
+          reactions={reactions}
+          currentUserId={currentUserId}
+          blockedUserIds={blockedUserIds}
+          disabled={isOptimistic}
+          onToggle={(emoji, currentlyReacted) =>
+            onToggleReaction(beer.id, emoji, currentlyReacted)
+          }
+        />
+      )}
 
       {/* Comments Button */}
       <CommentButton
