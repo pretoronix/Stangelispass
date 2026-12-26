@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { EVENT_THEMES } from "@/lib/theme";
@@ -69,6 +70,13 @@ describe("StartRoundPrompt", () => {
       getByTestId(labels.settings.accentTheme("rose_gold").testID),
     );
     expect(onSelectAccentTheme).toHaveBeenCalledWith("rose_gold");
+  });
+
+  // A fixed height cuts titles that wrap at larger text sizes.
+  it.each(["Cancel", "Start"])("lets %s grow with its title", async (name) => {
+    const { getByRole } = await render(<StartRoundPrompt {...baseProps} />);
+    const { style } = getByRole("button", { name }).props;
+    expect(StyleSheet.flatten(style).height).toBeUndefined();
   });
 
   it("supports editing round name and choosing Single Event or Weekend duration", async () => {

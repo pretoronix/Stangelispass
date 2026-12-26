@@ -1,7 +1,7 @@
 import { supabase } from "../client";
 import { isMissingTableError } from "../helpers";
 import { getEventGameStats } from "./stats";
-import { getBeerCountByUser } from "../beers/beerQueries";
+import { getBeerCountByEventMembers } from "../beers/beerQueries";
 import type { EventLeaderSnapshot } from "../types";
 import { logExpected } from "@/utils/logger";
 
@@ -12,6 +12,18 @@ type LeaderboardRow = {
   points?: number;
   last_beer_at?: string | null;
 };
+
+const lastBeerTime = (row: LeaderboardRow) =>
+  row.last_beer_at
+    ? new Date(row.last_beer_at).getTime()
+    : Number.MAX_SAFE_INTEGER;
+
+// Same order as the server's leader (refresh_event_leader, ADR 0014): beers,
+// then the earlier last beer, then the user id. Points do not count.
+const byRank = (a: LeaderboardRow, b: LeaderboardRow) =>
+  b.beer_count - a.beer_count ||
+  lastBeerTime(a) - lastBeerTime(b) ||
+  (a.user_id < b.user_id ? -1 : 1);
 
 const fetchLeaderLastBeerAt = async (eventId: string, leaderId: string) => {
   const { data, error } = await (supabase.from("beers") as any)
@@ -70,7 +82,7 @@ export const createLeaderEventSnapshot = async (
         last_beer_at: stat.last_beer_at || null,
       }));
     } else {
-      const counts = await getBeerCountByUser(eventId);
+      const counts = await getBeerCountByEventMembers(eventId);
       const lastBeerByUser = await buildLastBeerByUser(eventId);
       leaderboard = counts.map((row) => ({
         user_id: row.userId,
@@ -84,11 +96,7 @@ export const createLeaderEventSnapshot = async (
       return null;
     }
 
-    const sorted = leaderboard.slice().sort((a, b) => {
-      const pointsDiff = (b.points || 0) - (a.points || 0);
-      if (pointsDiff !== 0) return pointsDiff;
-      return b.beer_count - a.beer_count;
-    });
+    const sorted = leaderboard.slice().sort(byRank);
 
     const leader = sorted[0];
     if (!leader) return null;

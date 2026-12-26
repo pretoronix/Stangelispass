@@ -8,6 +8,7 @@ let mockData: any;
 const mockHomeActions = jest.fn();
 const mockExport = jest.fn();
 const mockScanArgs = jest.fn();
+const mockEventActionArgs = jest.fn();
 const mockModals = jest.fn();
 const mockVip = jest.fn();
 
@@ -43,7 +44,10 @@ jest.mock("@/hooks/home/useScanHandler", () => ({
   },
 }));
 jest.mock("@/hooks/home/useEventActions", () => ({
-  useEventActions: () => ({ openNamePrompt: jest.fn() }),
+  useEventActions: (...args: any[]) => {
+    mockEventActionArgs(...args);
+    return { openNamePrompt: jest.fn() };
+  },
 }));
 jest.mock("@/hooks/home/useExportData", () => ({
   useExportData: () => ({ handleExportData: mockExport }),
@@ -99,6 +103,7 @@ beforeEach(() => {
     refreshUsers: jest.fn(),
     eventMembers: [],
     refreshEventMembers: jest.fn(),
+    refreshMemberships: jest.fn(async () => undefined),
     eventPermissions: {
       canManageEvent: true,
       canCloseEvent: true,
@@ -139,6 +144,8 @@ describe("HomeScreen", () => {
     expect(screen.getByText(/drink responsibly/i)).toBeTruthy();
     const { refreshControl } = screen.getByTestId("home.scroll").props;
     await act(async () => refreshControl.props.onRefresh());
+    // Pulling also finds a round the profile was added to meanwhile.
+    expect(mockApp.refreshMemberships).toHaveBeenCalledTimes(1);
     expect(mockData.pullToRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -189,6 +196,28 @@ describe("HomeScreen", () => {
       meetingPoint: "Bar Bahnhof",
       meetingPointNote: "Meet at 22:00",
     });
+  });
+
+  // VIP and meeting point are columns of the round, and Realtime may be down.
+  it("loads the round itself after its VIP or meeting point changed", async () => {
+    await render(<HomeScreen />);
+    await act(async () => mockVip.mock.lastCall?.[0].onVipUpdated());
+    expect(mockApp.refreshMemberships).toHaveBeenCalledTimes(1);
+    expect(mockData.refresh).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      mockMeetingPoint.mock.lastCall?.[0].onMeetingPointUpdated(),
+    );
+    expect(mockApp.refreshMemberships).toHaveBeenCalledTimes(2);
+    expect(mockData.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the spinner of a pull until the round itself is loaded", async () => {
+    const round = Promise.resolve();
+    mockApp.refreshMemberships.mockReturnValue(round);
+    await render(<HomeScreen />);
+    const { refreshControl } = screen.getByTestId("home.scroll").props;
+    await act(async () => refreshControl.props.onRefresh());
+    expect(mockData.pullToRefresh).toHaveBeenCalledWith(round);
   });
 
   it("exports the active round", async () => {
@@ -257,14 +286,25 @@ describe("HomeScreen", () => {
     expect(modals().recapEventName).toBeUndefined();
   });
 
-  it("explains missing round and missing admin rights", async () => {
+  it("loads the round after a scan or a joined invitation", async () => {
     await render(<HomeScreen />);
-    const { showNoActiveRound, showAdminRequired } =
-      mockHomeActions.mock.calls[0][0];
+    const afterScan = mockScanArgs.mock.calls.at(-1)?.at(-1);
+    let loaded = false;
+    mockApp.refreshMemberships.mockImplementation(async () => {
+      await Promise.resolve();
+      loaded = true;
+    });
+    await act(async () => afterScan());
+    expect(loaded).toBe(true);
+    expect(mockData.refresh).toHaveBeenCalledTimes(1);
+    expect(mockEventActionArgs.mock.calls.at(-1)?.[2]).toBe(afterScan);
+  });
+
+  it("explains a missing round", async () => {
+    await render(<HomeScreen />);
+    const { showNoActiveRound } = mockHomeActions.mock.calls[0][0];
     showNoActiveRound("Start one");
     expect(alertSpy).toHaveBeenLastCalledWith("No Active Round", "Start one");
-    showAdminRequired("Ask an admin");
-    expect(alertSpy).toHaveBeenLastCalledWith("Admin Required", "Ask an admin");
   });
 
   // The recap template supports a featured VIP quote (HomeModals/MVPModal), but

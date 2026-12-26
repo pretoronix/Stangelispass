@@ -62,7 +62,7 @@ export default function RankingScreen() {
 }
 
 function RankingContent() {
-  const { currentUser, activeEvent } = useApp();
+  const { currentUser, activeEvent, activeEventLoading } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   // Live updates come through the shared query cache (useRoundLiveUpdates).
   const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
@@ -140,7 +140,7 @@ function RankingContent() {
     setView("timeline");
   };
 
-  if (loading && !refreshing) {
+  if (activeEventLoading || (loading && !refreshing)) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -245,7 +245,9 @@ function RankingContent() {
                           : "Prost!"
                       }
                       testID={labels.ranking.prost.testID}
-                      accessibilityLabel={labels.ranking.prost.accessibilityLabel}
+                      accessibilityLabel={
+                        labels.ranking.prost.accessibilityLabel
+                      }
                       onPress={sendProst}
                       disabled={cooldownSeconds > 0}
                       icon="beer-outline"

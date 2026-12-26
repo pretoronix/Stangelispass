@@ -213,7 +213,7 @@ describe("useEventManagement", () => {
 
   it.each([
     ["No User", { currentUser: null }, "Round"],
-    ["Error", { activeEvent: null }, "   "],
+    ["Error", {}, "   "],
   ])("does not start: %s", async (title, overrides, name) => {
     const { props, result } = await setup(overrides);
     await act(async () => result.current.setNewEventName(name));
@@ -320,12 +320,24 @@ describe("useEventManagement", () => {
       expect(alertSpy.mock.lastCall?.[1]).toMatch(/"Old" could not be ended/);
     });
 
-    it("refuses someone who may not end it", async () => {
-      const { props } = await start(null, {
-        eventPermissions: { canManageEvent: true, canManageMembers: false, canCloseEvent: false },
+    describe("that somebody else organizes", () => {
+      const guestRights = {
+        currentUser: member,
+        eventPermissions: { canManageMembers: false, canCloseEvent: false },
+      };
+
+      it("starts an own round and leaves the other one running", async () => {
+        const { props } = await start("Start Own Round", guestRights);
+        expect(alertSpy.mock.calls[0]?.[1]).toMatch(/"Old" is not ended and goes on/);
+        expect(props.startEvent).toHaveBeenCalledTimes(1);
+        expect(closeEventInSupabase).not.toHaveBeenCalled();
+        expect(titles().at(-1)).toBe("Event Started");
       });
-      expect(titles()).toEqual(["Round Still Active"]);
-      expect(props.startEvent).not.toHaveBeenCalled();
+
+      it("starts nothing without the confirmation", async () => {
+        const { props } = await start("Cancel", guestRights);
+        expect(props.startEvent).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -360,7 +372,7 @@ describe("useEventManagement", () => {
     client.setQueryData(["wall-of-fame"], []);
     result.current.handleResetEventData();
     expect(resetEventData).not.toHaveBeenCalled();
-    await press("Reset");
+    await press("Delete Everything");
     expect(client.getQueryState(["beers", "e1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["wall-of-fame"])?.isInvalidated).toBe(true);
     expect(props.refreshEventMembers).toHaveBeenCalled();
@@ -380,7 +392,7 @@ describe("useEventManagement", () => {
     mocked(resetEventData).mockResolvedValue(results);
     const { props, result } = await setup();
     result.current.handleResetEventData();
-    await press("Reset");
+    await press("Delete Everything");
     expect(alertSpy).toHaveBeenLastCalledWith(title, detail);
     expect(props.refreshEventMembers).not.toHaveBeenCalled();
   });
@@ -393,7 +405,7 @@ describe("useEventManagement", () => {
     ]) {
       mocked(resetEventData).mockRejectedValueOnce(error);
       result.current.handleResetEventData();
-      await press("Reset");
+      await press("Delete Everything");
       expect(alertSpy).toHaveBeenLastCalledWith("Error", text);
     }
   });
@@ -407,7 +419,7 @@ describe("useEventManagement", () => {
     client.setQueryData(["moderation", "blocks"], []);
     client.setQueryData(["user-toasts", "u1"], []);
     result.current.handleResetEventData();
-    await press("Reset");
+    await press("Delete Everything");
     expect(client.getQueryState(["achievements", "u1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["comments", "b1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["currentUser"])?.isInvalidated).toBe(true);
@@ -451,6 +463,24 @@ describe("useEventManagement", () => {
     await press("Remove");
     expect(removeEventMember).toHaveBeenCalledWith("e1", "u2");
     expect(props.refreshEventMembers).toHaveBeenCalledTimes(3);
+  });
+
+  it("looks up the round again after removing somebody, possibly yourself", async () => {
+    const { client, result } = await setup();
+    client.setQueryData(["active-event", "u1"], { event: { id: "e1" } });
+    await act(async () => result.current.handleRemoveEventMember(guest));
+    await press("Remove");
+    expect(client.getQueryState(["active-event", "u1"])?.isInvalidated).toBe(true);
+  });
+
+  it("says how somebody the server does not let in can join", async () => {
+    mocked(upsertEventMemberRole).mockRejectedValue({ code: "42501" });
+    const { result } = await setup();
+    await act(async () => result.current.handleAddEventMember("u3", "viewer"));
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Not Authorized",
+      expect.stringMatching(/scan the invite QR code/),
+    );
   });
 
   it("protects the owner", async () => {

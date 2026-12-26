@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   ScrollView,
@@ -17,7 +17,6 @@ import {
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useApp } from "@/providers/AppProvider";
 import { useProst } from "@/providers/ProstProvider";
-import { queryClient } from "@/providers/QueryProvider";
 import { HomeModals } from "@/components/home/HomeModals";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -51,15 +50,12 @@ const showNoActiveRound = (message: string) => {
   Alert.alert("No Active Round", message);
 };
 
-const showAdminRequired = (message: string) => {
-  Alert.alert("Admin Required", message);
-};
-
 export default function HomeScreen() {
   const {
     currentUser,
     setCurrentUser,
     activeEvent,
+    activeEventLoading,
     startEvent,
     closeEvent,
     showRecap,
@@ -68,6 +64,7 @@ export default function HomeScreen() {
     eventMembers = [],
     refreshEventMembers,
     refreshUsers,
+    refreshMemberships,
   } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
@@ -85,6 +82,13 @@ export default function HomeScreen() {
     refresh,
     pullToRefresh,
   } = useHomeEventData(activeEvent?.id);
+
+  // A scan or an invitation can put the profile into another round, and its
+  // settings (VIP, meeting point) are part of the round itself.
+  const refreshRound = useCallback(async () => {
+    refresh();
+    await refreshMemberships();
+  }, [refresh, refreshMemberships]);
 
   const [pullCount, setPullCount] = useState(0);
   const [scanning, setScanning] = useState(false);
@@ -166,7 +170,7 @@ export default function HomeScreen() {
   const eventActions = useEventActions(
     setCurrentUser,
     startEvent as any,
-    refresh,
+    refreshRound,
     () => undefined,
   );
 
@@ -226,7 +230,7 @@ export default function HomeScreen() {
     eventPermissions,
     eventActions.openNamePrompt,
     setScanning,
-    refresh,
+    refreshRound,
   );
 
   // Derive all metrics and labels via hook
@@ -271,11 +275,6 @@ export default function HomeScreen() {
           safeHomeAt: null,
         }));
 
-  const handleMeetingPointUpdated = () => {
-    queryClient?.invalidateQueries?.({ queryKey: ["active-event"] });
-    refresh();
-  };
-
   const handleOpenRoundBill = () => {
     if (!activeEvent) {
       showNoActiveRound("Start a round before sharing the bill.");
@@ -287,12 +286,10 @@ export default function HomeScreen() {
   const { handleWhoPays, handleStartRound } = useHomeActions({
     currentUser,
     activeEvent,
-    eventPermissions,
     startEvent: startEvent as any,
     eventActions,
     beerCounts,
     selectRandomPayer,
-    showAdminRequired,
     showNoActiveRound,
     showPassRequired,
   });
@@ -353,7 +350,7 @@ export default function HomeScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setPullCount((count) => count + 1);
-              pullToRefresh();
+              pullToRefresh(refreshMemberships());
             }}
             tintColor={eventAccent.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
@@ -363,6 +360,7 @@ export default function HomeScreen() {
         <ErrorBoundary name="home_header">
           <HomeHeader
             activeEvent={activeEvent}
+            activeEventLoading={activeEventLoading}
             currentUser={currentUser}
             eventPermissions={eventPermissions}
             onStartRound={handleStartRound}
@@ -401,7 +399,7 @@ export default function HomeScreen() {
                 name: b.name,
               }))}
               refreshKey={pullCount}
-              onVipUpdated={refresh}
+              onVipUpdated={refreshRound}
             />
           </ErrorBoundary>
         )}
@@ -415,7 +413,7 @@ export default function HomeScreen() {
               meetingPointNote={activeEvent.meeting_point_note}
               meetingPointUpdatedAt={activeEvent.meeting_point_updated_at}
               accentColor={eventAccent.primary}
-              onMeetingPointUpdated={handleMeetingPointUpdated}
+              onMeetingPointUpdated={refreshRound}
             />
           </ErrorBoundary>
         )}

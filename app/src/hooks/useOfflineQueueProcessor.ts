@@ -47,7 +47,7 @@ export function useOfflineQueueProcessor(
           }
           const roundId =
             eventId === "local"
-              ? await findRoundRunningAt(mutation.timestamp)
+              ? await findRoundRunningAt(mutation.timestamp, addedBy)
               : eventId;
           if (!roundId) {
             // Retryable: a round may not have synced or started yet.

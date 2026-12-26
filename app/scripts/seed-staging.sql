@@ -14,7 +14,7 @@
 --
 -- What it creates (all with fixed UUIDs under the prefix 5eed0000-, so it is
 -- re-runnable):
---   * 5 fictional members: Lena (admin / organizer), Jonas, Mira, Timo, Fabi
+--   * 5 fictional members: Lena (organizer), Jonas, Mira, Timo, Fabi
 --     with weight + gender for the Safe Ride / BAC estimate
 --   * 1 active round "Night Out" that started ~3 h ago, CHF 4.50 per beer,
 --     beers Lena 4 / Jonas 3 / Mira 3 / Timo 2 / Fabi 2 spread over the
@@ -37,11 +37,9 @@
 --     stored as written. RLS is not in the way either: `postgres` owns the
 --     tables.
 --   * owner_auth_id is set to NULL on purpose. NULL = unclaimed profile.
---     When the simulator build selects a member (app start / "Switch
---     Member"), the app calls claim_profile(), which assigns an unowned
---     profile to the device's anonymous auth identity. Claiming Lena makes
---     the simulator an admin identity (Admin Tools visible). A profile that
---     already belongs to another device would show "Profile In Use" — a
+--     A device sees only its own profiles and the people in its rounds
+--     (20261224000500), so hand the members to the simulator after its first
+--     start; see docs/deployment/staging.md. Lena then organizes the round. A
 --     re-run releases them all again.
 --
 -- No BEGIN/COMMIT in here on purpose: the SQL editor already runs the whole
@@ -76,7 +74,7 @@ BEGIN
        '5eed0000-0000-4000-8000-000000000005');
   IF v_clash IS NOT NULL THEN
     RAISE EXCEPTION 'refusing: non-seeded member(s) already use the name(s) %', v_clash
-      USING HINT = 'users.name is unique. Rename or delete those rows on staging first.';
+      USING HINT = 'The app tells members apart by name. Rename or delete those rows on staging first.';
   END IF;
 END
 $$;
@@ -104,7 +102,7 @@ INSERT INTO public.users (
   free_event_credits, paid_event_credits_day, paid_event_credits_weekend,
   created_at
 ) VALUES
-  ('5eed0000-0000-4000-8000-000000000001', 'Lena',  TRUE,  NULL, 'pilsner', 72, 'female',  FALSE, NULL, NULL, 1, 0, 0, now() - interval '30 days'),
+  ('5eed0000-0000-4000-8000-000000000001', 'Lena',  FALSE, NULL, 'pilsner', 72, 'female',  FALSE, NULL, NULL, 1, 0, 0, now() - interval '30 days'),
   ('5eed0000-0000-4000-8000-000000000002', 'Jonas', FALSE, NULL, 'pilsner', 84, 'male',    FALSE, NULL, NULL, 1, 0, 0, now() - interval '30 days'),
   ('5eed0000-0000-4000-8000-000000000003', 'Mira',  FALSE, NULL, 'pilsner', 63, 'female',  FALSE, NULL, NULL, 1, 0, 0, now() - interval '29 days'),
   ('5eed0000-0000-4000-8000-000000000004', 'Timo',  FALSE, NULL, 'pilsner', 79, 'male',    FALSE, NULL, NULL, 1, 0, 0, now() - interval '29 days'),

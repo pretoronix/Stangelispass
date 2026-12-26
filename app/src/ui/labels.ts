@@ -4,6 +4,10 @@ export const labels = {
       testID: "home.start_round",
       accessibilityLabel: "Start round",
     },
+    joinRound: {
+      testID: "home.join_round",
+      accessibilityLabel: "Scan a QR code to join a round",
+    },
     whoPays: { testID: "home.who_pays", accessibilityLabel: "Who pays" },
     shareBill: { testID: "home.share_bill", accessibilityLabel: "Share bill" },
     export: { testID: "home.export", accessibilityLabel: "Export data" },

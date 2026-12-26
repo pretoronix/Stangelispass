@@ -55,7 +55,8 @@ export function useEventActions(
     userOverride?: User,
     options?: EventCreationOptions,
   ) => Promise<void>,
-  refresh: () => void,
+  /** Loads the rounds of the profile again; never rejects. */
+  refresh: () => void | Promise<unknown>,
   onNoEventCredits?: () => void,
 ) {
   const [showStartRoundPrompt, setShowStartRoundPrompt] = useState(false);
@@ -79,7 +80,7 @@ export function useEventActions(
   >(undefined);
   const [promptSubmitting, setPromptSubmitting] = useState(false);
   const [passRequiredInPrompt, setPassRequiredInPrompt] = useState(false);
-  // Set while the prompt only asks a signed-in user for round settings.
+  // Set while the prompt only asks a signed-in profile for round settings.
   const [priceSubmit, setPriceSubmit] = useState<PriceSubmit | null>(null);
   // Profile created by an earlier try of this prompt; creating it again would
   // fail as a duplicate.
@@ -204,7 +205,7 @@ export function useEventActions(
       const user =
         createdUser.current?.name === cleanName
           ? createdUser.current
-          : await addUser(cleanName, pendingAction === "start_round");
+          : await addUser(cleanName);
       if (!user) {
         Alert.alert("Error", "Could not create user. Please try again.");
         return;
@@ -234,17 +235,10 @@ export function useEventActions(
               action: "join_event",
               metadata: { cause: e instanceof Error ? e.message : String(e) },
             });
-            Alert.alert(
-              "Error",
-              "Failed to join the round. Please try again.",
-            );
+            Alert.alert("Error", "Failed to join the round. Please try again.");
             return;
           }
         }
-        Alert.alert(
-          "Joined!",
-          `You are now part of ${pendingJoinEventName || "the round"}.`,
-        );
       }
 
       createdUser.current = null;
@@ -252,7 +246,13 @@ export function useEventActions(
       setStartRoundName("");
       setBeerPrice(DEFAULT_BEER_PRICE_INPUT);
       resetEventPresets();
-      refresh();
+      await refresh();
+      if (pendingAction === "join_event") {
+        Alert.alert(
+          "Joined!",
+          `You are now part of ${pendingJoinEventName || "the round"}.`,
+        );
+      }
     } catch (e) {
       if ((e as Error)?.message === "NO_EVENT_CREDITS") {
         setPassRequiredInPrompt(true);

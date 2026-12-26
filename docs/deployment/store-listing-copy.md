@@ -533,199 +533,85 @@ Client nutzt den Anon-Key.
 
 → In ASC **„Sign-in required" auf NEIN** setzen. Username/Passwort-Felder leer lassen.
 
-### Reviewer-Zugang — **Platzhalter, vom Menschen zu füllen**
+### Reviewer-Zugang
 
-Ein frisch angelegtes Profil ist auf der Produktions-DB **kein Admin** (nur das allererste
-Profil eines leeren Projekts wird Admin, und der Client kann sich keine Admin-Rechte geben).
-Ohne Admin-Recht kann der Reviewer **keine Runde starten** — und ohne Runde lassen sich
-weder Biere loggen noch QR-Codes testen. Darum braucht der Reviewer ein vorbereitetes
-Admin-Profil. Weitere Runden kauft der Reviewer im **Sandbox** (In-App-Kauf, kein echtes
-Geld); ein Promo-Code ist nur noch Fallback.
+Kein vorbereitetes Profil und kein Code nötig (ab dem Build mit
+[ADR 0013](../decisions/0013-unabhaengige-runden.md)): Der Reviewer gibt einen Namen ein,
+startet mit dem Gratis-Pass eine eigene Runde und sieht nur diese. Weitere Runden kauft er
+im **Sandbox** (In-App-Kauf, kein echtes Geld).
 
-> ⚠️ Der Review-Build zeigt auf das Projekt `stangelispass-review`: dort müssen ebenfalls die
-> Migration `20261219001000_iap_transactions.sql` laufen und die Edge Function
-> `verify-iap-purchase` deployt sein (`app-store-todo.md` §4b), sonst schlägt der
-> Testkauf mit „Purchase Received … could not confirm" fehl.
+Voraussetzung in Produktion: alle Migrationen bis `20261224000500` und die Edge Function
+`verify-iap-purchase`, sonst scheitert der Start bzw. der Testkauf.
 
-
-| Feld | Wert |
-| --- | --- |
-| Reviewer-Profil (Name in „Switch Member") | `App Review` (id `e73cdb55-5348-4184-9d07-8a83cb723d1f`, Admin, Produktions-DB) |
-| Reviewer-Promo-Code | `DFCD4742` (lifetime, einmalig, Stand 2026-12-19) |
-| Ersatz-Code | `0779A27E` (event_day, 5 Credits) — nur falls der erste schon eingelöst ist |
-| Reviewer-DB | Produktion (`rsduijvlwlyspilrjalm`). Testprojekt `stangelispass-review` hat eigene Codes (`F4F6C66B` / `13A5C124`), die in der Store-App NICHT funktionieren |
-
-#### So wird der Reviewer-Zugang angelegt (vom Menschen, vor dem Submit)
-
-⚠️ Schreibt in die Produktions-DB → bewusst manuell, nicht durch einen Agenten.
-
-1. **Admin-Profil anlegen.** Im Supabase SQL Editor (läuft als Owner, nicht als `anon`,
-   daher greift der Guard-Trigger aus 017 nicht):
-   ```sql
-   INSERT INTO public.users (name, is_admin)
-   VALUES ('App Review', true)
-   RETURNING id;
-   ```
-   Die zurückgegebene `id` notieren (= `<REVIEWER_UUID>`).
-   *Alternative ohne SQL:* in der App mit einem bestehenden Admin-Profil kann man das
-   Admin-Flag **nicht** setzen (017 überschreibt `is_admin` bei jedem Client-Update) —
-   SQL ist der einzige Weg.
-2. **Promo-Code erzeugen.** Zwei Wege, beide über die RPC `public.create_promo_code`:
-   - **In der App** (mit einem Admin-Profil, z. B. dem gerade angelegten): Settings →
-     „Promo Codes" → „Generate Day Pass Code" bzw. „Generate Weekend Pass Code". Erzeugt
-     immer **1 Credit** pro Code; der Code steht im Alert „Code Generated" und in der Liste.
-   - **Per SQL** (mehr Credits oder Lifetime möglich):
-     ```sql
-     -- 5 Day-Credits:
-     SELECT public.create_promo_code('event_day', '<REVIEWER_UUID>', 5);
-     -- oder unbegrenzte Runden (setzt lifetime_pass beim Einlösen):
-     SELECT public.create_promo_code('lifetime', '<REVIEWER_UUID>');
-     ```
-     `p_created_by` muss ein Admin sein, sonst `not authorized`. Rückgabe ist die Zeile
-     als JSON; der Code steht in `code` (8 Zeichen, Grossbuchstaben/Ziffern).
-   - Empfehlung: **`lifetime`** oder `event_day` mit ≥ 5 Credits — eine Review kann mehrere
-     Runden brauchen.
-3. **Code nicht vorab einlösen.** Codes sind **einmalig** einlösbar (danach `already_redeemed`).
-   Bei jeder erneuten Einreichung einen **neuen** Code erzeugen und hier eintragen.
-4. Optional prüfen: `SELECT code, type, credits, redeemed_by FROM public.promo_codes WHERE created_by = '<REVIEWER_UUID>';`
-
-Tabellen/RPCs (Quelle): Tabelle `promo_codes` in
-`app/supabase/migrations/20260215194500_event_pass_credits.sql:11-22`; RPCs
-`redeem_promo_code` (`20261219000100_rls_hardening.sql:159-226`), `create_promo_code` (`017:270-307`),
-`list_promo_codes` (`017:328-345`); direkter Tabellenzugriff für `anon` entzogen (`017:96-100`).
-Separates Lifetime-System: Tabelle `lifetime_pass_codes`
-(`20260213090000_lifetime_pass_codes.sql:8-16`), RPCs `create_lifetime_pass_code` /
-`redeem_lifetime_pass_code` (`017:104-155`, `017:230-268`), in der App unter
-Settings → „Lifetime Pass". Für den Reviewer reicht der Promo-Code.
+Codes und Profil-IDs gehören nicht in dieses Dokument, das Repo ist öffentlich.
 
 ### Notes (Feld „Notes" in ASC — englischer Text zum Kopieren)
 
+Das Feld nimmt höchstens 4000 Zeichen.
+
 ```
-ABOUT THE APP
-Stängelispass is a social beer-logging app for adults in the German-speaking
-market (DE/AT/CH). Friends record the beers they drink during a round
-("event"), see a live leaderboard, comment on entries, and crown an MVP at the
-end of a round.
+ABOUT
+Stängelispass is a social beer-logging app for adults. Friends log the beers of
+a round, see a live ranking and comment. The app does not sell, deliver or link
+to alcohol. The beer price is a number the organizer
+types in to show a bill total. "Who Pays?" picks a random participant; nothing
+is staked and no money moves between users.
 
-AGE GATE (18+)
-On first launch the app shows a blocking screen asking the user to confirm they
-are 18 or older. "I am under 18" locks the app on a "Not available" screen with
-no way in. Only the answer is stored on the device - no date of birth. The same
-screen states: "By continuing you agree to the Terms of Use. No tolerance for
-objectionable content or abusive users." with a link to the Terms of Use.
-
-USER-GENERATED CONTENT (GUIDELINE 1.2)
-The only user-generated content is short text comments on logged beers and
-profile display names.
-- Filter: comments are checked against a word list (English and German slurs
-  and strong profanity) before they are posted; matches are rejected with a
-  friendly message.
-- Report: in the "History" tab, tap "Comment" on an entry, then long-press
-  another member's comment or tap its "..." button. Choose "Report comment" or
-  "Report <name>", pick a reason (spam, harassment, inappropriate, other) and
-  optionally add details. A reported comment is hidden for the reporter
-  immediately.
-- Block: the same menu has "Block <name>". The member's comments are hidden on
-  this device right away; the block is stored on our server for this
-  installation. Unblock in Settings -> "Blocked Members".
-- Moderation: admins see Settings -> "Admin Tools" -> "Reports" with all open
-  reports and can "Delete comment" or "Dismiss". The developer reviews and acts
-  on reports within 24 hours and removes users who post objectionable content.
-
-NO SIGN-UP, NO PASSWORD
-There is no sign-up or login. A profile is only a display name; no email, phone
-number or password is collected.
+NO LOGIN
+No sign-up and no password. A profile is only a display name.
 
 HOW TO REVIEW
-1. Confirm the age gate ("I am 18 or older").
-2. Open Settings -> "Switch Member" and select the prepared profile
-   "App Review". It has organizer rights, which are needed to
-   start a round. New profiles cannot give themselves organizer rights.
-3. Every profile gets one free round. Further rounds use an event pass,
-   sold as an in-app purchase (sandbox, no charge):
-   - Settings -> "Current Tier" card -> "Buy Event Pass (<price>)", or
-   - Home -> "Start a Round" when no pass is left -> "Event Pass Required"
-     prompt -> "Buy Event Pass (<price>)" (first option). After the purchase
-     the round starts automatically.
-   - Lifetime Pass (non-consumable): Settings -> "Current Tier" ->
-     "Buy Lifetime Pass (<price>)".
-   - Restore Purchases: Settings -> "Current Tier" -> "Restore Purchases".
-   - Alternatively, without a purchase: Settings -> "Promo Codes" -> enter
-     DFCD4742 -> "Redeem Code" unlocks further rounds.
-4. Home -> "Start a Round". Then open the "Add" tab, select a member and tap
-   "Add 1 Beer!". The leaderboard on Home updates immediately.
-5. Account deletion: Settings -> "Account" -> "Delete Account" (two
-   confirmation dialogs, deletion is immediate and permanent).
-6. Report / block: add a second member (see "HOW TO TEST QR SCANNING" step 1),
-   post a comment as that member in "History", switch back to "App Review",
-   then long-press the comment. The "App Review" profile is an admin, so the
-   report also appears under Settings -> "Admin Tools" -> "Reports".
+1. Confirm the age gate ("I am 18 or older"). "I am under 18" locks the app.
+2. Home -> "Start a Round": enter any name and a price per beer. Everybody can
+   start a round. The first one is free.
+3. "Add" tab: select yourself, tap "Add 1 Beer". See the "Ranking" tab.
+4. In-app purchases: Settings -> "Current Tier" -> "Buy Event Pass" or "Buy
+   Lifetime Pass", also "Restore Purchases". With no pass left, starting a
+   round shows the same purchase options.
+   Event Pass (consumable) starts one round and never expires. Lifetime Pass
+   (non-consumable) gives the profile unlimited rounds. Both are verified on
+   our server before the pass is added.
+5. Account deletion: Settings -> "Account" -> "Delete Account".
 
-NO ALCOHOL IS SOLD
-The app does NOT sell, deliver, or facilitate the purchase of alcohol. There is
-no shop, no ordering, no delivery partner, and no affiliate link to any vendor.
-It only records what users say they drank. The optional beer price is a number
-the organizer types in so the group can see a bill total; no payment is
-processed.
+USER-GENERATED CONTENT (GUIDELINE 1.2)
+Comments, group photos ("Moments"), polls, quotes ("VIP Spotlight"), profile
+and round names. A round is visible only to people who started or joined it.
+- Terms: the first screen requires agreement, with no tolerance for
+  objectionable content or abusive users.
+- Filter: texts are checked in the app and again on the server.
+- Report: "History" tab -> "Comment" -> "..." or long-press on another member's
+  comment -> "Report comment". Photos, polls and quotes have their own report
+  button.
+- Block: same menu -> "Block <name>". Undo in Settings -> "Blocked Members".
+- The developer acts on reports within 24 hours, removes the content and the
+  users who posted it.
+To try it on one device: Settings -> "Rounds & Management" -> add a member
+("Reviewer B"), switch to that member, comment on a beer in "History", switch
+back and long-press the comment.
 
-NO GAMBLING
-The "Who Pays?" button randomly picks one participant of the round to buy the
-next round. Nothing is staked, won or paid out, and the app processes no
-payments between users.
-
-IN-APP PURCHASES
-- "Event Pass" (consumable): starts one round, never expires.
-- "Lifetime Pass" (non-consumable): unlimited rounds for the profile.
-Both are sold only through Apple in-app purchase (StoreKit 2). Each purchase is
-verified on our server before the pass is added. "Restore Purchases" is in
-Settings -> "Current Tier". Promo codes in Settings are free giveaways that
-organizers create for friends; they are not sold anywhere.
+QR CODES AND CAMERA
+QR codes let people join a round or log a beer for each other. With one device:
+"Add" tab -> select a member -> "User QR" -> "Share QR", show the picture on a
+second screen, then Home -> "Scan". "Add 1 Beer" gives the same result.
+The camera is used for scanning and for optional group photos, and asked for
+only then. Photos are stored privately and shown only to people in the round.
 
 RESPONSIBLE DRINKING
-- A "Drink responsibly ... never drive after drinking" notice is shown on the
-  age gate, Home, Add and Settings screens.
-- Badges do not reward drinking speed. The former "3 beers in under 1 hour"
-  badge was changed to "Logged 3 beers at the same event", on the device and
-  on the server. The other badges are based on time of day, weekday, a
-  lifetime total or being first in a round - none on pace.
-- The "Get Home Safely" card shows a rough blood alcohol estimate, always with
-  "Never drive after drinking." and the disclaimer "Not a measurement, not
-  legal advice, and no indication that you are fit to drive." It offers
-  buttons to open Uber or a taxi search in Maps.
-
-BLOOD ALCOHOL ESTIMATE
-The estimate (Widmark formula) uses the logged beers and, if the user entered
-them in Settings, weight and gender. The profile screen labels it "Strictly
-for entertainment. Never drive after drinking."
-
-HOW TO TEST QR SCANNING WITH A SINGLE DEVICE
-QR codes let an organizer log a beer for another person at the same table.
-1. As "App Review", go to Settings -> "Admin Tools", type a name
-   (e.g. "Reviewer B") and tap "Add Member". Note: the app switches to the new
-   profile after creating it - switch back via Settings -> "Switch Member" ->
-   "App Review".
-2. Start a round on Home if none is running.
-3. Open the "Add" tab, select "Reviewer B" and tap "User QR (Admin Log)". The
-   app shows that member's QR code.
-4. Tap "Share QR" and send the PNG to any second screen (AirDrop to a Mac,
-   save to Photos and open it on a laptop, or print it).
-5. On Home, tap "Scan". iOS asks for camera permission at this point.
-6. Point the camera at the QR code. The beer is logged for "Reviewer B" and
-   shows up in the leaderboard.
-If no second screen is available, the same result comes from step 3 by
-tapping "Add 1 Beer!" instead. The QR code is a shortcut, not a gate.
-
-CAMERA AND PHOTOS
-The camera is only used inside the QR scanner and permission is requested only
-when the scanner opens, never at launch. No photo or video is captured or
-stored. Photo library access is only used to save a share card when the user
-chooses to.
+"Drink responsibly" notices appear on the age gate, Home, Add and Settings. No
+badge rewards drinking speed. The blood alcohol estimate (Widmark formula) is
+labelled as entertainment, not a measurement, "Never drive after drinking". The
+"Get Home Safely" card opens Uber or a taxi search in Maps.
 
 PRIVACY
-No advertising, analytics or crash-reporting SDKs and no tracking across apps
-or websites. Data is stored in Supabase (database). Push notifications are
-delivered through Expo's push service.
+No ads, analytics, crash-reporting SDKs or tracking. Data is stored in Supabase;
+push notifications go through Expo's push service.
 ```
+
+> **Stand 2026-12-24:** Die Notes oben gelten erst ab dem Build mit
+> [ADR 0013](../decisions/0013-unabhaengige-runden.md) und den Migrationen
+> `20261224000100`–`000500`. Das Profil „App Review" wird dann nicht mehr gebraucht.
+> Die Tabelle unten stammt vom früheren Stand; ihre Zeile zu Admin-Rechten beim
+> Rundenstart ist überholt.
 
 #### Verification (Stand `a65b9e0` + Arbeitskopie, jede Aussage der Notes am Code geprüft)
 
@@ -955,7 +841,7 @@ ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
 
 **Für den Menschen offen ⛔**
 
-5. **Reviewer-Zugang anlegen** (Admin-Profil per SQL; Promo-Code nur Fallback), Platzhalter in §8 füllen.
+5. **Kontaktdaten** in §8 füllen (kein vorbereitetes Reviewer-Profil mehr nötig).
    Ohne das kann der Reviewer keine Runde starten → sichere Ablehnung nach 2.1.
 6. **Guideline 3.1.1 — gelöst durch IAP (Branch `feat/iap-event-passes`).** Weitere Runden
    kauft man als Event-Pass per StoreKit; Home zeigt den lokalisierten StoreKit-Preis nur, wenn
@@ -967,13 +853,9 @@ ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
    alle Installationen sichtbar (`privacy.html:72-75`), es gibt aber keine Melde-/Blockierfunktion
    in den Kommentar-Komponenten. Apple verlangt bei UGC Filter, Melden, Blockieren und
    Kontaktmöglichkeit. Gehört auch zur Frage „Messaging and Chat" in §9.
-8. **Ein gemeinsamer Datenbestand für alle Nutzenden.** `getUsers` lädt **alle** Profile
-   (`app/src/services/users.ts:14-21`) und die aktive Runde ist global die neueste mit
-   `is_active = true` (`app/src/hooks/useEventsQuery.ts:50-55`). Der Reviewer (und jede
-   App-Store-Installation) sieht also die echten Profile und die laufende Runde der eigenen
-   Gruppe und kann jedes Profil auswählen. Policy legt das offen, der Reviewer bekommt aber
-   mit dem Admin-Profil auch „Reset Event Data" (`AddUserSection.tsx:75-83`) über echte Daten.
-   Entscheiden: echte Daten vorher sichern / eigenes Review-Projekt / Produktentscheidung.
+8. **Gemeinsamer Datenbestand:** gelöst durch
+   [ADR 0013](../decisions/0013-unabhaengige-runden.md). Jede Runde ist eine eigene Gruppe;
+   „Reset Event Data" sieht nur noch das Betreiber-Profil.
 9. **Policy-Abweichungen A, C, D** (Tabelle oben) — Policy/Todo anpassen; Manifest bleibt.
 10. **Tempo-Anzeigen auf Home:** „Hot Streak: <Name> x<n>" und eine Velocity-Karte
     (`HomeHeader.tsx:171-196`). Kein Abzeichen, aber für 1.4.3 sichtbar. Prüfen, ob das im

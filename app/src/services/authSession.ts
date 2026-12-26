@@ -1,5 +1,11 @@
 import { supabase, isSupabaseConfigured } from "./client";
-import { logWarn } from "@/utils/logger";
+import {
+  signInAnonymouslyOnce,
+  type AuthClient,
+  type AuthSessionResult,
+} from "./anonymousSession";
+
+export type { AuthSessionResult } from "./anonymousSession";
 
 /**
  * Anonymous Supabase session per installation.
@@ -14,50 +20,9 @@ import { logWarn } from "@/utils/logger";
  * Requires "Anonymous Sign-Ins" to be enabled in the Supabase Auth settings.
  */
 
-export type AuthSessionResult =
-  | { ok: true; userId: string }
-  | { ok: false; reason: "unconfigured" | "failed" };
-
-type AuthClient = {
-  auth: {
-    getSession: () => Promise<any>;
-    signInAnonymously?: () => Promise<any>;
-  };
-};
-
 type EnsureOptions = {
   client?: AuthClient;
   configured?: boolean;
-};
-
-const inFlight = new WeakMap<object, Promise<AuthSessionResult>>();
-
-const signInOrReuse = async (client: AuthClient): Promise<AuthSessionResult> => {
-  try {
-    const { data } = (await client.auth.getSession()) ?? {};
-    const existingId: string | undefined = data?.session?.user?.id;
-    if (existingId) return { ok: true, userId: existingId };
-
-    const { data: signIn, error } = (await client.auth.signInAnonymously!()) ?? {};
-    const userId: string | undefined =
-      signIn?.user?.id ?? signIn?.session?.user?.id;
-    if (error || !userId) {
-      logWarn("Anonymous sign-in failed", {
-        scope: "auth",
-        action: "sign_in_anonymously",
-        metadata: { error: error?.message ?? "no user returned" },
-      });
-      return { ok: false, reason: "failed" };
-    }
-    return { ok: true, userId };
-  } catch (e) {
-    logWarn("Anonymous sign-in failed", {
-      scope: "auth",
-      action: "sign_in_anonymously",
-      metadata: { error: e instanceof Error ? e.message : String(e) },
-    });
-    return { ok: false, reason: "failed" };
-  }
 };
 
 /**
@@ -68,16 +33,8 @@ export const ensureAnonymousSession = async ({
   client = supabase as unknown as AuthClient,
   configured = isSupabaseConfigured,
 }: EnsureOptions = {}): Promise<AuthSessionResult> => {
-  if (!configured || typeof client?.auth?.signInAnonymously !== "function") {
-    return { ok: false, reason: "unconfigured" };
-  }
-
-  const pending = inFlight.get(client);
-  if (pending) return pending;
-
-  const attempt = signInOrReuse(client).finally(() => inFlight.delete(client));
-  inFlight.set(client, attempt);
-  return attempt;
+  if (!configured) return { ok: false, reason: "unconfigured" };
+  return signInAnonymouslyOnce(client);
 };
 
 const DEFAULT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];

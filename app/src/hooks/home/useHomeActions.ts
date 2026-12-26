@@ -14,7 +14,6 @@ import {
 interface UseHomeActionsProps {
   currentUser: any;
   activeEvent: any;
-  eventPermissions: any;
   startEvent: (
     name: string,
     type: string,
@@ -25,7 +24,6 @@ interface UseHomeActionsProps {
   eventActions: any;
   beerCounts: any[];
   selectRandomPayer: (counts: any[]) => any;
-  showAdminRequired?: (msg: string) => void;
   showNoActiveRound: (msg: string) => void;
   /** Paywall; `retry` re-runs the action after a successful purchase. */
   showPassRequired: (retry: () => void) => void;

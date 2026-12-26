@@ -171,12 +171,10 @@ describe("useHomeActions JGA options", () => {
       useHomeActions({
         currentUser: { id: "u1" },
         activeEvent: null,
-        eventPermissions: { canManageEvent: true },
         startEvent,
         eventActions: { openNamePrompt: jest.fn(), openPricePrompt },
         beerCounts: [],
         selectRandomPayer: jest.fn(),
-        showAdminRequired: jest.fn(),
         showNoActiveRound: jest.fn(),
         showPassRequired,
       }),

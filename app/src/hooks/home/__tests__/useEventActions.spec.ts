@@ -53,43 +53,50 @@ describe("useEventActions", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("allows a newly created non-admin profile owner to start a round", async () => {
-    (addUser as jest.Mock).mockResolvedValueOnce({
-      id: "u2",
-      name: "NoAdmin",
-      is_admin: false,
-    });
-
-    const setCurrentUser = jest.fn();
+  it("starts a round for a new profile without admin rights", async () => {
+    const guest = { id: "u2", name: "Newcomer", is_admin: false };
+    (addUser as jest.Mock).mockResolvedValueOnce(guest);
     const startEvent = jest.fn().mockResolvedValue(undefined);
     const refresh = jest.fn();
-
     const { result } = await renderHook(() =>
-      useEventActions(setCurrentUser, startEvent, refresh),
+      useEventActions(jest.fn(), startEvent, refresh),
     );
 
     await act(() => {
       result.current.openNamePrompt("start_round");
-      result.current.setStartRoundName("NoAdmin");
+      result.current.setStartRoundName("Newcomer");
       result.current.setRoundName("Max's JGA");
       result.current.setPassType("week");
     });
-
     await act(async () => {
       await result.current.submitNamePrompt();
     });
 
-    expect(alertSpy).not.toHaveBeenCalledWith(
-      "Admin Required",
-      expect.anything(),
+    expect(addUser).toHaveBeenCalledWith("Newcomer");
+    expect(startEvent).toHaveBeenCalledWith("Max's JGA", "week", 5, guest);
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(result.current.showStartRoundPrompt).toBe(false);
+  });
+
+  it("shows the joined round before it says so", async () => {
+    let loaded = false;
+    const refresh = jest.fn(async () => {
+      await Promise.resolve();
+      loaded = true;
+    });
+    alertSpy.mockImplementationOnce(() => expect(loaded).toBe(true));
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), jest.fn(), refresh),
     );
-    expect(startEvent).toHaveBeenCalledWith(
-      "Max's JGA",
-      "week",
-      5,
-      expect.objectContaining({ id: "u2", is_admin: false }),
-    );
-    expect(refresh).toHaveBeenCalled();
+    await act(() => {
+      result.current.openNamePrompt("join_event", "My Event", "evt1");
+      result.current.setStartRoundName("Bob");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    expect(addUser).toHaveBeenCalledWith("Bob");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(alertSpy).toHaveBeenCalledWith("Joined!", expect.any(String));
   });
 
   it("blocks start_round when price is invalid", async () => {

@@ -69,7 +69,7 @@ const setup = async (opts: {
     })),
   }));
   jest.doMock("../../beers/beerQueries", () => ({
-    getBeerCountByUser: jest.fn(async () => opts.counts ?? []),
+    getBeerCountByEventMembers: jest.fn(async () => opts.counts ?? []),
   }));
 
   const mod = require("../leaderSnapshots");
@@ -109,6 +109,47 @@ describe("createLeaderEventSnapshot", () => {
       leader_points: 12,
       leader_last_beer_at: "2020-01-01T01:00:00.000Z",
     });
+  });
+
+  // Same order as the server's leader (ADR 0014).
+  it.each([
+    [
+      "more beers beat more points",
+      [
+        { user_id: "u1", beer_count: 2, points: 5, last_beer_at: "2020-01-01T01:00:00.000Z" },
+        { user_id: "u2", beer_count: 4, points: 4, last_beer_at: "2020-01-01T02:00:00.000Z" },
+      ],
+      ["u2", "u1"],
+    ],
+    [
+      "with as many beers the earlier last one leads, an unknown time comes last",
+      [
+        { user_id: "u1", beer_count: 3, points: 9, last_beer_at: null },
+        { user_id: "u2", beer_count: 3, points: 3, last_beer_at: "2020-01-01T02:00:00+00:00" },
+        // Earlier, although its text sorts after the one above.
+        { user_id: "u3", beer_count: 3, points: 3, last_beer_at: "2020-01-01T03:00:00+02:00" },
+      ],
+      ["u3", "u2", "u1"],
+    ],
+    [
+      "at the same time the user id decides",
+      [
+        { user_id: "u2", beer_count: 1, points: 2, last_beer_at: "2020-01-01T01:00:00.000Z" },
+        { user_id: "u1", beer_count: 1, points: 1, last_beer_at: "2020-01-01T01:00:00.000Z" },
+      ],
+      ["u1", "u2"],
+    ],
+  ])("ranks by beers: %s", async (_name, stats, order) => {
+    const { mod, insertPayloads } = await setup({
+      statsMissingTable: false,
+      stats,
+      insertData: { id: "snap" },
+    });
+    await mod.createLeaderEventSnapshot("evt1");
+    expect(insertPayloads[0].leader_id).toBe(order[0]);
+    expect(insertPayloads[0].leaderboard.map((row: any) => row.user_id)).toEqual(
+      order,
+    );
   });
 
   it("fetches leader last beer time when missing from stats", async () => {

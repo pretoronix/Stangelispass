@@ -11,15 +11,20 @@ import { logWarn } from "@/utils/logger";
  *     owner; claiming it keeps their writes working after the update.
  * See docs/architecture/adr-0001-anonymous-auth-profile-ownership.md.
  */
-export function useAuthBootstrap(currentUserId: string | null | undefined) {
+export function useAuthBootstrap(
+  currentUserId: string | null | undefined,
+  isOnline = true,
+) {
   const [sessionReady, setSessionReady] = useState(false);
 
+  // Back online: try at once instead of waiting for the next retry.
   useEffect(() => {
+    if (sessionReady) return;
     const stop = startAuthSessionBootstrap({
       onReady: () => setSessionReady(true),
     });
     return stop;
-  }, []);
+  }, [sessionReady, isOnline]);
 
   useEffect(() => {
     if (!sessionReady || !currentUserId) return;

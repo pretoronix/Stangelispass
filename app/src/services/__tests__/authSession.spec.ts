@@ -73,6 +73,22 @@ describe("ensureAnonymousSession", () => {
     });
   });
 
+  // A second identity would not own the profiles and rounds of the first.
+  test("keeps the identity when the stored session cannot be refreshed", async () => {
+    const client = makeClient({
+      getSession: jest.fn().mockResolvedValue({
+        data: { session: null },
+        error: { name: "AuthRetryableFetchError", message: "Network request failed" },
+      }),
+    });
+
+    await expect(ensureAnonymousSession({ client })).resolves.toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    expect(client.auth.signInAnonymously).not.toHaveBeenCalled();
+  });
+
   test("does nothing when Supabase is not configured (noop client)", async () => {
     const client = makeClient();
 

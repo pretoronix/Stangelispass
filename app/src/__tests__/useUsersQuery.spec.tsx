@@ -50,10 +50,10 @@ describe("useUsersQuery", () => {
 
     const { result } = await renderHook(() => useAddUser(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ name: "Bob", isAdmin: false });
+      await result.current.mutateAsync({ name: "Bob" });
     });
 
-    expect(addUser).toHaveBeenCalledWith("Bob", false);
+    expect(addUser).toHaveBeenCalledWith("Bob");
     expect(client.getQueryState(["users"])?.isInvalidated).toBe(true);
     client.cancelQueries(); client.clear();
   });

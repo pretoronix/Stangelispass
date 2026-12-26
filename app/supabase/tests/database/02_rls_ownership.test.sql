@@ -1,7 +1,9 @@
 -- Row-level security / column protection tests (pgTAP).
 --
 -- Fixtures: see 01_rpc_authorization.test.sql (A owns pa, B owns pb, C owns
--- admin profile pc). Everything is rolled back.
+-- admin profile pc). A and B are in the same round, so A can read B's rows and
+-- only the write rules protect them (separate rounds: 17_independent_groups).
+-- Everything is rolled back.
 
 BEGIN;
 SELECT plan(30);
@@ -27,14 +29,22 @@ INSERT INTO public.comments (id, beer_id, user_id, text) VALUES
   ('90000000-0000-4000-8000-000000000091', 'f0000000-0000-4000-8000-0000000000f1',
    'b0000000-0000-4000-8000-0000000000b1', 'cheers');
 
+INSERT INTO public.event_memberships (event_id, user_id, role, status) VALUES
+  ('e0000000-0000-4000-8000-0000000000e1', 'a0000000-0000-4000-8000-0000000000a1', 'member', 'active');
+
+-- Clients cannot select the owner of a profile.
+CREATE FUNCTION pg_temp.owner_of(p_user UUID) RETURNS UUID LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT owner_auth_id FROM public.users WHERE id = p_user
+$$;
+
 -- ---------------------------------------------------------------------------
--- anon: shared reads still work, writes and private tables do not
+-- anon: reads nothing and writes nothing
 -- ---------------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
 
-SELECT ok((SELECT count(*) FROM public.users) >= 3, 'anon can still read the shared profile list');
-SELECT ok((SELECT count(*) FROM public.events WHERE is_active) >= 1, 'anon can still read active events');
+SELECT is((SELECT count(*)::int FROM public.users), 0, 'anon gets an empty profile list');
+SELECT is((SELECT count(*)::int FROM public.events), 0, 'anon gets an empty list of rounds');
 SELECT throws_ok($$INSERT INTO public.users (name) VALUES ('tap_anon')$$,
   '42501', NULL, 'anon cannot create profiles');
 SELECT throws_ok($$UPDATE public.users SET name = 'pwned' WHERE id = 'b0000000-0000-4000-8000-0000000000b1'$$,
@@ -63,7 +73,7 @@ SELECT lives_ok($$INSERT INTO public.users (id, name, is_admin, subscription_tie
   VALUES ('a0000000-0000-4000-8000-0000000000a2', 'tap_pa2', true, 'craft', 99, 99, true,
     'bbbbbbbb-0000-4000-8000-000000000002')$$,
   'A can create an additional profile on its device');
-SELECT is((SELECT owner_auth_id FROM public.users WHERE id = 'a0000000-0000-4000-8000-0000000000a2'),
+SELECT is(pg_temp.owner_of('a0000000-0000-4000-8000-0000000000a2'),
   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'new profile is owned by the creating identity, not the client-supplied one');
 SELECT is((SELECT is_admin FROM public.users WHERE id = 'a0000000-0000-4000-8000-0000000000a2'),
   false, 'non-admin cannot create an admin profile');
@@ -83,7 +93,7 @@ SELECT is((SELECT name FROM public.users WHERE id = 'a0000000-0000-4000-8000-000
   'tap_pa_renamed', 'A can rename its own profile');
 SELECT is((SELECT is_admin::text || '/' || subscription_tier || '/' || lifetime_pass::text || '/'
       || free_event_credits || '/' || paid_event_credits_day || '/' || paid_event_credits_weekend || '/'
-      || owner_auth_id::text
+      || pg_temp.owner_of(id)::text
     FROM public.users WHERE id = 'a0000000-0000-4000-8000-0000000000a1'),
   'false/pilsner/false/1/0/0/aaaaaaaa-0000-4000-8000-000000000001',
   'client cannot change is_admin, subscription_tier, lifetime_pass, credits or owner');

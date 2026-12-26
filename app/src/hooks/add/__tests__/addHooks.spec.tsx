@@ -174,6 +174,16 @@ describe("useAddBeerAction", () => {
     expect(props.onAnimationStop).toHaveBeenCalled();
   });
 
+  it("says how somebody from outside the round gets in", async () => {
+    mocked(addBeer).mockRejectedValue({ code: "42501" });
+    const { run } = await setup({ selectedUser: bob, canManageLogs: true });
+    await run();
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Not Authorized",
+      expect.stringMatching(/for Bob\..*scan the invite QR code/),
+    );
+  });
+
   it("does not report a saved beer as failed because of an unknown badge", async () => {
     jest.useFakeTimers();
     mocked(addBeer).mockResolvedValue({ beer: { id: "b1" }, newBadges: ["future_badge"] });
@@ -395,6 +405,16 @@ describe("useStampQr", () => {
     expect(failed.openQrModal).not.toHaveBeenCalled();
     expect(unavailable.setQrMode).not.toHaveBeenCalled();
     expect(failed.setQrMode).not.toHaveBeenCalled();
+  });
+
+  it("says how somebody from outside the round gets a stamp", async () => {
+    mocked(createBeerStamp).mockRejectedValueOnce({ code: "42501" });
+    const props = await run();
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "Not Authorized",
+      expect.stringMatching(/scan the invite QR code/),
+    );
+    expect(props.openQrModal).not.toHaveBeenCalled();
   });
 
   it("does not open QR modal if unmounted while stamp request is pending", async () => {

@@ -10,6 +10,7 @@ import {
   showNotAuthorized,
   showUnavailable,
 } from "@/utils/add/addHelpers";
+import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { confirmBeerForMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 import { isTimeoutError } from "@/utils/timeoutFetch";
@@ -224,7 +225,7 @@ export const useAddBeerAction = ({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => null,
       );
-      const isPermissionError = e?.code === "42501";
+      const isPermissionError = isRefusedByServer(e);
       const ambiguous = isAmbiguousBeerError(e);
       if (ambiguous) {
         unconfirmed.current = { key: beerKey, id: beerId, at: Date.now() };
@@ -238,12 +239,16 @@ export const useAddBeerAction = ({
         reportError(e as Error, { scope: "add", action: "add_beer_timeout" });
         return;
       }
-      Alert.alert(
-        isPermissionError ? "Not Authorized" : "Error",
-        isPermissionError
-          ? "Your selected profile does not have permission to log this beer on this device."
-          : "Failed to add beer. Please try again.",
-      );
+      if (isPermissionError && selectedUser.id !== currentUser.id) {
+        showJoinFirst(selectedUser.name);
+      } else {
+        Alert.alert(
+          isPermissionError ? "Not Authorized" : "Error",
+          isPermissionError
+            ? "Your selected profile does not have permission to log this beer on this device."
+            : "Failed to add beer. Please try again.",
+        );
+      }
       reportError(e as Error, { scope: "add", action: "add_beer" });
     } finally {
       inFlightRef.current = false;

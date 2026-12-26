@@ -1,4 +1,5 @@
--- Launch hardening regression tests (migrations 20261224000100 through 20261224000400).
+-- Launch hardening regression tests (migrations 20261224000100 through 20261224000400;
+-- who may start a round: 20261224000500).
 -- Everything is rolled back.
 
 BEGIN;
@@ -169,13 +170,13 @@ SELECT throws_ok($$UPDATE public.events SET beer_price = 1000.01 WHERE id = 'e00
 SELECT throws_ok($$SELECT public.vote_event_poll((SELECT id FROM public.event_polls LIMIT 1), 'a0000000-0000-4000-8000-0000000000a1', NULL)$$,
   '22023', NULL, 'vote_event_poll rejects NULL option_index with 22023');
 
--- 10. start_round expired event, report_content scoping, set_event_vip --------
+-- 10. start_round, report_content scoping, set_event_vip --------
 SELECT throws_ok($$SELECT public.set_event_vip('e0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000000a1', 'd0000000-0000-4000-8000-0000000000d1', 'VIP')$$,
   '22023', NULL, 'set_event_vip rejects a user who is not an active member');
 
 SELECT set_config('request.jwt.claims', '{"sub":"dddddddd-0000-4000-8000-000000000004","role":"authenticated"}', true);
-SELECT is(public.start_round('d0000000-0000-4000-8000-0000000000d1', 'Round', 'day', gen_random_uuid()) ->> 'reason',
-  'not_allowed', 'admin of an expired active round cannot start a new round');
+SELECT is(public.start_round('d0000000-0000-4000-8000-0000000000d1', 'Round', 'day', gen_random_uuid()) ->> 'used',
+  'free', 'a role in an expired round does not matter for starting an own one');
 SELECT is(public.report_content('d0000000-0000-4000-8000-0000000000d1', 'moment', (SELECT id FROM public.event_moments LIMIT 1), 'spam', NULL) ->> 'reason',
   'target_not_found', 'outsider cannot report a moment from an inaccessible event');
 

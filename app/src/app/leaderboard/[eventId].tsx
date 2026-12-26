@@ -20,6 +20,8 @@ import { LeaderboardItem } from "@/components/features/LeaderboardItem";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { buildCountsFromStats } from "@/utils/home/homeEventData";
 
+const NOT_FOUND = "Event not found.";
+
 type EventRow = {
   id: string;
   name: string;
@@ -47,7 +49,7 @@ export default function PublicLeaderboardScreen() {
       setError(null);
       try {
         if (!eventId) {
-          if (activeRef.current) setError("Event not found.");
+          if (activeRef.current) setError(NOT_FOUND);
           return;
         }
         const { data, error: eventError } = await supabase
@@ -60,7 +62,7 @@ export default function PublicLeaderboardScreen() {
         }
         if (!activeRef.current) return;
         if (!data) {
-          setError("Event not found.");
+          setError(NOT_FOUND);
           return;
         }
 
@@ -150,7 +152,12 @@ export default function PublicLeaderboardScreen() {
           <Text style={{ color: colors.textPrimary, fontSize: 18 }}>
             {error}
           </Text>
-          {error !== "Event not found." && (
+          {error === NOT_FOUND ? (
+            <Text style={{ color: colors.textSecondary, textAlign: "center" }}>
+              Only people in the round can see its leaderboard. Scan the QR code
+              of the round on the Home screen to join.
+            </Text>
+          ) : (
             <Button
               title="Retry"
               variant="secondary"

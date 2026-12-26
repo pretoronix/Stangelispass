@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { createBeerStamp, Event, User } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
+import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { showNoActiveRound, showNotAuthorized } from "@/utils/add/addHelpers";
 
 type QrMode = "stamp" | "log" | "participant_log";
@@ -80,7 +81,11 @@ export const useStampQr = ({
         action: "create_stamp",
         metadata: { cause: e instanceof Error ? e.message : String(e) },
       });
-      Alert.alert("Error", "Could not create stamp QR.");
+      if (isRefusedByServer(e) && selectedUser.id !== currentUser.id) {
+        showJoinFirst(selectedUser.name);
+      } else {
+        Alert.alert("Error", "Could not create stamp QR.");
+      }
       return;
     } finally {
       inFlightRef.current = false;

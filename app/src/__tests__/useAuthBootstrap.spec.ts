@@ -63,4 +63,19 @@ describe("useAuthBootstrap", () => {
 
     expect(mockClaim).not.toHaveBeenCalled();
   });
+
+  test("tries again at once when the connection is back, not after the session", async () => {
+    const { rerender } = await renderHook(
+      ({ online }: { online: boolean }) => useAuthBootstrap("p1", online),
+      { initialProps: { online: false } },
+    );
+    await rerender({ online: true });
+    expect(mockStart).toHaveBeenCalledTimes(2);
+    expect(mockStop).toHaveBeenCalledTimes(1);
+
+    await act(async () => onReady?.("anon-1"));
+    await rerender({ online: false });
+    await rerender({ online: true });
+    expect(mockStart).toHaveBeenCalledTimes(2);
+  });
 });

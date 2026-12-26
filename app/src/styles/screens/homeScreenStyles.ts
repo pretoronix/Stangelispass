@@ -93,11 +93,9 @@ export const homeScreenStyles = StyleSheet.create({
     fontWeight: "700",
   },
   whoPaysButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   exportButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   largeTitle: {
@@ -154,9 +152,18 @@ export const homeScreenStyles = StyleSheet.create({
     color: colors.textPrimary,
     marginVertical: spacing.sm,
   },
+  startEventHint: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textAlign: "center",
+    marginBottom: spacing.md,
+  },
   startButton: {
     width: "100%",
-    height: 50,
+  },
+  joinButton: {
+    width: "100%",
+    marginTop: spacing.sm,
   },
   startRoundModal: {
     flex: 1,
@@ -206,12 +213,12 @@ export const homeScreenStyles = StyleSheet.create({
     gap: spacing.sm,
   },
   startRoundButton: {
-    height: 40,
     paddingHorizontal: spacing.md,
   },
   trialText: {
     ...typography.caption,
     color: colors.textMuted,
+    textAlign: "center",
     marginTop: spacing.sm,
   },
   activeEventBanner: {
@@ -244,22 +251,18 @@ export const homeScreenStyles = StyleSheet.create({
     gap: spacing.sm,
   },
   scanButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   inviteButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   shareLeaderboardButton: {
     paddingHorizontal: spacing.sm,
   },
   broadcastButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   endButton: {
-    height: 32,
     paddingHorizontal: spacing.sm,
   },
   emptyContainer: {

@@ -146,6 +146,16 @@ describe("services/events/memberships", () => {
     });
   });
 
+  // The newest `joined_at` decides which round a profile sees.
+  it("leaves the time of joining to the server, and to the first time", async () => {
+    const joining = respond({ data: { id: "m1" } });
+    await joinEvent("e1", "u2");
+    expect(joining.calls[0][1]).not.toHaveProperty("joined_at");
+    const changingRole = respond({ data: { id: "m1" } });
+    await upsertEventMemberRole("e1", "u2", "admin", "u1");
+    expect(changingRole.calls[0][1]).not.toHaveProperty("joined_at");
+  });
+
   it("does not overwrite the role of an existing member", async () => {
     const query = respond({ data: { id: "m1", role: "owner" } });
     await joinEvent("e1", "owner-id");

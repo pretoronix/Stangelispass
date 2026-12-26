@@ -63,14 +63,16 @@ const nameTaken = (name: string) =>
     `There is already a member called "${name}". Please choose another name.`,
   );
 
-/** Throws a UserNameError when the name is not allowed or already in use. */
-export const addUser = async (
-  rawName: string,
-  isAdmin: boolean = false,
-): Promise<User | null> => {
+/**
+ * Creates a profile. Throws a UserNameError when the name is not allowed or
+ * already used by somebody in the rounds of this device. Admin rights are up to
+ * the server.
+ */
+export const addUser = async (rawName: string): Promise<User | null> => {
   const name = validateUserName(rawName);
 
-  // The unique constraint on the server is case-sensitive.
+  // Names are not unique; this only avoids mix-ups among people who see each
+  // other.
   let existing: { name: string } | undefined;
   try {
     const { data } = await (supabase.from("users") as any)
@@ -79,29 +81,12 @@ export const addUser = async (
       .limit(1);
     existing = data?.[0];
   } catch (_e) {
-    // Without an answer the server still rejects an identical name.
+    // Only a courtesy, so the profile is created without an answer.
   }
   if (existing) throw nameTaken(existing.name);
 
-  let shouldBeAdmin = isAdmin;
-  try {
-    // Ensure first user in an empty project becomes admin by default.
-    const { count, error } = await (supabase.from("users") as any).select(
-      "id",
-      {
-        count: "exact",
-        head: true,
-      },
-    );
-    if (!error && Number(count || 0) === 0) {
-      shouldBeAdmin = true;
-    }
-  } catch (_e) {
-    // Ignore pre-check failures and continue with requested role.
-  }
-
   const { data, error } = await (supabase.from("users") as any)
-    .insert({ name, is_admin: shouldBeAdmin })
+    .insert({ name })
     .select(PUBLIC_USER_COLUMNS)
     .single();
 

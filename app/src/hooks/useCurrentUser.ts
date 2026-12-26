@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   onlineManager,
   useQuery,
@@ -9,7 +9,7 @@ import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { User } from "@/services/types";
 import { getUsers } from "@/services/users";
-import { getOwnPrivateFields } from "@/services/profileOwnership";
+import { claimProfile, getOwnPrivateFields } from "@/services/profileOwnership";
 import { QUERY_KEYS } from "@/hooks/useUsersQuery";
 import { reportError } from "@/utils/logger";
 
@@ -105,6 +105,7 @@ function mergeServerFields(stored: User, server: Partial<User>): User | null {
  */
 function useSyncCurrentUserFromList(userId: string | undefined) {
   const queryClient = useQueryClient();
+  const listReloadedFor = useRef<string | null>(null);
   // Only observes the list that others fetch.
   const {
     data: users,
@@ -126,16 +127,27 @@ function useSyncCurrentUserFromList(userId: string | undefined) {
     };
     const row = users.find((user) => user.id === userId);
     if (!row) {
-      // Only sign out on a confirmed, non-empty online server response so an
-      // offline or empty/transient list never drops the stored profile.
-      if (isSuccess && users.length > 0 && onlineManager.isOnline()) {
-        void enqueueWrite(async () => {
-          const latest = readStored();
-          if (!latest) return;
-          await saveUserToStorage(null);
-          queryClient.setQueryData(QUERY_KEY, null);
-        }).catch(() => undefined);
-      }
+      // The list has only the people this device may see, and it can be older
+      // than the profile. Sign out only if the server says the profile is gone.
+      if (!isSuccess || !onlineManager.isOnline()) return;
+      void claimProfile(userId)
+        .then((claim) => {
+          if (claim.ok) {
+            // Just created or just claimed: the next list has it.
+            if (listReloadedFor.current === userId) return;
+            listReloadedFor.current = userId;
+            return queryClient.invalidateQueries({
+              queryKey: QUERY_KEYS.users,
+            });
+          }
+          if (claim.reason !== "invalid_user") return;
+          return enqueueWrite(async () => {
+            if (!readStored()) return;
+            await saveUserToStorage(null);
+            queryClient.setQueryData(QUERY_KEY, null);
+          });
+        })
+        .catch(() => undefined);
       return;
     }
     const apply = (server: Partial<User>) => {
@@ -184,6 +196,7 @@ export function useCurrentUser() {
   const userQuery = useQuery({
     queryKey: QUERY_KEY,
     queryFn: loadSavedUser,
+    networkMode: "always", // Local storage only
     staleTime: Infinity, // The current user selection is manual/stable
   });
 
@@ -203,7 +216,8 @@ export function useCurrentUser() {
   return {
     currentUser: userQuery.data ?? null,
     setCurrentUser: setUserMutation.mutateAsync,
-    loading: userQuery.isLoading,
+    // Also while the query cache is still being restored.
+    loading: userQuery.isPending,
     isAdmin: userQuery.data?.is_admin || false,
   };
 }

@@ -1,5 +1,11 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
@@ -11,12 +17,15 @@ import {
   getEventToastConfig,
 } from "@/utils/eventPresets";
 import { getRoundPassStatus } from "@/utils/startRound";
+import { isRoundExpired } from "@/utils/roundExpiry";
 import type { Event, EventPermissions, User } from "@/services/supabase";
 import type { UserBeerCount } from "@/hooks/useBeers";
 import { homeScreenStyles as styles } from "@/styles/screens/homeScreenStyles";
 
 type HomeHeaderProps = {
   activeEvent: Event | null;
+  /** The round is still being looked up. */
+  activeEventLoading?: boolean;
   currentUser: User | null;
   eventPermissions: EventPermissions;
   onStartRound: () => void;
@@ -43,6 +52,7 @@ type HomeHeaderProps = {
 
 export function HomeHeader({
   activeEvent,
+  activeEventLoading,
   currentUser,
   eventPermissions,
   onStartRound,
@@ -89,21 +99,52 @@ export function HomeHeader({
           : passStatus.kind === "needs_pass" && startRoundPriceLabel
             ? `Requires 1 event pass (${startRoundPriceLabel})`
             : null;
+  const passHint = bannerHint && (
+    <Text style={styles.trialText}>{bannerHint}</Text>
+  );
+  const startRoundButton = (
+    <Button
+      title="Start a Round"
+      testID={labels.home.startRound.testID}
+      accessibilityLabel={labels.home.startRound.accessibilityLabel}
+      onPress={onStartRound}
+      style={styles.startButton}
+    />
+  );
+  // Nobody can add beers any more and only the organizer can end the round, so
+  // the other members would be stuck with it.
+  const stuckInExpiredRound =
+    isRoundExpired(activeEvent) && !eventPermissions.canCloseEvent;
 
   return (
     <View style={styles.header}>
-      {!activeEvent ? (
+      {!activeEvent && activeEventLoading ? (
+        <View style={styles.startEventBanner}>
+          <ActivityIndicator
+            testID="home.round_loading"
+            accessibilityLabel="Loading your round"
+            color={colors.primary}
+          />
+        </View>
+      ) : !activeEvent ? (
         <View style={styles.startEventBanner}>
           <Ionicons name="sparkles" size={24} color={colors.primary} />
           <Text style={styles.startEventText}>No active round</Text>
+          <Text style={styles.startEventHint}>
+            Start your own round, or scan the QR code of a friend to join
+            theirs.
+          </Text>
+          {startRoundButton}
           <Button
-            title="Start a Round"
-            testID={labels.home.startRound.testID}
-            accessibilityLabel={labels.home.startRound.accessibilityLabel}
-            onPress={onStartRound}
-            style={styles.startButton}
+            title="Scan QR to Join"
+            testID={labels.home.joinRound.testID}
+            accessibilityLabel={labels.home.joinRound.accessibilityLabel}
+            onPress={onScan}
+            icon="qr-code"
+            variant="secondary"
+            style={styles.joinButton}
           />
-          {bannerHint && <Text style={styles.trialText}>{bannerHint}</Text>}
+          {passHint}
         </View>
       ) : (
         <View
@@ -122,7 +163,9 @@ export function HomeHeader({
               <Text
                 style={[styles.activeEventTime, { color: eventAccent.primary }]}
               >
-                {activeEventDurationLabel}
+                {stuckInExpiredRound
+                  ? "The time of this round is over. You can start your own."
+                  : activeEventDurationLabel}
               </Text>
               {showTemplateBadge && (
                 <View
@@ -263,6 +306,12 @@ export function HomeHeader({
               />
             )}
           </ScrollView>
+          {stuckInExpiredRound && (
+            <>
+              {startRoundButton}
+              {passHint}
+            </>
+          )}
         </View>
       )}
 
@@ -271,7 +320,7 @@ export function HomeHeader({
           <View style={styles.gameChip}>
             <Ionicons name="trophy" size={14} color={eventAccent.primary} />
             <Text style={styles.gameChipText}>
-              Leader: {leaderInfo.name} (+{leaderLead} pts)
+              {`Leader: ${leaderInfo.name}${leaderLead > 0 ? ` (+${leaderLead} pts)` : ""}`}
             </Text>
           </View>
         </View>

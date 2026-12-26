@@ -6,6 +6,7 @@ import { parseScanPayload } from "@/utils/scanPayload";
 import { BADGES } from "@/services/achievements";
 import { audioService } from "@/services/audio";
 import { reportError, addBreadcrumb } from "@/utils/logger";
+import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { confirmBeerForMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 import { createUuid } from "@/utils/uuid";
@@ -90,7 +91,8 @@ export function useScanHandler(
     eventId?: string,
   ) => void,
   setScanning: (value: boolean) => void,
-  refresh: () => void,
+  /** Loads the rounds of the profile and the current one again. */
+  refresh: () => void | Promise<unknown>,
 ) {
   // Persist the de-dupe marker across renders. A plain `let` is re-initialised
   // on every render, so the 800ms duplicate-scan guard below would reset
@@ -268,7 +270,11 @@ export function useScanHandler(
         scope: "useScanHandler",
         action: "scan_add_beer",
       });
-      Alert.alert("Error", "Failed to log beer. Please try again.");
+      if (isRefusedByServer(e) && payload.userId !== currentUser.id) {
+        showJoinFirst();
+      } else {
+        Alert.alert("Error", "Failed to log beer. Please try again.");
+      }
     } finally {
       setScanning(false);
       await refreshSafely(refresh);

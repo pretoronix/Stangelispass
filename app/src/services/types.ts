@@ -103,6 +103,8 @@ export type EventGameStats = {
 };
 
 export type EventLeaderState = {
+  /** Missing in answers of a server without 20261224000500. */
+  id?: string;
   event_id: string;
   user_id: string | null;
   beer_count: number;

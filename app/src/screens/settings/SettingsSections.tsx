@@ -126,13 +126,10 @@ export function SettingsSections({
         <AddUserSection
           newUserName={userManagement.newUserName}
           setNewUserName={userManagement.setNewUserName}
-          isNewUserAdmin={isAdmin ? userManagement.isNewUserAdmin : false}
-          setIsNewUserAdmin={userManagement.setIsNewUserAdmin}
           loading={userManagement.loading}
           onAddUser={userManagement.handleAddUser}
           onStartEvent={() => eventManagement.setShowEventModal(true)}
           onResetEvent={eventManagement.handleResetEventData}
-          canManageEvent={eventPermissions.canManageEvent}
           isAdmin={isAdmin}
           hasCurrentUser={!!currentUser}
         />

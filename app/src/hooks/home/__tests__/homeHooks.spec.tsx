@@ -58,11 +58,12 @@ const alertSpy = jest.spyOn(Alert, "alert");
 
 /** Realtime channel double that records its listeners. */
 const createChannel = () => {
-  const listeners: Record<string, () => void> = {};
+  const listeners: Record<string, (payload?: any) => void> = {};
   const channel: any = {
     listeners,
     on: jest.fn((_type: string, filter: any, listener: () => void) => {
-      listeners[filter.table] = listener;
+      const key = filter.event === "*" ? filter.table : `${filter.table}:${filter.event}`;
+      listeners[key] = listener;
       return channel;
     }),
     subscribe: jest.fn(() => channel),
@@ -80,12 +81,10 @@ describe("useHomeActions", () => {
     const props = {
       currentUser: { id: "u1" },
       activeEvent: { id: "e1" },
-      eventPermissions: { canManageEvent: true },
       startEvent: jest.fn(async () => undefined),
       eventActions: { openNamePrompt: jest.fn(), openPricePrompt: jest.fn() },
       beerCounts: [{ userId: "u1" }],
       selectRandomPayer: jest.fn(),
-      showAdminRequired: jest.fn(),
       showNoActiveRound: jest.fn(),
       showPassRequired: jest.fn(),
       ...overrides,
@@ -271,7 +270,9 @@ describe("useHomeEventData", () => {
     const { wrapper } = createWrapper();
     const { result } = await renderHook(() => useHomeEventData(null), { wrapper });
     expect(result.current).toMatchObject({ beerCounts: [], totalBeers: 0, leaderInfo: null });
-    expect(eventService.getEventMembers).not.toHaveBeenCalled();
+    await act(async () => result.current.pullToRefresh());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    services().forEach((fn) => expect(fn).not.toHaveBeenCalled());
   });
 
   it("keeps refresh stable between renders", async () => {
@@ -319,6 +320,25 @@ describe("useHomeEventData", () => {
     await act(async () => answer([]));
     await waitFor(() => expect(result.current.refreshing).toBe(false));
   });
+
+  it.each([
+    ["with a round", "e1"],
+    ["without a round, when a pull looks for one", null],
+  ])("keeps the spinner until the caller's own loading is done: %s", async (_name, id) => {
+    const { wrapper } = createWrapper();
+    const { result } = await renderHook(() => useHomeEventData(id), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    for (const failed of [false, true]) {
+      let done: () => void = () => undefined;
+      const round = new Promise<void>((resolve, reject) => {
+        done = failed ? () => reject(new Error("offline")) : resolve;
+      });
+      await act(async () => result.current.pullToRefresh(round));
+      expect(result.current.refreshing).toBe(true);
+      await act(async () => done());
+      await waitFor(() => expect(result.current.refreshing).toBe(false));
+    }
+  });
 });
 
 describe("useHomeSubscriptions", () => {
@@ -326,23 +346,42 @@ describe("useHomeSubscriptions", () => {
     const channel = createChannel();
     mocked(supabase.channel).mockReturnValue(channel);
     const refresh = jest.fn();
-    const { unmount } = await renderHook(() => useHomeSubscriptions("e1", refresh));
-    expect(Object.keys(channel.listeners)).toEqual([
-      "beers",
-      "event_game_stats",
-      "event_leader_state",
-    ]);
-    channel.on.mock.calls.forEach(([, filter]: any[]) =>
-      expect(filter.filter).toBe("event_id=eq.e1"),
-    );
-    Object.values(channel.listeners as Record<string, () => void>).forEach((fire) => fire());
+    const { wrapper } = createWrapper();
+    const { unmount } = await renderHook(() => useHomeSubscriptions("e1", refresh), { wrapper });
+    const tables = ["beers", "event_game_stats", "event_leader_state"];
+    expect(Object.keys(channel.listeners)).toEqual([...tables, "event_leader_state:DELETE"]);
+    channel.on.mock.calls
+      .filter(([, filter]: any[]) => filter.event === "*")
+      .forEach(([, filter]: any[]) => expect(filter.filter).toBe("event_id=eq.e1"));
+    tables.forEach((table) => channel.listeners[table]());
     expect(refresh).toHaveBeenCalledTimes(3);
     await unmount();
     expect(supabase.removeChannel).toHaveBeenCalledWith(channel);
   });
 
+  // The server reports a deleted row with its id only, and of every round.
+  it.each([
+    ["the last beer of this round was undone", { leader: { id: "l1" } }, 1],
+    ["another round lost its leader", { leader: { id: "other" } }, 0],
+    ["this round has no leader anyway", { leader: null }, 0],
+    ["the leader is not known yet", undefined, 1],
+    ["the cached leader has no id yet", { leader: { user_id: "u1" } }, 1],
+  ])("on a deleted leader: %s", async (_name, cached, times) => {
+    const channel = createChannel();
+    mocked(supabase.channel).mockReturnValue(channel);
+    const refresh = jest.fn();
+    const { client, wrapper } = createWrapper();
+    client.setQueryData(["event-leader-state", "e1"], cached);
+    await renderHook(() => useHomeSubscriptions("e1", refresh), { wrapper });
+    const call = channel.on.mock.calls.find(([, f]: any[]) => f.event === "DELETE");
+    expect(call[1]).not.toHaveProperty("filter");
+    channel.listeners["event_leader_state:DELETE"]({ old: { id: "l1" } });
+    expect(refresh).toHaveBeenCalledTimes(times);
+  });
+
   it("does not subscribe without a round", async () => {
-    await renderHook(() => useHomeSubscriptions(undefined, jest.fn()));
+    const { wrapper } = createWrapper();
+    await renderHook(() => useHomeSubscriptions(undefined, jest.fn()), { wrapper });
     expect(supabase.channel).not.toHaveBeenCalled();
   });
 

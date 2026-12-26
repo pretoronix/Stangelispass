@@ -13,6 +13,7 @@ import {
 } from "@/services/supabase";
 import { PassType } from "@/utils/settings/settingsConstants";
 import { reportError } from "@/utils/logger";
+import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { closeEventInSupabase } from "@/services/events";
 import {
   DEFAULT_BEER_PRICE_INPUT,
@@ -46,7 +47,6 @@ interface UseEventManagementProps {
   ) => Promise<void>;
   activeEvent: any;
   eventPermissions: {
-    canManageEvent: boolean;
     canManageMembers: boolean;
     canCloseEvent: boolean;
   };
@@ -185,18 +185,15 @@ export const useEventManagement = ({
       // The offline placeholder round ("local") exists only on this phone.
       const previousEvent =
         activeEvent && activeEvent.id !== "local" ? activeEvent : null;
+      // Only an organizer ends the round; other members leave it running.
+      const endsPrevious = eventPermissions.canCloseEvent;
       if (previousEvent) {
-        if (!eventPermissions.canCloseEvent) {
-          Alert.alert(
-            "Round Still Active",
-            `"${previousEvent.name}" is still active. Its organizer has to end it first.`,
-          );
-          return;
-        }
         const confirmed = await new Promise<boolean>((resolve) =>
           Alert.alert(
             "Round Still Active",
-            `"${previousEvent.name}" is still active. Starting a new round ends it for everyone.`,
+            endsPrevious
+              ? `"${previousEvent.name}" is still active. Starting a new round ends it for everyone.`
+              : `"${previousEvent.name}" is not ended and goes on. You see your own round from now on, and "${previousEvent.name}" again once yours is over.`,
             [
               {
                 text: "Cancel",
@@ -204,8 +201,8 @@ export const useEventManagement = ({
                 onPress: () => resolve(false),
               },
               {
-                text: "End and Start",
-                style: "destructive",
+                text: endsPrevious ? "End and Start" : "Start Own Round",
+                style: endsPrevious ? "destructive" : "default",
                 onPress: () => resolve(true),
               },
             ],
@@ -242,7 +239,7 @@ export const useEventManagement = ({
       setShowEventModal(false);
 
       // Only after the new round exists: a declined start keeps the old one.
-      if (previousEvent) {
+      if (previousEvent && endsPrevious) {
         try {
           await closeEventInSupabase(previousEvent);
           queryClient.invalidateQueries({ queryKey: ["wall-of-fame"] });
@@ -309,12 +306,12 @@ export const useEventManagement = ({
       return;
     }
     Alert.alert(
-      "Reset Event Data",
-      "This will delete events, beers, achievements, wall of fame, comments, polls, photos, VIP quotes and notifications. Profiles are kept. Continue?",
+      "Delete the Rounds of ALL Groups?",
+      "This is not limited to your round: it deletes the events, beers, achievements, wall of fame, comments, polls, photos, VIP quotes and notifications of everybody who uses the app. Only the profiles are kept. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Reset",
+          text: "Delete Everything",
           style: "destructive",
           onPress: async () => {
             try {
@@ -424,10 +421,14 @@ export const useEventManagement = ({
           userId: currentUser.id,
           metadata: { eventId: activeEvent.id, newMemberId: userId, role },
         });
-        Alert.alert("Error", "Could not add member to this event.");
+        if (isRefusedByServer(e)) {
+          showJoinFirst(users.find((user) => user.id === userId)?.name);
+        } else {
+          Alert.alert("Error", "Could not add member to this event.");
+        }
       }
     },
-    [activeEvent, currentUser, refreshEventMembers],
+    [activeEvent, currentUser, refreshEventMembers, users],
   );
 
   const handleRemoveEventMember = useCallback(
@@ -456,6 +457,8 @@ export const useEventManagement = ({
                       member.user_id,
                     ],
                   }),
+                  // Without the round, if it was the own membership.
+                  queryClient.invalidateQueries({ queryKey: ["active-event"] }),
                   refreshEventMembers(),
                 ]);
               } catch (e) {
