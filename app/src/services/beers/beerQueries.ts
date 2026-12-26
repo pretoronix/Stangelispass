@@ -114,7 +114,11 @@ export const getBeersByUser = async (userId: string): Promise<UserBeer[]> => {
 };
 
 export const removeBeer = async (beerId: string): Promise<void> => {
-  const { error } = await supabase.from("beers").delete().eq("id", beerId);
+  const { data, error } = await supabase
+    .from("beers")
+    .delete()
+    .eq("id", beerId)
+    .select("id");
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -122,6 +126,23 @@ export const removeBeer = async (beerId: string): Promise<void> => {
       return;
     }
     throw error;
+  }
+  if (data?.length) return;
+
+  // The server skips a beer the caller may not remove, without an error. It also
+  // finds none when the beer is already gone, which is what the caller wanted.
+  // (Somebody just removed from the round cannot see it either; the reload that
+  // follows every removal puts that right.)
+  const { data: kept, error: lookupError } = await supabase
+    .from("beers")
+    .select("id")
+    .eq("id", beerId)
+    .maybeSingle();
+  if (lookupError) throw lookupError;
+  if (kept) {
+    throw Object.assign(new Error("Not allowed to remove this beer"), {
+      code: "42501",
+    });
   }
 };
 

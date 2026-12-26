@@ -24,6 +24,7 @@ import {
   CurrentUserCard,
   AddUserSection,
   EventAdminSection,
+  DrinkCountsSection,
   PremiumTierCard,
   PhysiologySection,
   SensorySection,
@@ -152,6 +153,19 @@ export function SettingsSections({
             onRoleChange={eventManagement.handleEventRoleChange}
             onRemoveMember={eventManagement.handleRemoveEventMember}
             onAddMember={eventManagement.handleAddEventMember}
+          />
+        </View>
+      )}
+
+      {/* "local" stands in for the round while the server cannot be reached. */}
+      {activeEvent && activeEvent.id !== "local" && currentUser && (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Fix Drink Counts</Text>
+          <DrinkCountsSection
+            eventId={activeEvent.id}
+            drinkMode={activeEvent.drink_mode}
+            currentUserId={currentUser.id}
+            canManageLogs={eventPermissions.canManageLogs}
           />
         </View>
       )}

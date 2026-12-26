@@ -35,6 +35,16 @@ jest.mock("@/hooks/useModeration", () => ({
   useBlockedUsers: () => mockBlocked,
   useUnblockUser: () => ({ mutate: mockUnblock }),
 }));
+jest.mock("@/hooks/query", () => ({
+  useBeerCounts: () => ({
+    data: [
+      { userId: "u1", name: "Alice", count: 2, isAdmin: false },
+      { userId: "u2", name: "Bob", count: 1, isAdmin: false },
+    ],
+  }),
+  useBeersQuery: () => ({ data: [] }),
+  useRemoveBeer: () => ({ mutateAsync: jest.fn() }),
+}));
 jest.mock("@/config/payments", () => ({
   isCustomCodeRedemptionEnabled: () => false,
 }));
@@ -552,5 +562,30 @@ describe("SettingsSections", () => {
     expect(screen.queryByText("Promo Codes")).toBeNull();
     expect(screen.queryByText("Lifetime Pass Codes")).toBeNull();
     expect(screen.getByTestId("settings-open-reports")).toBeTruthy();
+  });
+
+  describe("Fix Drink Counts", () => {
+    const activeEvent = { id: "e1", name: "Night Out" };
+
+    it("is there only during a round", async () => {
+      await renderAll();
+      expect(screen.queryByText("Fix Drink Counts")).toBeNull();
+    });
+
+    it("is missing while the server cannot be reached", async () => {
+      await renderAll({ activeEvent: { ...activeEvent, id: "local" } });
+      expect(screen.queryByText("Fix Drink Counts")).toBeNull();
+    });
+
+    it("shows members themselves and organizers everybody", async () => {
+      const view = await renderAll({ activeEvent });
+      expect(screen.getByText("Fix Drink Counts")).toBeTruthy();
+      expect(screen.getByText("Alice (You)")).toBeTruthy();
+      expect(screen.queryByText("Bob")).toBeNull();
+      await view.unmount();
+
+      await renderAll({ activeEvent, eventPermissions: { canManageLogs: true } });
+      expect(screen.getByText("Bob")).toBeTruthy();
+    });
   });
 });

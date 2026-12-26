@@ -371,8 +371,9 @@ export function useRemoveBeer() {
       }
     },
 
-    onSuccess: () => {
-      // Invalidate all beer queries to sync with server
+    // Also after an error: the snapshot may miss beers logged in the meantime,
+    // because `onMutate` cancelled the request that would have brought them.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["beers"] });
       queryClient.invalidateQueries({ queryKey: ["beers", "user"] });
       queryClient.invalidateQueries({ queryKey: ["beer-counts"] });

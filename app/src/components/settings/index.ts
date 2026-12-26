@@ -2,6 +2,7 @@ export { CurrentUserCard } from "./CurrentUserCard";
 export { AddUserSection } from "./AddUserSection";
 export { EventAdminSection } from "./EventAdminSection";
 export { EventMemberRow } from "./EventMemberRow";
+export { DrinkCountsSection } from "./DrinkCountsSection";
 export { LifetimePassSection } from "./LifetimePassSection";
 export { PromoCodeSection } from "./PromoCodeSection";
 export { PremiumTierCard } from "./PremiumTierCard";
