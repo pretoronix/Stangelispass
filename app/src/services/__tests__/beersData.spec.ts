@@ -166,6 +166,21 @@ describe("redeemBeerStamp", () => {
     ]);
   });
 
+  it("does not call a beer new that was already saved", async () => {
+    respond({ data: stamp });
+    respond({ data: stamp });
+    mockAddBeer.mockResolvedValueOnce({
+      beer: { id: "s1" },
+      newBadges: [],
+      alreadySaved: true,
+    });
+    await expect(redeemBeerStamp("s1", "bar")).resolves.toMatchObject({
+      ok: false,
+      reason: "already_logged",
+    });
+    expect(mockFrom).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ["invalid_stamp", { data: null }],
     ["already_redeemed", { data: { ...stamp, consumed_at: "2026-01-01" } }],
@@ -216,6 +231,117 @@ describe("redeemBeerStamp", () => {
       ["eq", "consumed_by", "bar"],
     ]);
     expect(reportError).not.toHaveBeenCalled();
+  });
+
+  describe("a stamp marked as redeemed without an answer", () => {
+    const minutesAgo = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const marked = {
+      ...stamp,
+      consumed_by: "bar",
+      consumed_at: minutesAgo(1),
+    };
+
+    it("logs the beer on the next scan when the marking got no answer", async () => {
+      const lost = { message: "TypeError: Network request failed", code: "" };
+      respond({ data: stamp });
+      respond({ error: lost });
+      await expect(redeemBeerStamp("s1", "bar")).rejects.toBe(lost);
+
+      respond({ data: marked });
+      const lookup = respond({ data: null });
+      mockAddBeer.mockResolvedValueOnce({ beer: { id: "s1" }, newBadges: [] });
+      await expect(redeemBeerStamp("s1", "bar")).resolves.toEqual({
+        ok: true,
+        reason: "redeemed",
+        beer: { id: "s1" },
+        newBadges: [],
+      });
+      expect(mockFrom).toHaveBeenLastCalledWith("beers");
+      expect(lookup.calls).toContainEqual(["eq", "id", "s1"]);
+      expect(mockAddBeer).toHaveBeenCalledTimes(1);
+      expect(mockAddBeer).toHaveBeenCalledWith("u1", "bar", "e1", "s1");
+    });
+
+    it("finishes a stamp that has expired since it was marked", async () => {
+      respond({ data: { ...marked, expires_at: minutesAgo(0.5) } });
+      respond({ data: null });
+      mockAddBeer.mockResolvedValueOnce({ beer: { id: "s1" }, newBadges: [] });
+      await expect(redeemBeerStamp("s1", "bar")).resolves.toMatchObject({
+        ok: true,
+      });
+    });
+
+    it("does not log the beer again when it is already saved", async () => {
+      respond({ data: marked });
+      respond({ data: { id: "s1" } });
+      await expect(redeemBeerStamp("s1", "bar")).resolves.toEqual({
+        ok: false,
+        reason: "already_logged",
+        beer: null,
+        newBadges: [],
+      });
+      expect(mockAddBeer).not.toHaveBeenCalled();
+    });
+
+    it("says the same when the beer was saved after the lookup", async () => {
+      respond({ data: marked });
+      respond({ data: null });
+      mockAddBeer.mockResolvedValueOnce({
+        beer: { id: "s1" },
+        newBadges: [],
+        alreadySaved: true,
+      });
+      await expect(redeemBeerStamp("s1", "bar")).resolves.toMatchObject({
+        ok: false,
+        reason: "already_logged",
+      });
+      expect(mockFrom).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not guess when the lookup fails", async () => {
+      respond({ data: marked });
+      respond({ error: denied });
+      await expect(redeemBeerStamp("s1", "bar")).rejects.toBe(denied);
+      expect(mockFrom).toHaveBeenCalledTimes(2);
+      expect(mockAddBeer).not.toHaveBeenCalled();
+    });
+
+    it("opens the stamp again when logging the beer fails once more", async () => {
+      const failure = new Error("insert failed");
+      respond({ data: marked });
+      respond({ data: null });
+      const rollback = respond({});
+      mockAddBeer.mockRejectedValueOnce(failure);
+      await expect(redeemBeerStamp("s1", "bar")).rejects.toBe(failure);
+      expect(rollback.calls).toContainEqual([
+        "update",
+        { consumed_at: null, consumed_by: null },
+      ]);
+    });
+
+    it("keeps the mark on an expired stamp, so it can still be finished", async () => {
+      const failure = new Error("insert failed");
+      respond({ data: { ...marked, expires_at: minutesAgo(0.5) } });
+      respond({ data: null });
+      const rollback = respond({});
+      mockAddBeer.mockRejectedValueOnce(failure);
+      await expect(redeemBeerStamp("s1", "bar")).rejects.toBe(failure);
+      expect(rollback.calls).toEqual([]);
+    });
+
+    it.each([
+      ["somebody else redeemed it", { consumed_by: "other" }],
+      ["the 10 minutes are over", { consumed_at: minutesAgo(10) }],
+    ])("stays redeemed when %s", async (_case, change) => {
+      respond({ data: { ...marked, ...change } });
+      await expect(redeemBeerStamp("s1", "bar")).resolves.toMatchObject({
+        ok: false,
+        reason: "already_redeemed",
+      });
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+      expect(mockAddBeer).not.toHaveBeenCalled();
+    });
   });
 
   it("reports a failed rollback but keeps the original error", async () => {

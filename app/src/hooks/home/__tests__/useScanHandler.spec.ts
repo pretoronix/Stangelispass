@@ -526,4 +526,160 @@ describe("useScanHandler", () => {
     await Promise.all([first, second]);
     expect(addBeer).toHaveBeenCalledTimes(1);
   });
+
+  describe("after a try without an answer", () => {
+    const START = 1_000_000;
+    const MINUTE = 60_000;
+    const lost = { message: "TypeError: Network request failed", code: "" };
+    const refused = { message: "denied", code: "42501" };
+    const saved = { beer: { id: "b1" }, newBadges: [] };
+    const sentIds = () =>
+      (addBeer as jest.Mock).mock.calls.map(([, , , id]) => id);
+    let nowSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      nowSpy = jest.spyOn(Date, "now").mockReturnValue(START);
+      (addBeer as jest.Mock).mockReset();
+      (parseScanPayload as jest.Mock)
+        .mockReset()
+        .mockImplementation((userId: string) => ({
+          type: "beer_log",
+          userId,
+          eventId: "e1",
+        }));
+    });
+    afterEach(() => nowSpy.mockRestore());
+
+    const renderOrganizer = () =>
+      renderScanHandler(
+        { id: "u1" },
+        { id: "e1" },
+        { canManageLogs: true },
+        jest.fn(),
+        jest.fn(),
+        jest.fn(),
+      );
+
+    it("sends the same drink again and tells that it was already saved", async () => {
+      (addBeer as jest.Mock)
+        .mockRejectedValueOnce(lost)
+        .mockResolvedValueOnce({ ...saved, alreadySaved: true });
+      const { handleScan } = await renderOrganizer();
+
+      await handleScan("u2");
+      expect(alertSpy).toHaveBeenLastCalledWith(
+        "No Answer From the Server",
+        "The beer may not have been saved. Please scan the code again; it will not be counted twice.",
+      );
+
+      nowSpy.mockReturnValue(START + 5 * MINUTE - 1);
+      await handleScan("u2");
+      expect(sentIds()[1]).toBe(sentIds()[0]);
+      expect(alertSpy).toHaveBeenLastCalledWith(
+        "Already Saved",
+        "The first try had already saved this beer. It was not added again.",
+      );
+    });
+
+    it("keeps the drink after an error page, too", async () => {
+      (addBeer as jest.Mock)
+        .mockRejectedValueOnce({ message: "<h1>504 Gateway Time-out</h1>" })
+        .mockResolvedValueOnce(saved);
+      const { handleScan } = await renderOrganizer();
+      await handleScan("u2");
+      expect(alertSpy).toHaveBeenLastCalledWith(
+        "No Answer From the Server",
+        expect.any(String),
+      );
+      nowSpy.mockReturnValue(START + 10_000);
+      await handleScan("u2");
+      expect(sentIds()[1]).toBe(sentIds()[0]);
+    });
+
+    it("counts a scan after 5 minutes as a new drink", async () => {
+      (addBeer as jest.Mock)
+        .mockRejectedValueOnce(lost)
+        .mockResolvedValueOnce(saved);
+      const { handleScan } = await renderOrganizer();
+      await handleScan("u2");
+      nowSpy.mockReturnValue(START + 5 * MINUTE);
+      await handleScan("u2");
+      expect(sentIds()[1]).not.toBe(sentIds()[0]);
+    });
+
+    it.each([
+      ["saved", () => Promise.resolve(saved)],
+      ["refused", () => Promise.reject(refused)],
+    ])("counts the scan after a %s drink as a new one", async (_c, answer) => {
+      (addBeer as jest.Mock)
+        .mockRejectedValueOnce(lost)
+        .mockImplementationOnce(answer)
+        .mockResolvedValueOnce(saved);
+      const { handleScan } = await renderOrganizer();
+      for (const seconds of [0, 10, 20]) {
+        nowSpy.mockReturnValue(START + seconds * 1000);
+        await handleScan("u2");
+      }
+      const [first, second, third] = sentIds();
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+    it("keeps the drinks of several people apart", async () => {
+      (addBeer as jest.Mock)
+        .mockRejectedValueOnce(lost)
+        .mockRejectedValueOnce(lost)
+        .mockResolvedValue(saved);
+      const { handleScan } = await renderOrganizer();
+      for (const userId of ["u2", "u3", "u2", "u3"]) await handleScan(userId);
+      const [ann, bob, annAgain, bobAgain] = sentIds();
+      expect(bob).not.toBe(ann);
+      expect(annAgain).toBe(ann);
+      expect(bobAgain).toBe(bob);
+    });
+  });
+
+  it.each([
+    [
+      "is already saved",
+      () => Promise.resolve({ ok: false, reason: "already_logged" }),
+      "Stamp",
+      "The beer for this stamp is already saved. It was not added again.",
+    ],
+    [
+      "got no answer",
+      () => Promise.reject({ message: "TimeoutError: no answer", code: "" }),
+      "No Answer From the Server",
+      "The beer may not have been saved. Please scan the stamp again; it will not be counted twice.",
+    ],
+    [
+      "got an error page",
+      () => Promise.reject({ message: "<h1>502 Bad Gateway</h1>" }),
+      "No Answer From the Server",
+      "The beer may not have been saved. Please scan the stamp again; it will not be counted twice.",
+    ],
+    [
+      "failed",
+      () => Promise.reject({ message: "denied", code: "42501" }),
+      "Error",
+      "An error occurred while redeeming the stamp.",
+    ],
+  ])("tells when a stamp %s", async (_case, answer, title, message) => {
+    (parseScanPayload as jest.Mock).mockReturnValueOnce({
+      type: "stamp_redeem",
+      stampId: "s1",
+    });
+    (redeemBeerStamp as jest.Mock).mockImplementationOnce(answer);
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      { id: "e1" },
+      { canManageLogs: false },
+      jest.fn(),
+      jest.fn(),
+      jest.fn(),
+    );
+    await handleScan("stamp-qr");
+    expect(alertSpy).toHaveBeenLastCalledWith(title, message);
+    expect(audioService.playPsst).not.toHaveBeenCalled();
+  });
 });

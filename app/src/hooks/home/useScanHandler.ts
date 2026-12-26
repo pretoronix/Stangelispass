@@ -10,6 +10,10 @@ import { reportError, addBreadcrumb } from "@/utils/logger";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { confirmBeerForMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
+import {
+  UNCONFIRMED_BEER_MS,
+  isUndecidedRequest,
+} from "@/utils/unansweredRequest";
 import { createUuid } from "@/utils/uuid";
 
 interface User {
@@ -102,6 +106,9 @@ export function useScanHandler(
   // be processed multiple times in quick succession.
   const lastScan = useRef<{ data: string; ts: number } | null>(null);
   const inFlightRef = useRef(false);
+  // Beers whose saving was not confirmed, one per person: several people may be
+  // scanned in a row. The next scan of the same person sends the same id.
+  const unconfirmed = useRef(new Map<string, { id: string; at: number }>());
   const drink = getDrinkMode(activeEvent?.drink_mode);
   const one = drinkWord(drink);
   const handleUnknownPayload = (data: string) => {
@@ -160,6 +167,7 @@ export function useScanHandler(
         const reasonMessage = {
           invalid_stamp: "This stamp is invalid.",
           already_redeemed: "This stamp has already been redeemed.",
+          already_logged: `The ${one} for this stamp is already saved. It was not added again.`,
           expired_stamp: "This stamp has expired.",
           stamps_unavailable:
             "Stamp feature is not available in the database yet.",
@@ -193,7 +201,14 @@ export function useScanHandler(
         scope: "useScanHandler",
         action: "redeem_stamp_catch",
       });
-      Alert.alert("Error", "An error occurred while redeeming the stamp.");
+      if (isUndecidedRequest(e)) {
+        Alert.alert(
+          "No Answer From the Server",
+          `The ${one} may not have been saved. Please scan the stamp again; it will not be counted twice.`,
+        );
+      } else {
+        Alert.alert("Error", "An error occurred while redeeming the stamp.");
+      }
     } finally {
       setScanning(false);
       await refreshSafely(refresh);
@@ -263,25 +278,50 @@ export function useScanHandler(
       return;
     }
 
+    const beerKey = JSON.stringify([
+      payload.userId,
+      currentUser.id,
+      effectiveEventId,
+    ]);
+    const previous = unconfirmed.current.get(beerKey);
+    const beerId =
+      previous && Date.now() - previous.at < UNCONFIRMED_BEER_MS
+        ? previous.id
+        : createUuid();
+
     try {
       const result = await addBeer(
         payload.userId,
         currentUser.id,
         effectiveEventId,
-        createUuid(),
+        beerId,
       );
+      unconfirmed.current.delete(beerKey);
       const newBadges = result?.newBadges || [];
 
       audioService.playPsst();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => null);
 
+      if (result?.alreadySaved) {
+        Alert.alert(
+          "Already Saved",
+          `The first try had already saved this ${one}. It was not added again.`,
+        );
+      }
       notifyNewBadges(newBadges, drink.singular);
     } catch (e) {
       reportError(e as Error, {
         scope: "useScanHandler",
         action: "scan_add_beer",
       });
-      if (isRefusedByServer(e) && payload.userId !== currentUser.id) {
+      unconfirmed.current.delete(beerKey);
+      if (isUndecidedRequest(e)) {
+        unconfirmed.current.set(beerKey, { id: beerId, at: Date.now() });
+        Alert.alert(
+          "No Answer From the Server",
+          `The ${one} may not have been saved. Please scan the code again; it will not be counted twice.`,
+        );
+      } else if (isRefusedByServer(e) && payload.userId !== currentUser.id) {
         showJoinFirst();
       } else {
         Alert.alert("Error", `Failed to log ${one}. Please try again.`);

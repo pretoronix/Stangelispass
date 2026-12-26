@@ -491,6 +491,7 @@ describe.each(MODES)(
       it("names the drink after a scanned user QR code", async () => {
         mocked(addBeer)
           .mockResolvedValueOnce({ newBadges: ["hat_trick"] })
+          .mockRejectedValueOnce(new Error("insert failed"))
           .mockRejectedValueOnce(new Error("offline"));
         await scan({ userId: ID, eventId: ID });
         expect(lastAlert()?.[1]).toBe(
@@ -500,6 +501,11 @@ describe.each(MODES)(
         expect(lastAlert()).toEqual([
           "Error",
           `Failed to log ${one}. Please try again.`,
+        ]);
+        await scan({ userId: ID, eventId: ID });
+        expect(lastAlert()).toEqual([
+          "No Answer From the Server",
+          `The ${one} may not have been saved. Please scan the code again; it will not be counted twice.`,
         ]);
         await scan({ userId: ID }, false);
         expect(lastAlert()).toEqual([

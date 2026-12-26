@@ -6,6 +6,9 @@ import { logMissingTable } from "./beerUtils";
 import { addBeer } from "./addBeer";
 import type { BadgeType } from "../achievements";
 
+/** The server accepts the beer of a redeemed stamp for this long. */
+const STAMP_BEER_MS = 10 * 60 * 1000;
+
 export const createBeerStamp = async (
   userId: string,
   eventId: string,
@@ -68,14 +71,35 @@ export const redeemBeerStamp = async (
       beer: null,
       newBadges: [] as BadgeType[],
     };
-  if (stamp.consumed_at)
+  // Marked by the same person a moment ago: the connection may have dropped
+  // before the beer was saved. The expiry only counts for the marking.
+  const resumed =
+    !!stamp.consumed_at &&
+    stamp.consumed_by === addedBy &&
+    Date.now() - new Date(stamp.consumed_at).getTime() < STAMP_BEER_MS;
+  if (stamp.consumed_at && !resumed)
     return {
       ok: false,
       reason: "already_redeemed",
       beer: null,
       newBadges: [] as BadgeType[],
     };
-  if (new Date(stamp.expires_at).getTime() < Date.now()) {
+  if (resumed) {
+    const { data: savedBeer, error: lookupError } = await (
+      supabase.from("beers") as any
+    )
+      .select("id")
+      .eq("id", stampId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (savedBeer)
+      return {
+        ok: false,
+        reason: "already_logged",
+        beer: null,
+        newBadges: [] as BadgeType[],
+      };
+  } else if (new Date(stamp.expires_at).getTime() < Date.now()) {
     return {
       ok: false,
       reason: "expired_stamp",
@@ -84,15 +108,15 @@ export const redeemBeerStamp = async (
     };
   }
 
-  const { data: claimed, error: claimError } = await (
-    supabase.from("beer_stamps") as any
-  )
-    .update({ consumed_at: new Date().toISOString(), consumed_by: addedBy })
-    .eq("id", stampId)
-    .is("consumed_at", null)
-    .gt("expires_at", new Date().toISOString())
-    .select()
-    .single();
+  const { data: claimed, error: claimError } = resumed
+    ? { data: stamp, error: null }
+    : await (supabase.from("beer_stamps") as any)
+        .update({ consumed_at: new Date().toISOString(), consumed_by: addedBy })
+        .eq("id", stampId)
+        .is("consumed_at", null)
+        .gt("expires_at", new Date().toISOString())
+        .select()
+        .single();
 
   if (claimError) {
     if (claimError.code === "PGRST116") {
@@ -116,6 +140,8 @@ export const redeemBeerStamp = async (
   }
 
   const rollbackClaim = async () => {
+    // Nobody could redeem an expired stamp again; marked, it can be finished.
+    if (new Date(claimed.expires_at).getTime() < Date.now()) return;
     try {
       const rollbackResult = await (supabase.from("beer_stamps") as any)
         .update({ consumed_at: null, consumed_by: null })
@@ -151,7 +177,7 @@ export const redeemBeerStamp = async (
   };
 
   try {
-    const { beer, newBadges } = await addBeer(
+    const { beer, newBadges, alreadySaved } = await addBeer(
       claimed.user_id,
       addedBy,
       claimed.event_id,
@@ -163,6 +189,14 @@ export const redeemBeerStamp = async (
       return {
         ok: false,
         reason: "beer_not_created",
+        beer: null,
+        newBadges: [] as BadgeType[],
+      };
+    }
+    if (alreadySaved) {
+      return {
+        ok: false,
+        reason: "already_logged",
         beer: null,
         newBadges: [] as BadgeType[],
       };
