@@ -64,12 +64,12 @@ beforeEach(() => {
 });
 
 describe.each([
-  ["getEventMoments", getEventMoments, "event_moments"],
-  ["getEventPolls", getEventPolls, "event_polls"],
-  ["getVipQuotes", getVipQuotes, "event_vip_quotes"],
-] as [string, (id: string) => Promise<unknown[]>, string][])(
+  ["getEventMoments", getEventMoments, "event_moments", true],
+  ["getEventPolls", getEventPolls, "event_polls", true],
+  ["getVipQuotes", getVipQuotes, "event_vip_quotes", false],
+] as [string, (id: string) => Promise<unknown[]>, string, boolean][])(
   "%s",
-  (_name, load, table) => {
+  (_name, load, table, rethrows) => {
     it("reads only the given event, newest first", async () => {
       const query = respond({ data: [] });
       await expect(load("e1")).resolves.toEqual([]);
@@ -93,7 +93,8 @@ describe.each([
       await expect(load("e1")).resolves.toEqual([]);
       expect(reportError).not.toHaveBeenCalled();
       respond({ error: denied });
-      await expect(load("e1")).resolves.toEqual([]);
+      if (rethrows) await expect(load("e1")).rejects.toBe(denied);
+      else await expect(load("e1")).resolves.toEqual([]);
       expect(reportError).toHaveBeenCalledWith(
         denied,
         expect.objectContaining({ metadata: { eventId: "e1" } }),
@@ -184,7 +185,7 @@ describe("polls", () => {
   it("does not present polls without votes when loading votes fails", async () => {
     respond({ data: [{ id: "p1", options: [] }] });
     respond({ error: denied });
-    await expect(getEventPolls("e1")).resolves.toEqual([]);
+    await expect(getEventPolls("e1")).rejects.toBe(denied);
     expect(reportError).toHaveBeenCalledWith(denied, expect.any(Object));
   });
 });

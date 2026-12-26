@@ -155,4 +155,47 @@ describe("services/polls", () => {
     expect(range).toHaveBeenNthCalledWith(2, 1000, 1999);
     expect(polls[0]?.votes).toHaveLength(1001);
   });
+
+  describe("getEventPolls: errors", () => {
+    const { supabase } = require("@/services/client");
+    const { reportError } = require("@/utils/logger");
+    const denied = { code: "42501", message: "denied" };
+    const pollsResult = (result: any) => ({
+      select: () => ({ eq: () => ({ order: async () => result }) }),
+    });
+    beforeEach(() => reportError.mockClear());
+
+    it("reports a failed load and passes the error on", async () => {
+      supabase.from.mockImplementation(() =>
+        pollsResult({ data: null, error: denied }),
+      );
+      await expect(getEventPolls("e1")).rejects.toBe(denied);
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(reportError).toHaveBeenCalledWith(
+        denied,
+        expect.objectContaining({ action: "get_event_polls" }),
+      );
+    });
+
+    it("fails when only the votes cannot be loaded", async () => {
+      supabase.from.mockImplementation((table: string) =>
+        table === "event_polls"
+          ? pollsResult({ data: [{ id: "p1", options: [] }], error: null })
+          : {
+              select: () => ({
+                in: async () => ({ data: null, error: denied }),
+              }),
+            },
+      );
+      await expect(getEventPolls("e1")).rejects.toBe(denied);
+    });
+
+    it("returns [] when the table is missing", async () => {
+      supabase.from.mockImplementation(() =>
+        pollsResult({ data: null, error: { code: "PGRST205" } }),
+      );
+      await expect(getEventPolls("e1")).resolves.toEqual([]);
+      expect(reportError).not.toHaveBeenCalled();
+    });
+  });
 });

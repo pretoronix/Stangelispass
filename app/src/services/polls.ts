@@ -125,7 +125,7 @@ export async function getEventPolls(eventId: string): Promise<EventPoll[]> {
       action: "get_event_polls",
       metadata: { eventId },
     });
-    return [];
+    throw e;
   }
 }
 

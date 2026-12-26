@@ -415,6 +415,38 @@ describe("MomentsModal: detail actions", () => {
   });
 });
 
+describe("MomentsModal: failed reload", () => {
+  const failReload = () =>
+    m.get
+      .mockResolvedValueOnce([moment({ user_id: "me" })])
+      .mockRejectedValueOnce({ message: "offline" });
+  const expectOnlyLoadError = async () => {
+    expect(await screen.findByText(/Could not load moments/)).toBeTruthy();
+    expect(alertSpy).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("moments.retry"));
+    expect(await screen.findByTestId("moments.item.m1")).toBeTruthy();
+  };
+
+  it("does not claim that a posted photo failed", async () => {
+    failReload();
+    await openPreview();
+    await fireEvent.press(screen.getByTestId("moments.post"));
+    expect(m.upload).toHaveBeenCalledTimes(1);
+    await expectOnlyLoadError();
+  });
+
+  it("does not claim that a deletion failed", async () => {
+    failReload();
+    await openDetail();
+    await fireEvent.press(screen.getByTestId("moments.delete"));
+    const buttons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    alertSpy.mockClear();
+    await act(async () => buttons.find((b) => b.text === "Delete").onPress());
+    expect(m.del).toHaveBeenCalledTimes(1);
+    await expectOnlyLoadError();
+  });
+});
+
 describe("MomentsModal: unavailable photos", () => {
   // The signed URL can be missing (createSignedUrls failed).
   it("disables Save when the photo has no URL", async () => {
