@@ -1,6 +1,6 @@
 # ADR 0014 — Die Rangliste zählt Biere, nicht Punkte
 
-**Status:** Vorgeschlagen (2026-12-26)
+**Status:** Akzeptiert (2026-12-26)
 **Datum:** 2026-12-26
 **Auslöser:** Simulator-Test vom 2026-12-26; ändert die Rangfolge aus
 [ADR 0010](0010-punkte-ohne-tempo-bonus.md)
