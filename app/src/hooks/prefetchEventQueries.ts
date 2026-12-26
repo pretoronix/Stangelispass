@@ -15,7 +15,7 @@ import { QUERY_KEYS as EVENT_QUERY_KEYS } from "@/hooks/useEventsQuery";
 export async function prefetchEventQueries(
   queryClient: QueryClient,
   eventId: string,
-  pageSize = 50,
+  pageSize: number,
 ): Promise<void> {
   await Promise.all([
     // Must be prefetchInfiniteQuery: a plain prefetchQuery stores a flat array
