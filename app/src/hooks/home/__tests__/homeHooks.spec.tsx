@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useHomeActions } from "@/hooks/home/useHomeActions";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useHomeSubscriptions } from "@/hooks/home/useHomeSubscriptions";
+import { useBeersQuery } from "@/hooks/useBeersQuery";
 import { useExportData } from "@/hooks/home/useExportData";
 import { useScanHandler } from "@/hooks/home/useScanHandler";
 import * as beerService from "@/services/beers";
@@ -254,22 +255,19 @@ describe("useHomeActions", () => {
 
 describe("useHomeEventData", () => {
   const services = () => [
-    beerService.getBeers,
     beerService.getBeerCountByEventMembers,
     eventService.getEventMembers,
     eventService.getEventGameStats,
     eventService.getEventLeaderState,
   ];
 
-  it("refresh reloads all five sources, also when one of them fails", async () => {
-    mocked(beerService.getBeers).mockResolvedValueOnce([{ id: "b1", created_at: "t1" }]);
+  it("refresh reloads all its sources, also when one of them fails", async () => {
     const { client, wrapper } = createWrapper();
     client.setQueryData(["beers", "user", "u1"], []);
     const { result } = await renderHook(() => useHomeEventData("e1"), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.rawBeers).toEqual([{ created_at: "t1" }]);
     services().forEach((fn) => expect(fn).toHaveBeenCalledTimes(1));
-    mocked(beerService.getBeers).mockRejectedValueOnce(new Error("offline"));
+    mocked(eventService.getEventMembers).mockRejectedValueOnce(new Error("offline"));
     await act(async () => result.current.refresh());
     await waitFor(() => expect(result.current.refreshing).toBe(false));
     services().forEach((fn) => expect(fn).toHaveBeenCalledTimes(2));
@@ -283,6 +281,7 @@ describe("useHomeEventData", () => {
     await act(async () => result.current.pullToRefresh());
     await waitFor(() => expect(result.current.refreshing).toBe(false));
     services().forEach((fn) => expect(fn).not.toHaveBeenCalled());
+    expect(beerService.getBeers).not.toHaveBeenCalled();
   });
 
   it("keeps refresh stable between renders", async () => {
@@ -317,7 +316,7 @@ describe("useHomeEventData", () => {
     const { result } = await setup(1);
     let answer: (value: unknown[]) => void = () => undefined;
     const hang = () =>
-      mocked(beerService.getBeers).mockImplementationOnce(
+      mocked(eventService.getEventMembers).mockImplementationOnce(
         () => new Promise((resolve) => (answer = resolve)),
       );
     hang();
@@ -348,6 +347,137 @@ describe("useHomeEventData", () => {
       await act(async () => done());
       await waitFor(() => expect(result.current.refreshing).toBe(false));
     }
+  });
+});
+
+describe("useHomeEventData sources", () => {
+  const lena = { userId: "u1", name: "Lena", count: 2, isAdmin: false };
+  const stats = [{ user_id: "u1", beer_count: 3, points: 3, user: { id: "u1", name: "Lena" } }];
+  const deferred = () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    const promise = new Promise((done) => (resolve = done));
+    return { promise, resolve };
+  };
+  /** Renders the hook next to `other` and records what every render showed. */
+  const setup = async (other: () => unknown = () => undefined) => {
+    const { client, wrapper } = createWrapper();
+    const shown: { loading: boolean; people: number }[] = [];
+    const { result } = await renderHook(
+      () => {
+        other();
+        const data = useHomeEventData("e1");
+        shown.push({ loading: data.loading, people: data.beerCounts.length });
+        return data;
+      },
+      { wrapper },
+    );
+    return { client, result, shown };
+  };
+  afterEach(() => {
+    mocked(beerService.getBeers).mockResolvedValue([]);
+    mocked(beerService.getBeerCountByEventMembers).mockResolvedValue([]);
+    mocked(eventService.getEventGameStats).mockResolvedValue({ stats: [], missingTable: true });
+  });
+
+  it("loads neither the drinks nor the counts when there are stats", async () => {
+    mocked(eventService.getEventGameStats).mockResolvedValue({ stats, missingTable: false });
+    const { result } = await setup();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => result.current.pullToRefresh());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(result.current).toMatchObject({
+      totalBeers: 3,
+      leaderInfo: { name: "Lena" },
+      gameStatsAvailable: true,
+      isError: false,
+      error: null,
+    });
+    expect(eventService.getEventGameStats).toHaveBeenCalledTimes(2);
+    expect(beerService.getBeers).not.toHaveBeenCalled();
+    expect(beerService.getBeerCountByEventMembers).not.toHaveBeenCalled();
+  });
+
+  const offline = new Error("offline");
+  it.each([
+    ["the stats table is missing", async () => ({ stats: [], missingTable: true }), null],
+    ["the stats failed", async () => Promise.reject(offline), offline],
+  ])("shows the counts when %s, and no empty list before", async (_name, answer, error) => {
+    const counts = deferred();
+    mocked(eventService.getEventGameStats).mockImplementation(answer);
+    mocked(beerService.getBeerCountByEventMembers).mockReturnValueOnce(counts.promise);
+    const { result, shown } = await setup();
+    await waitFor(() => expect(beerService.getBeerCountByEventMembers).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(result.current.loading).toBe(true);
+    await act(async () => counts.resolve([lena]));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({
+      beerCounts: [lena],
+      totalBeers: 2,
+      leaderInfo: lena,
+      leaderLead: 2,
+      gameStatsAvailable: false,
+      isError: !!error,
+      error,
+    });
+    expect(shown.filter((s) => !s.loading && s.people === 0)).toEqual([]);
+
+    // The list stays while a pull asks for the stats again.
+    mocked(beerService.getBeerCountByEventMembers).mockResolvedValue([{ ...lena, count: 5 }]);
+    const again = deferred();
+    mocked(eventService.getEventGameStats).mockReturnValueOnce(again.promise);
+    shown.length = 0;
+    await act(async () => result.current.pullToRefresh());
+    expect(result.current.refreshing).toBe(true);
+    await act(async () => again.resolve({ stats: [], missingTable: true }));
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(result.current.totalBeers).toBe(5);
+    expect(shown.filter((s) => s.people === 0)).toEqual([]);
+  });
+
+  it("asks for the counts after the first failed try, not after the last", async () => {
+    mocked(eventService.getEventGameStats)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(deferred().promise as any);
+    const { client, wrapper } = createWrapper();
+    client.setDefaultOptions({ queries: { retry: 2, retryDelay: 0 } });
+    await renderHook(() => useHomeEventData("e1"), { wrapper });
+    await waitFor(() => expect(eventService.getEventGameStats).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(beerService.getBeerCountByEventMembers).toHaveBeenCalledTimes(1));
+  });
+
+  it("switches from the counts to the stats once they are back", async () => {
+    mocked(beerService.getBeerCountByEventMembers).mockResolvedValue([lena]);
+    const { result, shown } = await setup();
+    await waitFor(() => expect(result.current.totalBeers).toBe(2));
+    mocked(eventService.getEventGameStats).mockResolvedValue({ stats, missingTable: false });
+    shown.length = 0;
+    await act(async () => result.current.pullToRefresh());
+    await waitFor(() => expect(result.current.totalBeers).toBe(3));
+    expect(shown.filter((s) => s.people === 0)).toEqual([]);
+    mocked(beerService.getBeerCountByEventMembers).mockClear();
+    await act(async () => result.current.pullToRefresh());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(beerService.getBeerCountByEventMembers).not.toHaveBeenCalled();
+  });
+
+  // Ranking shows the drinks of the round, but pulls through this hook.
+  it("a pull reloads the drinks where a screen shows them and waits for them", async () => {
+    const { client, result } = await setup(() => useBeersQuery("e1"));
+    client.setQueryData(["beers", "e1", "infinite", 50], { pages: [], pageParams: [] });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(beerService.getBeers).toHaveBeenCalledTimes(1);
+    const drinks = deferred();
+    mocked(beerService.getBeers).mockReturnValueOnce(drinks.promise);
+    await act(async () => result.current.pullToRefresh());
+    await act(async () => undefined);
+    expect(beerService.getBeers).toHaveBeenCalledTimes(2);
+    expect(result.current.refreshing).toBe(true);
+    await act(async () => drinks.resolve([{ id: "b1" }]));
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(client.getQueryData(["beers", "e1"])).toEqual([{ id: "b1" }]);
+    // The History list has its own pull.
+    expect(client.getQueryState(["beers", "e1", "infinite", 50])?.isInvalidated).toBe(false);
   });
 });
 

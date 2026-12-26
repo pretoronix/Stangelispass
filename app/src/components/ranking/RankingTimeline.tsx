@@ -58,7 +58,7 @@ export function RankingTimeline({
   onResetSelection,
 }: RankingTimelineProps) {
   const { width: windowWidth } = useWindowDimensions();
-  const { data: beers, isError } = useBeersQuery(eventId);
+  const { data: beers, isLoading } = useBeersQuery(eventId);
   const timeline = useMemo(
     () => buildTimeline(beers || [], counts),
     [beers, counts],
@@ -66,14 +66,22 @@ export function RankingTimeline({
   const lead = useMemo(() => computeLead(beers || []), [beers]);
   const drink = getDrinkMode(drinkMode);
 
-  if (!timeline) {
+  if (!beers) {
     return (
       <RankingChartHint
         text={
-          isError && !beers
-            ? "Couldn't load the timeline. Pull down to try again."
-            : `The timeline starts at three ${drinkWord(drink, 3)}.`
+          isLoading
+            ? "Loading the timeline…"
+            : "Couldn't load the timeline. Pull down to try again."
         }
+      />
+    );
+  }
+
+  if (!timeline) {
+    return (
+      <RankingChartHint
+        text={`The timeline starts at three ${drinkWord(drink, 3)}.`}
       />
     );
   }

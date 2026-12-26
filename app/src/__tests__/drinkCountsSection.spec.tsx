@@ -191,8 +191,7 @@ describe("DrinkCountsSection", () => {
       view.rerender(
         <DrinkCountsSection eventId="e1" currentUserId="lena" canManageLogs />,
       );
-    // Also without a connection, when the request has not even started.
-    mockCounts = { data: undefined, isLoading: false, refetch: jest.fn() };
+    mockCounts = { data: undefined, isLoading: true, refetch: jest.fn() };
     await again();
     expect(screen.getByText("Loading…")).toBeTruthy();
 
@@ -203,8 +202,11 @@ describe("DrinkCountsSection", () => {
     expect(mockBeers.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry when only the drinks themselves failed to load", async () => {
-    mockBeers = { data: undefined, isError: true, refetch: jest.fn() };
+  it.each([
+    ["failed to load", { isError: true }],
+    ["wait for a connection", { isPaused: true }],
+  ])("offers a retry when only the drinks themselves %s", async (_case, state) => {
+    mockBeers = { data: undefined, ...state, refetch: jest.fn() };
     await renderSection();
     await fireEvent.press(screen.getByTestId("settings.drink_counts_retry"));
     expect(mockBeers.refetch).toHaveBeenCalledTimes(1);

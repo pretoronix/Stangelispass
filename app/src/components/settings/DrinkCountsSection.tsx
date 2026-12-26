@@ -62,7 +62,10 @@ export const DrinkCountsSection: React.FC<DrinkCountsSectionProps> = ({
     );
   };
 
-  const failed = [countsQuery, beersQuery].some((q) => q.isError && !q.data);
+  // isPaused: without a connection the first load has not even started.
+  const failed = [countsQuery, beersQuery].some(
+    (q) => (q.isError || q.isPaused) && !q.data,
+  );
   if (failed) {
     return (
       <Card style={styles.errorBox}>

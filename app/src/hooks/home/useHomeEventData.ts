@@ -1,7 +1,7 @@
 import React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  useBeersQuery,
+  BEER_QUERY_KEYS,
   useBeerCounts,
   useEventGameStats,
   useEventLeaderState,
@@ -19,8 +19,6 @@ const EMPTY_COUNTS: UserBeerCount[] = [];
 
 export const useHomeEventData = (activeEventId?: string | null) => {
   const queryClient = useQueryClient();
-  const beersQuery = useBeersQuery(activeEventId || undefined);
-  const countsQuery = useBeerCounts(activeEventId || undefined);
   const eventMembersQuery = useEventMembers(
     activeEventId || "",
     !!activeEventId,
@@ -32,6 +30,16 @@ export const useHomeEventData = (activeEventId?: string | null) => {
   const leaderStateQuery = useEventLeaderState(
     activeEventId || "",
     !!activeEventId,
+  );
+  // Only stands in for missing stats, from their first failed try on. It stays on
+  // while they load again, so that the list does not disappear.
+  const needsCounts = gameStatsQuery.data
+    ? gameStatsQuery.data.missingTable
+    : gameStatsQuery.failureCount > 0 ||
+      gameStatsQuery.isFetched ||
+      !gameStatsQuery.isLoading;
+  const countsQuery = useBeerCounts(
+    needsCounts && activeEventId ? activeEventId : undefined,
   );
 
   const beerCounts = React.useMemo(() => {
@@ -49,14 +57,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     eventMembersQuery.data,
     gameStatsQuery.data,
   ]);
-
-  const rawBeers = React.useMemo(
-    () =>
-      (beersQuery.data || []).map((beer) => ({
-        created_at: beer.created_at,
-      })),
-    [beersQuery.data],
-  );
 
   const totalBeers = React.useMemo(
     () => computeTotalBeers(beerCounts),
@@ -88,21 +88,18 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     : !!gameStatsQuery.data;
 
   const loading =
-    beersQuery.isLoading ||
     countsQuery.isLoading ||
     eventMembersQuery.isLoading ||
     gameStatsQuery.isLoading ||
     leaderStateQuery.isLoading;
 
   const isError =
-    beersQuery.isError ||
     countsQuery.isError ||
     eventMembersQuery.isError ||
     gameStatsQuery.isError ||
     leaderStateQuery.isError;
 
   const error =
-    beersQuery.error ??
     countsQuery.error ??
     eventMembersQuery.error ??
     gameStatsQuery.error ??
@@ -110,8 +107,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     null;
 
   // The query result objects change on every render; `refetch` does not.
-  const { refetch: refetchBeers } = beersQuery;
-  const { refetch: refetchCounts } = countsQuery;
   const { refetch: refetchMembers } = eventMembersQuery;
   const { refetch: refetchGameStats } = gameStatsQuery;
   const { refetch: refetchLeaderState } = leaderStateQuery;
@@ -120,18 +115,24 @@ export const useHomeEventData = (activeEventId?: string | null) => {
     // `refetch` also runs disabled queries.
     if (!activeEventId) return;
     await Promise.allSettled([
-      refetchBeers(),
-      refetchCounts(),
       refetchMembers(),
       refetchGameStats(),
       refetchLeaderState(),
+      // Off while there are stats.
+      queryClient.invalidateQueries({
+        queryKey: BEER_QUERY_KEYS.beerCounts(activeEventId),
+        exact: true,
+      }),
+      // Ranking shows the drinks of the round and pulls through this hook.
+      queryClient.invalidateQueries({
+        queryKey: BEER_QUERY_KEYS.beers(activeEventId),
+        exact: true,
+      }),
       // The BAC estimate reads the user's own beers from this cache.
       queryClient.invalidateQueries({ queryKey: ["beers", "user"] }),
     ]);
   }, [
     activeEventId,
-    refetchBeers,
-    refetchCounts,
     refetchMembers,
     refetchGameStats,
     refetchLeaderState,
@@ -158,7 +159,6 @@ export const useHomeEventData = (activeEventId?: string | null) => {
 
   return {
     beerCounts,
-    rawBeers,
     totalBeers,
     leaderInfo,
     leaderLead,
