@@ -156,7 +156,6 @@ export function RoundPassSection({
               onPress={purchase.onRetryProducts}
               disabled={isActionBusy}
               testID="start_round.retry_products"
-              style={styles.secondaryButton}
             />
           )}
         </View>
@@ -172,7 +171,7 @@ export function RoundPassSection({
           testID="start_round.buy_event_pass"
           onPress={purchase.onBuyEventPassAndStart}
           disabled={isActionBusy}
-          style={[styles.primaryBuyButton, { backgroundColor: accentColor }]}
+          style={{ backgroundColor: accentColor }}
         />
       )}
 
@@ -187,7 +186,6 @@ export function RoundPassSection({
           variant="ghost"
           onPress={purchase.onBuyLifetimeAndStart}
           disabled={isActionBusy}
-          style={styles.secondaryButton}
         />
       )}
 
@@ -198,7 +196,6 @@ export function RoundPassSection({
           variant="ghost"
           onPress={purchase.onRestorePurchases}
           disabled={isActionBusy}
-          style={styles.secondaryButton}
         />
       )}
 
@@ -211,7 +208,6 @@ export function RoundPassSection({
             variant="secondary"
             onPress={purchase.onOpenPromoSettings}
             disabled={isActionBusy}
-            style={styles.secondaryButton}
           />
         )}
 
@@ -273,6 +269,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   paywallTitle: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: "700",
     color: colors.textPrimary,
@@ -291,6 +288,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   loaderText: {
+    flexShrink: 1,
     fontSize: 13,
     color: colors.textMuted,
   },
@@ -304,14 +302,9 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
   },
-  primaryBuyButton: {
-    height: 44,
-  },
-  secondaryButton: {
-    height: 40,
-  },
   legalRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "center",
     alignItems: "center",
     gap: spacing.xs,

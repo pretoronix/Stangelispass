@@ -4,11 +4,13 @@ import * as Sharing from "expo-sharing";
 import * as Haptics from "expo-haptics";
 import { getBeers } from "@/services/supabase";
 import type { Beer as BeerType } from "@/services/types";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError } from "@/utils/logger";
 
 interface Event {
   id: string;
   name: string;
+  drink_mode?: string | null;
 }
 
 const EXPORT_PAGE_SIZE = 500;
@@ -83,7 +85,8 @@ export function useExportData() {
       );
 
       if (eventBeers.length === 0) {
-        Alert.alert("Export", "No beers logged for this event yet.");
+        const drinks = drinkWord(getDrinkMode(activeEvent.drink_mode), 0);
+        Alert.alert("Export", `No ${drinks} logged for this event yet.`);
         return;
       }
 

@@ -63,6 +63,31 @@ describe("SafeRideCard (ADR 0004)", () => {
     expect(screen.getByText("0.3‰")).toBeTruthy();
   });
 
+  it("talks about drinks, not beers", async () => {
+    await render(<SafeRideCard stats={stats(0.3)} roundHasBeers />);
+    expect(screen.getByText(/based on the drinks you logged/)).toBeTruthy();
+    expect(screen.queryByText(/beers/)).toBeNull();
+  });
+
+  it("shows the hours up to 5‰", async () => {
+    await render(<SafeRideCard stats={stats(5)} roundHasBeers />);
+    expect(screen.getByText("5‰")).toBeTruthy();
+    expect(screen.getByText("2h")).toBeTruthy();
+    expect(screen.getByText("Until 0‰")).toBeTruthy();
+  });
+
+  it("caps absurd values and hides the hours", async () => {
+    await render(
+      <SafeRideCard
+        stats={{ bac: 183.45, canDrive: false, clearInHours: 1223.1 }}
+        roundHasBeers
+      />,
+    );
+    expect(screen.getByText("> 5‰")).toBeTruthy();
+    expect(screen.queryByText(/183|1223|Until 0/)).toBeNull();
+    expect(screen.getByText("Never drive after drinking.")).toBeTruthy();
+  });
+
   it.each([true, false])(
     "never claims fitness to drive (canDrive=%s)",
     async (canDrive) => {

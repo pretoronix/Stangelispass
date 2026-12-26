@@ -159,12 +159,102 @@ describe("calculateRoundBill", () => {
     ]);
   });
 
-  it("conserves odd cents exactly when splitting VIP drinks + extras across 3 non-VIP payers", () => {
+  describe("extras and the VIP's drinks", () => {
+    const lena = { userId: "u-lena", name: "Lena", count: 4 };
+    const jonas = { userId: "u-jonas", name: "Jonas", count: 3 };
+    const mira = { userId: "u-mira", name: "Mira", count: 1 };
+    const timo = { userId: "u-timo", name: "Timo", count: 0 };
+    const bill = (
+      counts: (typeof lena)[],
+      extras?: { id: string; label: string; amount: number }[],
+      pricePerBeer = 4.5,
+    ) =>
+      calculateRoundBill({
+        eventName: "Night Out",
+        pricePerBeer,
+        counts,
+        vipUserId: "u-mira",
+        vipName: "Mira",
+        vipDrinksFree: true,
+        extras,
+      })!;
+    const taxi = [{ id: "e1", label: "Taxi", amount: 30.5 }];
+    const column = (
+      summary: ReturnType<typeof bill>,
+      key: "vipSplitShare" | "extraShare" | "totalCost",
+    ) => Object.fromEntries(summary.shares.map((s) => [s.name, s[key]]));
+    const sumInCents = (summary: ReturnType<typeof bill>) =>
+      summary.shares.reduce((sum, s) => sum + Math.round(s.totalCost * 100), 0);
+
+    it("does not charge people without a drink for the VIP's drinks", () => {
+      const everybody = [lena, jonas, mira, timo];
+      expect(column(bill(everybody), "vipSplitShare")).toEqual({
+        Jonas: 2.25,
+        Lena: 2.25,
+        Mira: 0,
+      });
+
+      const withTaxi = bill(everybody, taxi);
+      expect(column(withTaxi, "vipSplitShare")).toEqual({
+        Jonas: 2.25,
+        Lena: 2.25,
+        Mira: 0,
+        Timo: 0,
+      });
+      expect(column(withTaxi, "extraShare")).toEqual({
+        Jonas: 10.17,
+        Lena: 10.17,
+        Mira: 0,
+        Timo: 10.16,
+      });
+      expect(column(withTaxi, "totalCost")).toEqual({
+        Jonas: 25.92,
+        Lena: 30.42,
+        Mira: 0,
+        Timo: 10.16,
+      });
+      expect(withTaxi.grandTotal).toBe(66.5);
+      expect(sumInCents(withTaxi)).toBe(6650);
+    });
+
+    it("keeps odd cents of the VIP's drinks with the same people", () => {
+      // 10.00 among three drinkers; Aaron comes first but drank nothing.
+      const people = [
+        { userId: "u-aaron", name: "Aaron", count: 0 },
+        { ...jonas, count: 1 },
+        { ...lena, count: 1 },
+        mira,
+        { ...timo, count: 1 },
+      ];
+      const split = { Jonas: 3.34, Lena: 3.33, Mira: 0, Timo: 3.33 };
+      expect(column(bill(people, undefined, 10), "vipSplitShare")).toEqual(split);
+
+      const withTaxi = bill(people, taxi, 10);
+      expect(column(withTaxi, "vipSplitShare")).toEqual({ Aaron: 0, ...split });
+      expect(sumInCents(withTaxi)).toBe(7050);
+    });
+
+    it("splits the VIP's drinks among everybody else when only the VIP drank", () => {
+      const summary = bill(
+        [{ ...lena, count: 0 }, { ...jonas, count: 0 }, mira],
+        taxi,
+      );
+      expect(summary.vipDrinksFreeApplied).toBe(true);
+      expect(column(summary, "vipSplitShare")).toEqual({
+        Jonas: 2.25,
+        Lena: 2.25,
+        Mira: 0,
+      });
+      expect(sumInCents(summary)).toBe(3500);
+    });
+  });
+
+  it("conserves cents exactly when splitting VIP drinks among drinkers + extras across 3 non-VIP payers", () => {
     const summary = calculateRoundBill({
       eventName: "JGA Weekend",
       pricePerBeer: 10,
       counts: [
-        { userId: "u-vip", name: "Zoe", count: 1 }, // 10.00 CHF -> 3.34, 3.33, 3.33
+        { userId: "u-vip", name: "Zoe", count: 1 }, // 10.00 CHF -> 5.00 each for Anna and Clara
         { userId: "u-1", name: "Anna", count: 1 }, // 10.00 CHF
         { userId: "u-2", name: "Ben", count: 0 }, // 0.00 CHF (included because extras exist)
         { userId: "u-3", name: "Clara", count: 2 }, // 20.00 CHF
@@ -195,9 +285,9 @@ describe("calculateRoundBill", () => {
     expect(sumCents).toBe(5000);
 
     expect(summary!.shares.map((s) => [s.name, s.totalCost, s.isVipFree])).toEqual([
-      ["Anna", 16.68, false],
-      ["Ben", 6.66, false],
-      ["Clara", 26.66, false],
+      ["Anna", 18.34, false],
+      ["Ben", 3.33, false],
+      ["Clara", 28.33, false],
       ["Zoe", 0, true],
     ]);
   });

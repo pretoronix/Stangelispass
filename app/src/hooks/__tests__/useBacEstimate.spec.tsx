@@ -3,13 +3,14 @@ import { useHomeStats } from "@/hooks/home/useHomeStats";
 import { useBacEstimate } from "@/hooks/useBacEstimate";
 
 let mockQueue: any[];
+let mockActiveEvent: any;
 let mockBeers: any;
 const mockUseBeersByUser = jest.fn((..._args: any[]) => mockBeers);
 jest.mock("@/hooks/query", () => ({
   useBeersByUser: (...args: any[]) => mockUseBeersByUser(...args),
 }));
 jest.mock("@/providers/AppProvider", () => ({
-  useApp: () => ({ offlineQueue: mockQueue }),
+  useApp: () => ({ offlineQueue: mockQueue, activeEvent: mockActiveEvent }),
 }));
 jest.mock("@/hooks/iap/useIapProducts", () => ({
   useIapProducts: () => ({ products: {} }),
@@ -22,9 +23,9 @@ const beer = (hoursAgo: number, event_id = "e1") => ({
   event_id,
   created_at: new Date(NOW - hoursAgo * HOUR).toISOString(),
 });
-const queuedBeer = (userId: string) => ({
+const queuedBeer = (userId: string, eventId?: string) => ({
   type: "addBeer",
-  data: { userId },
+  data: { userId, eventId },
   timestamp: NOW,
 });
 const estimate = async (round?: any, who: any = user) =>
@@ -33,6 +34,7 @@ const estimate = async (round?: any, who: any = user) =>
 beforeEach(() => {
   jest.spyOn(Date, "now").mockReturnValue(NOW);
   mockQueue = [];
+  mockActiveEvent = null;
   mockBeers = {
     data: [],
     isError: false,
@@ -66,6 +68,43 @@ describe("useBacEstimate", () => {
     const { stats } = await estimate();
     // 1 remaining beer instead of 2
     expect(stats.bac).toBe(0.24);
+  });
+
+  describe("drink mode of the round", () => {
+    const cocktails = { drink_mode: "cocktails" };
+
+    it("weighs each drink by the round it belongs to", async () => {
+      mockBeers.data = [
+        { ...beer(1, "e0"), event: { drink_mode: "beer" } },
+        { ...beer(0), event: cocktails },
+      ];
+      // 0.238971 - 0.15 + 0.367647
+      expect((await estimate()).stats.bac).toBe(0.46);
+    });
+
+    it("counts drinks without a known mode as beers", async () => {
+      mockBeers.data = [beer(0), { ...beer(0, "e2"), event: null }];
+      expect((await estimate()).stats.bac).toBe(0.48);
+    });
+
+    it("uses the active round for cached drinks without a mode", async () => {
+      mockActiveEvent = { id: "e1", ...cocktails };
+      mockBeers.data = [beer(0), beer(0, "e0")];
+      // 0.367647 + 0.238971
+      expect((await estimate()).stats.bac).toBe(0.61);
+    });
+
+    it("weighs queued drinks by the round they were logged in", async () => {
+      mockActiveEvent = { id: "e1", ...cocktails };
+      mockQueue = [queuedBeer("u1", "e1"), queuedBeer("u1", "e0")];
+      expect((await estimate()).stats.bac).toBe(0.61);
+
+      // The round is over, but another drink of it is known.
+      mockActiveEvent = null;
+      mockQueue = [queuedBeer("u1", "e1")];
+      mockBeers.data = [{ ...beer(0), event: cocktails }];
+      expect((await estimate()).stats.bac).toBe(0.74);
+    });
   });
 
   it.each([

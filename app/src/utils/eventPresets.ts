@@ -30,6 +30,7 @@ export interface DrinkModeConfig {
   shortLabel: string;
   emoji: string;
   icon: "beer-outline" | "wine-outline" | "cafe-outline";
+  filledIcon: "beer" | "wine" | "cafe";
   singular: string;
   plural: string;
   totalLabel: string;
@@ -128,6 +129,7 @@ export const DRINK_MODES: Record<DrinkMode, DrinkModeConfig> = {
     shortLabel: "Beer",
     emoji: "🍺",
     icon: "beer-outline",
+    filledIcon: "beer",
     singular: "Beer",
     plural: "Beers",
     totalLabel: "Stängeli Total",
@@ -144,6 +146,7 @@ export const DRINK_MODES: Record<DrinkMode, DrinkModeConfig> = {
     shortLabel: "Spritz",
     emoji: "🥂",
     icon: "wine-outline",
+    filledIcon: "wine",
     singular: "Drink",
     plural: "Drinks",
     totalLabel: "Drinks Total",
@@ -160,6 +163,7 @@ export const DRINK_MODES: Record<DrinkMode, DrinkModeConfig> = {
     shortLabel: "Cocktails",
     emoji: "🍸",
     icon: "wine-outline",
+    filledIcon: "wine",
     singular: "Cocktail",
     plural: "Cocktails",
     totalLabel: "Cocktails Total",
@@ -176,6 +180,7 @@ export const DRINK_MODES: Record<DrinkMode, DrinkModeConfig> = {
     shortLabel: "All Drinks",
     emoji: "🥤",
     icon: "cafe-outline",
+    filledIcon: "cafe",
     singular: "Drink",
     plural: "Drinks",
     totalLabel: "Drinks Total",
@@ -297,6 +302,11 @@ export function getEventTemplate(
 
 export function getDrinkMode(drinkMode?: string | null): DrinkModeConfig {
   return DRINK_MODES[normalizeDrinkMode(drinkMode)];
+}
+
+/** The drink inside a sentence: "beer" for one, "beers" for any other count. */
+export function drinkWord(drink: DrinkModeConfig, count = 1): string {
+  return count === 1 ? drink.singular.toLowerCase() : drink.billUnit;
 }
 
 export function getEventAccent(

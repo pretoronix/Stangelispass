@@ -32,13 +32,18 @@ jest.mock("expo-splash-screen", () => ({
   preventAutoHideAsync: jest.fn(),
   hideAsync: jest.fn(),
 }));
-jest.mock("@expo-google-fonts/inter", () => ({ useFonts: () => mockFonts }));
+const mockUseFonts = jest.fn((_fonts: Record<string, unknown>) => mockFonts);
+jest.mock("@expo-google-fonts/inter", () => ({
+  useFonts: (fonts: Record<string, unknown>) => mockUseFonts(fonts),
+}));
 jest.mock("@expo/vector-icons", () => {
   const { Text } = jest.requireActual("react-native");
+  const Icon = ({ name, color, size }: any) => (
+    <Text>{`${name}|${color}|${size}`}</Text>
+  );
   return {
-    Ionicons: ({ name, color, size }: any) => (
-      <Text>{`${name}|${color}|${size}`}</Text>
-    ),
+    Ionicons: Object.assign(Icon, { font: { ionicons: 1 } }),
+    MaterialCommunityIcons: { font: { "material-community": 2 } },
   };
 });
 jest.mock("react-native-safe-area-context", () => ({
@@ -151,6 +156,17 @@ describe("RootLayout", () => {
       expect(screen.getByText("tabs")).toBeTruthy();
     },
   );
+
+  // An icon font that loads while screens are drawn can crash the native loader.
+  it("loads the icon fonts behind the splash screen", async () => {
+    mockFonts = [false, null];
+    await render(<RootLayout />);
+    expect(mockUseFonts.mock.calls[0]?.[0]).toMatchObject({
+      ionicons: 1,
+      "material-community": 2,
+    });
+    expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  });
 
   // useFonts returns [loaded, error]; the error is ignored, so a font failure
   // leaves the user on the splash screen forever.

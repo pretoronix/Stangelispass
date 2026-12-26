@@ -6,6 +6,7 @@ import { getStartFailureMessage } from "@/utils/startRound";
 import type { StartRoundMeta } from "@/hooks/home/useEventActions";
 import {
   EVENT_TEMPLATES,
+  drinkWord,
   getDrinkMode,
   normalizeEventTemplate,
   type EventCreationOptions,
@@ -23,7 +24,7 @@ interface UseHomeActionsProps {
   ) => Promise<void>;
   eventActions: any;
   beerCounts: any[];
-  selectRandomPayer: (counts: any[]) => any;
+  selectRandomPayer: (counts: any[], drinkMode?: string | null) => any;
   showNoActiveRound: (msg: string) => void;
   /** Paywall; `retry` re-runs the action after a successful purchase. */
   showPassRequired: (retry: () => void) => void;
@@ -40,8 +41,8 @@ export function useHomeActions({
   showPassRequired,
 }: UseHomeActionsProps) {
   const handleWhoPays = useCallback(
-    () => selectRandomPayer(beerCounts),
-    [beerCounts, selectRandomPayer],
+    () => selectRandomPayer(beerCounts, activeEvent?.drink_mode),
+    [activeEvent?.drink_mode, beerCounts, selectRandomPayer],
   );
 
   const handleShareBill = useCallback(async () => {
@@ -49,14 +50,18 @@ export function useHomeActions({
       showNoActiveRound("Start a round before sharing the bill.");
       return;
     }
+    const drink = getDrinkMode(activeEvent.drink_mode);
     const bill = buildRoundBillText({
       eventName: activeEvent.name,
       pricePerBeer: activeEvent.beer_price,
       counts: beerCounts,
-      drinkUnit: getDrinkMode(activeEvent.drink_mode).billUnit,
+      drinkUnit: drink.billUnit,
     });
     if (!bill) {
-      Alert.alert("No Bill Yet", "Nobody has logged a beer in this round.");
+      Alert.alert(
+        "No Bill Yet",
+        `Nobody has logged a ${drinkWord(drink)} in this round.`,
+      );
       return;
     }
 

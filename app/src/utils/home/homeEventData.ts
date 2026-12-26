@@ -67,17 +67,17 @@ export const buildCountsFromStats = (
     });
   }
 
-  // Same order as the server's leader (update_event_game_stats): on a tie the
-  // earlier last beer leads, no beer comes last.
+  // Same order as the server's leader (refresh_event_leader, ADR 0014): beers,
+  // then the earlier last beer, then the user id. Points do not count.
   const lastBeerAt = (userId: string) => {
     const value = statsByUser.get(userId)?.last_beer_at;
     return value ? new Date(value).getTime() : Number.MAX_SAFE_INTEGER;
   };
   return Array.from(mergedByUser.values()).sort(
     (a, b) =>
-      (b.points || 0) - (a.points || 0) ||
       b.count - a.count ||
-      lastBeerAt(a.userId) - lastBeerAt(b.userId),
+      lastBeerAt(a.userId) - lastBeerAt(b.userId) ||
+      (a.userId < b.userId ? -1 : 1),
   );
 };
 
@@ -93,17 +93,19 @@ export const resolveLeaderInfo = (
   return counts.find((u) => u.userId === leaderUserId) || fallback;
 };
 
+/**
+ * Points the leader has more than anybody else. 0 means there is none to show:
+ * beers decide who leads (ADR 0014), so somebody else can have more points.
+ */
 export const computeLeaderLead = (
   counts: UserBeerCount[],
   leaderInfo: UserBeerCount | null,
 ) => {
   if (!leaderInfo) return 0;
-  if (counts.length <= 1) return leaderInfo.points || 0;
-  const runnerUp = counts.find((u) => u.userId !== leaderInfo.userId);
-  const lead = runnerUp
-    ? (leaderInfo.points || 0) - (runnerUp.points || 0)
-    : leaderInfo.points || 0;
-  return Math.max(lead, 0);
+  const otherPoints = counts
+    .filter((u) => u.userId !== leaderInfo.userId)
+    .map((u) => u.points || 0);
+  return Math.max((leaderInfo.points || 0) - Math.max(0, ...otherPoints), 0);
 };
 
 export type { UserBeerCount };

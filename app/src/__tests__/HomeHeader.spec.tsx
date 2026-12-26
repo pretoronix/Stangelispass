@@ -166,6 +166,10 @@ describe("HomeHeader (responsible drinking)", () => {
     expect(first?.props.testID).toBe("home.scan");
 
     expect(screen.getByText("To the Bride!")).toBeTruthy();
+    // The buttons next to Scan follow the theme, too.
+    for (const title of ["To the Bride!", "Who Pays?", "Export", "End"]) {
+      expect(screen.getByText(title)).toHaveStyle({ color: "#F2A7B5" });
+    }
     expect(screen.getByText("Drinks Total")).toBeTruthy();
     expect(screen.getByTestId("event.template_badge")).toBeTruthy();
     expect(screen.getByText("👰 Bride JGA · 🥂 Spritz")).toBeTruthy();

@@ -28,7 +28,7 @@ Successfully implemented comprehensive integration tests for the most critical u
 
 #### 1. Event Start (4 tests)
 - ✅ Create event with custom beer price
-- ✅ Only admins can create events
+- ✅ Only admins can create events (outdated: since ADR 0013 anyone with a pass can start a round)
 - ✅ Multiple users join simultaneously (no duplicates)
 - ✅ Event appears as "Active" immediately
 

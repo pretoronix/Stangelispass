@@ -1,5 +1,6 @@
 import { supabase } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
+import { catchUpWhenLive } from "@/utils/realtimeCatchUp";
 import { clearStoredUser, readStoredUser } from "@/providers/appProviderUtils";
 import type { User } from "@/services/supabase";
 
@@ -62,6 +63,7 @@ export const subscribeUsersAndEvents = (
         fetchActiveEvent();
       },
     )
+    .on("system", {}, catchUpWhenLive(fetchActiveEvent))
     .subscribe();
 
   return () => {
@@ -75,16 +77,18 @@ export const subscribeEventMemberships = (
   refreshEventMembers: () => Promise<void>,
   refreshEventAccess: () => Promise<void>,
 ) => {
+  const refresh = () => {
+    refreshEventMembers();
+    refreshEventAccess();
+  };
   const channel = supabase
     .channel(`event_memberships_${eventId}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "event_memberships" },
-      () => {
-        refreshEventMembers();
-        refreshEventAccess();
-      },
+      refresh,
     )
+    .on("system", {}, catchUpWhenLive(refresh))
     .subscribe();
 
   return () => {
@@ -114,6 +118,7 @@ export const subscribeOwnMemberships = (
         onChange();
       },
     )
+    .on("system", {}, catchUpWhenLive(onChange))
     .subscribe();
 
   return () => {

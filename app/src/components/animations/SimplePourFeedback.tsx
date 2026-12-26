@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import * as Haptics from "expo-haptics";
 import { hasNativeHaptics, isSimulator } from "@/utils/deviceInfo";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -15,16 +16,19 @@ import Animated, {
 
 /**
  * Simple fallback animation for low-end devices
- * Shows a quick beer icon with success message
+ * Shows a quick icon of the round's drink with success message
  */
 
 interface SimplePourFeedbackProps {
   visible: boolean;
+  /** Drink of the active round; beer when missing. */
+  drinkMode?: string | null;
   onComplete: () => void;
 }
 
 export function SimplePourFeedback({
   visible,
+  drinkMode,
   onComplete,
 }: SimplePourFeedbackProps) {
   const scale = useSharedValue(0);
@@ -108,16 +112,18 @@ export function SimplePourFeedback({
 
   if (!visible) return null;
 
+  const drink = getDrinkMode(drinkMode);
+
   return (
     <Pressable
       style={styles.overlay}
       onPress={onComplete}
       accessibilityRole="button"
-      accessibilityLabel="Dismiss beer logged feedback"
+      accessibilityLabel={`Dismiss ${drinkWord(drink)} logged feedback`}
     >
       <Animated.View style={[styles.content, animatedStyle]}>
-        <Ionicons name="beer" size={80} color={colors.primary} />
-        <Text style={styles.text}>Beer Logged!</Text>
+        <Ionicons name={drink.filledIcon} size={80} color={colors.primary} />
+        <Text style={styles.text}>{`${drink.singular} Logged!`}</Text>
       </Animated.View>
     </Pressable>
   );

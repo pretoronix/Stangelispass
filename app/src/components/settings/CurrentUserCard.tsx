@@ -93,7 +93,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   switchButton: {
-    height: 32,
     paddingHorizontal: spacing.md,
   },
   noUserCard: {

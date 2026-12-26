@@ -75,6 +75,26 @@ describe("beer queries", () => {
     expect(query.calls).toContainEqual(["order", "created_at", { ascending: false }]);
   });
 
+  it("getBeersByUser reads the drink mode of each drink's round", async () => {
+    const rows = [{ id: "b1", event: { drink_mode: "cocktails" } }];
+    const query = respond({ data: rows });
+    await expect(getBeersByUser("u1")).resolves.toEqual(rows);
+    expect(query.calls).toContainEqual([
+      "select",
+      "*, event:events!event_id(drink_mode)",
+    ]);
+  });
+
+  it("getBeersByUser works on a server without drink modes", async () => {
+    respond({ error: { code: "42703" } });
+    const plain = respond({ data: [{ id: "b1" }] });
+    await expect(getBeersByUser("u1")).resolves.toEqual([{ id: "b1" }]);
+    expect(plain.calls).toContainEqual(["select", "*"]);
+    respond({ error: { code: "42703" } });
+    respond({ error: denied });
+    await expect(getBeersByUser("u1")).rejects.toBe(denied);
+  });
+
   it("sorts pages by the same columns the cursor compares", async () => {
     const query = respond({ data: [] });
     await getBeers("e1", { limit: 2, cursor: "t1", cursorId: "b2" });

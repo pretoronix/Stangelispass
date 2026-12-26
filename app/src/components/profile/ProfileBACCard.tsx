@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { colors, spacing, typography } from "@/lib/theme";
 import type { BACStats } from "@/services/safety";
-import { NO_BAC_ESTIMATE } from "@/utils/bacCalculator";
+import { formatPerMille } from "@/utils/bacCalculator";
 
 interface ProfileBACCardProps {
   stats: BACStats;
@@ -11,7 +11,7 @@ interface ProfileBACCardProps {
 
 export function ProfileBACCard({ stats }: ProfileBACCardProps) {
   const hasEstimate = stats.bac > 0;
-  const displayValue = hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE;
+  const displayValue = formatPerMille(stats.bac);
   const progressPct = Math.min(100, stats.bac * 50);
 
   return (
@@ -33,7 +33,7 @@ export function ProfileBACCard({ stats }: ProfileBACCardProps) {
 
       <View style={styles.bacFooter}>
         <Text style={styles.bacDisclaimer}>
-          Rough estimate based on the beers you logged. Strictly for
+          Rough estimate based on the drinks you logged. Strictly for
           entertainment. Never drive after drinking.
         </Text>
       </View>

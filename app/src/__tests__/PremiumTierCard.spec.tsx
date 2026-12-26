@@ -1,7 +1,23 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import { PremiumTierCard } from "@/components/settings/PremiumTierCard";
 import { IAP_ENABLED } from "@/services/iap";
+
+const flatStyle = (node: { props: Record<string, any> } | null) =>
+  (StyleSheet.flatten(node?.props.style) ?? {}) as Record<string, unknown>;
+
+/**
+ * A fixed height below the Button minimum of 50 cuts wrapped titles, and Yoga
+ * then sizes the surrounding card for the smaller value, so the last row ends
+ * up on the card border.
+ */
+const expectButtonCanGrow = (node: { props: Record<string, any> }) => {
+  const style = flatStyle(node);
+  expect(style.minHeight).toBe(50);
+  expect(style.height).toBeUndefined();
+  expect(style.maxHeight).toBeUndefined();
+};
 
 const handlers = () => ({
   onBuyEventPass: jest.fn(),
@@ -114,5 +130,30 @@ describe("PremiumTierCard", () => {
     expect(queryByText("Restore Purchases")).toBeNull();
     // Promo codes are a giveaway, never presented as a way to pay.
     expect(queryByText(/promo code/i)).toBeNull();
+  });
+
+  it("lets the purchase buttons grow with long prices and large text", async () => {
+    const { getByTestId, getByText } = await render(
+      <PremiumTierCard
+        subscriptionTier="pilsner"
+        purchasesEnabled
+        eventPassPrice="CHF 109.00"
+        lifetimePrice="CHF 1'090.00"
+        {...handlers()}
+      />,
+    );
+
+    expect(getByText("Buy Event Pass (CHF 109.00)")).toBeTruthy();
+    expect(getByText("Buy Lifetime Pass (CHF 1'090.00)")).toBeTruthy();
+    for (const id of [
+      "settings.buy_event_pass",
+      "settings.buy_lifetime_pass",
+      "settings.restore_purchases",
+    ]) {
+      expectButtonCanGrow(getByTestId(id));
+    }
+    expect(
+      flatStyle(getByTestId("settings.paywall_terms_link").parent),
+    ).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
   });
 });

@@ -1,10 +1,20 @@
-import { estimateBacFromTimestamps, formatBAC } from "@/utils/bacCalculator";
+import {
+  estimateBacFromTimestamps,
+  exceedsShownPerMille,
+  formatBAC,
+  formatPerMille,
+} from "@/utils/bacCalculator";
 import { DEFAULT_WEIGHT_KG } from "@/utils/parseWeightKg";
 
 const at = (iso: string) => Date.parse(iso);
 // Man, 80 kg: one beer is 13 g / (80 kg * 0.68) = 0.238971 per mille.
-const man = (beers: string[], now: string) =>
-  estimateBacFromTimestamps(beers, 80, "male", at(now));
+const man = (beers: string[], now: string, drinkMode?: string | null) =>
+  estimateBacFromTimestamps(
+    beers.map((loggedAt) => ({ loggedAt, drinkMode })),
+    80,
+    "male",
+    at(now),
+  );
 
 describe("estimateBacFromTimestamps", () => {
   it("is 0 without beers", () => {
@@ -67,7 +77,7 @@ describe("estimateBacFromTimestamps", () => {
       expect(DEFAULT_WEIGHT_KG).toBe(75);
       // 13 g / (75 kg * 0.68)
       expect(
-        estimateBacFromTimestamps([now], weight, "male", at(now)),
+        estimateBacFromTimestamps([{ loggedAt: now }], weight, "male", at(now)),
       ).toBeCloseTo(0.254902, 5);
     },
   );
@@ -78,10 +88,47 @@ describe("estimateBacFromTimestamps", () => {
       const now = "2026-01-01T10:00:00Z";
       // 13 g / (80 kg * 0.55)
       expect(
-        estimateBacFromTimestamps([now], 80, gender, at(now)),
+        estimateBacFromTimestamps([{ loggedAt: now }], 80, gender, at(now)),
       ).toBeCloseTo(0.295455, 5);
     },
   );
+
+  it.each([
+    ["beer", 0.238971],
+    ["prosecco", 0.238971],
+    ["all_drinks", 0.238971],
+    ["cocktails", 0.367647], // 20 g / (80 kg * 0.68)
+    ["mead", 0.238971],
+    [null, 0.238971],
+    [undefined, 0.238971],
+  ])("uses the grams of a %p round", (drinkMode, expected) => {
+    const now = "2026-01-01T10:00:00Z";
+    expect(man([now], now, drinkMode)).toBeCloseTo(expected, 5);
+  });
+
+  it("weighs each drink by its own round", () => {
+    // Beer at 20:00 and cocktail at 21:00: 0.238971 - 0.15 + 0.367647.
+    const drinks = [
+      { loggedAt: "2026-01-01T21:00:00Z", drinkMode: "cocktails" },
+      { loggedAt: "2026-01-01T20:00:00Z", drinkMode: "beer" },
+    ];
+    expect(
+      estimateBacFromTimestamps(drinks, 80, "male", at("2026-01-01T21:00:00Z")),
+    ).toBeCloseTo(0.456618, 5);
+  });
+});
+
+describe("formatPerMille", () => {
+  it.each([
+    [0, "No estimate", false],
+    [0.33, "0.33‰", false],
+    [5, "5‰", false],
+    [5.01, "> 5‰", true],
+    [183.45, "> 5‰", true],
+  ])("shows %p as %p", (bac, text, exceeds) => {
+    expect(formatPerMille(bac)).toBe(text);
+    expect(exceedsShownPerMille(bac)).toBe(exceeds);
+  });
 });
 
 describe("formatBAC", () => {

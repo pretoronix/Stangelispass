@@ -48,6 +48,17 @@ describe("AddBeerModals", () => {
     );
   });
 
+  it("passes the drink of the round to the QR code", async () => {
+    const { AddQrModal } = require("@/components/add/AddQrModal");
+    await render(
+      <AddBeerModals
+        {...defaultProps}
+        activeEvent={{ ...defaultProps.activeEvent, drink_mode: "prosecco" }}
+      />,
+    );
+    expect(AddQrModal.mock.calls[0][0].drinkMode).toBe("prosecco");
+  });
+
   it("renders PourAnimation when useFullAnimation is true", async () => {
     const { PourAnimation } = require("@/components/animations/PourAnimation");
     await render(

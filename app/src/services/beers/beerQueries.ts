@@ -1,6 +1,6 @@
 import { supabase } from "../client";
 import { Beer, Achievement } from "../types";
-import { isMissingTableError } from "../helpers";
+import { isMissingColumnError, isMissingTableError } from "../helpers";
 import { logMissingTable } from "./beerUtils";
 import { getEventMembers } from "@/services/events/memberships";
 import { USER_REF_COLUMNS } from "../userColumns";
@@ -78,19 +78,30 @@ export const fetchAllPages = async <T>(
   return { data: rows, error: null };
 };
 
-export const getBeersByUser = async (userId: string): Promise<Beer[]> => {
-  const { data, error } = await fetchAllPages<Beer>(() => {
-    const base = supabase
-      .from("beers")
-      .select("*")
-      .eq("user_id", userId)
-      // Read newest first with a stable tie-breaker so pagination never skips
-      // or duplicates rows. Callers get them oldest first.
-      .order("created_at", { ascending: false });
-    return typeof base.order === "function"
-      ? base.order("id", { ascending: false })
-      : base;
-  });
+/** A beer with the drink mode of its round; the round may be missing. */
+export type UserBeer = Beer & {
+  event?: { drink_mode?: string | null } | null;
+};
+
+export const getBeersByUser = async (userId: string): Promise<UserBeer[]> => {
+  const fetchBeers = (columns: string) =>
+    fetchAllPages<UserBeer>(() => {
+      const base = (supabase.from("beers") as any)
+        .select(columns)
+        .eq("user_id", userId)
+        // Read newest first with a stable tie-breaker so pagination never skips
+        // or duplicates rows. Callers get them oldest first.
+        .order("created_at", { ascending: false });
+      return typeof base.order === "function"
+        ? base.order("id", { ascending: false })
+        : base;
+    });
+
+  let { data, error } = await fetchBeers("*, event:events!event_id(drink_mode)");
+  // Older server without migration 20261225000300.
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await fetchBeers("*"));
+  }
 
   if (error) {
     if (isMissingTableError(error)) {

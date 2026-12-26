@@ -4,6 +4,8 @@
 cannot: native layout, SVG drawing, live updates, alerts, the keyboard and restarts. Jest stays the place
 for calculations and error branches.
 
+Latest results: [test-report-2026-12-26.md](test-report-2026-12-26.md).
+
 ## Run
 
 1. Start a **local** Supabase: `cd app && npx supabase start`.

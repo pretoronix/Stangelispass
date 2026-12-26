@@ -257,6 +257,23 @@ describe("BeerLogItemWithComments", () => {
     expect(onDelete).toHaveBeenCalledWith("b1");
   });
 
+  it.each([
+    [undefined, "Remove beer", "beer"],
+    ["beer", "Remove beer", "beer"],
+    ["prosecco", "Remove drink", "wine"],
+    ["cocktails", "Remove cocktail", "wine"],
+  ])("names the drink of the round (%s)", async (drinkMode, label, icon) => {
+    await render(
+      <BeerLogItemWithComments
+        beer={beer}
+        currentUserId="bob"
+        drinkMode={drinkMode}
+      />,
+    );
+    expect(screen.getByLabelText(label)).toBeTruthy();
+    expect(screen.getByText(`icon:${icon}`)).toBeTruthy();
+  });
+
   it("marks unsaved beers and does not let them be deleted", async () => {
     await render(
       <BeerLogItemWithComments

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import type { UserBeerCount } from "@/utils/home/homeEventData";
 import {
   formatDurationShort,
@@ -20,6 +21,8 @@ interface RankingRowProps {
   isSelf?: boolean;
   /** Highest count in the round; its bar fills the whole row. */
   topCount: number;
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
   expanded?: boolean;
   details?: PersonRankingDetails | null;
   onPress?: () => void;
@@ -36,6 +39,7 @@ export const RankingRow = memo(function RankingRow({
   isLeader,
   isSelf = false,
   topCount,
+  drinkMode,
   expanded = false,
   details,
   onPress,
@@ -46,7 +50,7 @@ export const RankingRow = memo(function RankingRow({
   const displayRank = rank ?? index + 1;
   // Everyone without a beer shares one rank; that is no podium place.
   const medalColor = count > 0 ? MEDAL_COLORS[displayRank - 1] : undefined;
-  const unit = count === 1 ? "beer" : "beers";
+  const unit = drinkWord(getDrinkMode(drinkMode), count);
 
   return (
     <View style={styles.card}>

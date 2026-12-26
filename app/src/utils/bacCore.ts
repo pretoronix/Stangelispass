@@ -1,12 +1,27 @@
+import { normalizeDrinkMode, type DrinkMode } from "./eventPresets";
+
 /**
  * Shared Widmark BAC core.
  *
  * Single source of truth for the physiological constants and elimination math
- * used by the per-beer estimate in `utils/bacCalculator.ts`.
+ * used by the per-drink estimate in `utils/bacCalculator.ts`.
  */
 
 export const ALCOHOL_GRAMS_PER_STANDARD_BEER = 13; // ~330ml @ 5% ABV
 export const ELIMINATION_PER_MILLE_PER_HOUR = 0.15;
+
+// Deliberately rough values: the app knows what a round serves, not what is in
+// the glass. A mode may count more than a standard beer, never less.
+export const ALCOHOL_GRAMS_PER_DRINK: Record<DrinkMode, number> = {
+  beer: ALCOHOL_GRAMS_PER_STANDARD_BEER,
+  prosecco: ALCOHOL_GRAMS_PER_STANDARD_BEER,
+  all_drinks: ALCOHOL_GRAMS_PER_STANDARD_BEER,
+  cocktails: 20,
+};
+
+/** Unknown or missing drink modes count as a standard beer. */
+export const alcoholGramsFor = (drinkMode?: string | null): number =>
+  ALCOHOL_GRAMS_PER_DRINK[normalizeDrinkMode(drinkMode)];
 
 // Widmark distribution ratio (r) by gender. Anything else (neutral / other /
 // unknown) uses the lower ratio, so a missing value gives the higher estimate.

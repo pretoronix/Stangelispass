@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useApp } from "@/providers/AppProvider";
 import { useProst } from "@/providers/ProstProvider";
+import { getEventToastConfig } from "@/utils/eventPresets";
 import { useHomeEventData } from "@/hooks/home/useHomeEventData";
 import { useShareLeaderboard } from "@/hooks/home/useShareLeaderboard";
 import { useBeersQuery } from "@/hooks/query";
@@ -62,13 +63,18 @@ export default function RankingScreen() {
 }
 
 function RankingContent() {
-  const { currentUser, activeEvent, activeEventLoading } = useApp();
+  const { currentUser, activeEvent, activeEventLoading, refreshMemberships } =
+    useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   // Live updates come through the shared query cache (useRoundLiveUpdates).
   const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
     useHomeEventData(activeEvent?.id);
   const { data: beers = [] } = useBeersQuery(activeEvent?.id);
   const isLargeText = useWindowDimensions().fontScale > 1.4;
+  const toast = getEventToastConfig(
+    activeEvent?.event_template,
+    activeEvent?.drink_mode,
+  );
   const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
@@ -182,6 +188,7 @@ function RankingContent() {
                   isLeader={item.userId === leaderInfo?.userId}
                   isSelf={isSelf}
                   topCount={topCount}
+                  drinkMode={activeEvent?.drink_mode}
                   expanded={isExpanded}
                   details={details}
                   onPress={() =>
@@ -212,7 +219,7 @@ function RankingContent() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={pullToRefresh}
+            onRefresh={() => pullToRefresh(refreshMemberships())}
             tintColor={colors.primary}
             progressViewOffset={Platform.OS === "ios" ? 0 : 50}
           />
@@ -241,8 +248,8 @@ function RankingContent() {
                     <Button
                       title={
                         cooldownSeconds > 0
-                          ? `Prost! (${cooldownSeconds}s)`
-                          : "Prost!"
+                          ? `${toast.buttonLabel} (${cooldownSeconds}s)`
+                          : toast.buttonLabel
                       }
                       testID={labels.ranking.prost.testID}
                       accessibilityLabel={
@@ -250,7 +257,7 @@ function RankingContent() {
                       }
                       onPress={sendProst}
                       disabled={cooldownSeconds > 0}
-                      icon="beer-outline"
+                      icon={toast.icon}
                       variant="ghost"
                       style={styles.shareLeaderboardButton}
                     />
@@ -283,6 +290,7 @@ function RankingContent() {
               eventId={activeEvent.id}
               counts={beerCounts}
               slots={slots}
+              drinkMode={activeEvent.drink_mode}
               onToggle={togglePerson}
               hasCustomSelection={hasPickedPeople}
               onResetSelection={resetTimelineSelection}
@@ -291,9 +299,10 @@ function RankingContent() {
             <RankingSplit
               counts={beerCounts}
               beerPrice={activeEvent.beer_price}
+              drinkMode={activeEvent.drink_mode}
             />
           ) : (
-            <HomeEmptyState />
+            <HomeEmptyState drinkMode={activeEvent.drink_mode} />
           )
         }
         ListFooterComponent={<ResponsibleDrinkingNotice />}

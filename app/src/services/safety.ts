@@ -1,10 +1,13 @@
 import { User } from "./types";
 import { ELIMINATION_PER_MILLE_PER_HOUR } from "@/utils/bacCore";
-import { estimateBacFromTimestamps } from "@/utils/bacCalculator";
+import {
+  estimateBacFromTimestamps,
+  type LoggedDrink,
+} from "@/utils/bacCalculator";
 
 /**
  * Blood alcohol estimate for a user, expressed in per mille (‰). Used by both
- * the home card and the profile card (which renders it in %).
+ * the home card and the profile card.
  */
 
 export interface BACStats {
@@ -17,19 +20,19 @@ export interface BACStats {
 const LEGAL_LIMIT_PER_MILLE = 0.5;
 
 /**
- * `beerTimestamps` is null while the user's beers are not reliably known. The
+ * `drinks` is null while the user's drinks are not reliably known. The
  * same goes for an undefined weight: null means "not set" and uses the default,
  * undefined means the private fields have not been loaded yet.
  */
 export const estimateBAC = (
-  beerTimestamps: string[] | null,
+  drinks: LoggedDrink[] | null,
   user: User | null,
 ): BACStats => {
-  if (!user || !beerTimestamps || user.weight_kg === undefined)
+  if (!user || !drinks || user.weight_kg === undefined)
     return { bac: 0, canDrive: false, clearInHours: 0 };
 
   const rawBac = estimateBacFromTimestamps(
-    beerTimestamps,
+    drinks,
     user.weight_kg,
     user.gender,
   );

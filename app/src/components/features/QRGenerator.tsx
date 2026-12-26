@@ -3,6 +3,7 @@ import { View, StyleSheet, Text } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { QR_ACTIONS, QR_PAYLOAD_VERSION } from "@/constants/qr";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 
 interface QRGeneratorProps {
   userId: string;
@@ -12,6 +13,8 @@ interface QRGeneratorProps {
   eventId?: string;
   stampId?: string;
   mode?: "stamp" | "log" | "participant_log";
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
   onQrRef?: (ref: any) => void;
 }
 
@@ -23,6 +26,7 @@ export const QRGenerator: React.FC<QRGeneratorProps> = ({
   eventId,
   stampId,
   mode = "stamp",
+  drinkMode,
   onQrRef,
 }) => {
   const payloadObject =
@@ -53,18 +57,19 @@ export const QRGenerator: React.FC<QRGeneratorProps> = ({
 
   const displayName = participantName || userName;
   const displayEventName = eventName || "";
+  const word = drinkWord(getDrinkMode(drinkMode));
   const labelText =
     mode === "participant_log"
       ? `${displayName} — ${displayEventName}`
       : mode === "log"
-        ? `Log +1 beer for ${userName}`
-        : `Stamp +1 beer for ${userName}`;
+        ? `Log +1 ${word} for ${userName}`
+        : `Stamp +1 ${word} for ${userName}`;
   const hintText =
     mode === "participant_log"
-      ? "Organizer scans to log a beer"
+      ? `Organizer scans to log a ${word}`
       : mode === "log"
-        ? "Admin scans to log a beer"
-        : "Show this to the participant to claim one beer";
+        ? `Admin scans to log a ${word}`
+        : `Show this to the participant to claim one ${word}`;
 
   return (
     <View style={styles.container}>

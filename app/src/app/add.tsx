@@ -156,6 +156,7 @@ export default function AddBeerScreen() {
             showParticipantQr={
               !!activeEvent && eventPermissions.canManageLogs && !stampLoading
             }
+            drinkMode={activeEvent?.drink_mode}
             onAddBeer={handleAddBeer}
             onStampQr={handleStampQr}
             onUserQr={handleUserQr}

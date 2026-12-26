@@ -25,8 +25,8 @@ jest.mock("@/services/supabase", () => ({
     from: () => ({ select: (...args: any[]) => mockSelect(...args) }),
     channel: () => {
       const channel: any = {
-        on: (_type: string, filter: any, listener: () => void) => {
-          mockListeners[filter.table] = listener;
+        on: (type: string, filter: any, listener: () => void) => {
+          if (type !== "system") mockListeners[filter.table] = listener;
           return channel;
         },
         subscribe: () => channel,
@@ -141,17 +141,19 @@ describe("useAppSync", () => {
       return { refreshMemberships, unmount };
     };
 
-    it("are loaded again on every change", async () => {
+    // The saved round of the last start may have ended since.
+    it("are loaded at the start and again on every change", async () => {
       const { refreshMemberships, unmount } = await setup("u1");
-      expect(refreshMemberships).not.toHaveBeenCalled();
-      mockListeners.event_memberships?.();
       expect(refreshMemberships).toHaveBeenCalledTimes(1);
+      mockListeners.event_memberships?.();
+      expect(refreshMemberships).toHaveBeenCalledTimes(2);
       await unmount();
       expect(mockRemoveChannel).toHaveBeenCalledTimes(3);
     });
 
-    it("are not followed without a profile", async () => {
-      await setup();
+    it("are neither loaded nor followed without a profile", async () => {
+      const { refreshMemberships } = await setup();
+      expect(refreshMemberships).not.toHaveBeenCalled();
       expect(mockListeners.event_memberships).toBeUndefined();
     });
 
@@ -163,6 +165,7 @@ describe("useAppSync", () => {
       try {
         const { refreshMemberships, unmount } = await setup("u1");
         const change = addListener.mock.calls.at(-1)?.[1] as (state: string) => void;
+        refreshMemberships.mockClear();
         // A system dialog in front of the app is not the background.
         change("inactive");
         change("active");

@@ -55,6 +55,21 @@ describe("useBeerLogToast", () => {
     expect(result.current.visible).toBe(false);
   });
 
+  it.each([
+    [undefined, "Beer logged!"],
+    ["beer", "Beer logged!"],
+    ["prosecco", "Drink logged!"],
+    ["cocktails", "Cocktail logged!"],
+  ])("names the drink of the round (%s)", async (drinkMode, message) => {
+    const { result } = await renderHook(() =>
+      useBeerLogToast("u1", "e1", drinkMode),
+    );
+    await act(() => {
+      mockOnCallback?.({ new: { id: "b1", user_id: "u1", event_id: "e1" } });
+    });
+    expect(result.current).toEqual({ visible: true, message });
+  });
+
   it("ignores beer logs for other users", async () => {
     const { result } = await renderHook(() => useBeerLogToast("u1", "e1"));
 

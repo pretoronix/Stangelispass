@@ -90,11 +90,18 @@ export const splitAmountEquallyInCents = (
   );
 };
 
+/** Equal cent shares, looked up by person. */
+const splitAmong = <T>(totalCents: number, people: T[]): Map<T, number> => {
+  const parts = splitAmountEquallyInCents(totalCents, people.length);
+  return new Map(people.map((person, index) => [person, parts[index] ?? 0]));
+};
+
 /**
  * Calculates per-person shares for a round bill, optionally exempting the VIP
  * ("VIP pays nothing") and splitting shared group kitty expenses equally in
- * cents. Participants are always sorted alphabetically by name (App Store
- * Guideline 1.4.3).
+ * cents. The VIP's drinks are split among the others who drank, so an extra
+ * expense does not change who pays for them. Participants are always sorted
+ * alphabetically by name (App Store Guideline 1.4.3).
  */
 export const calculateRoundBill = ({
   pricePerBeer,
@@ -127,6 +134,7 @@ export const calculateRoundBill = ({
     return {
       userId: participant.userId,
       name: participant.name,
+      hasDrinks: participant.count > 0,
       drinkCostCents: toCents(drinkCost),
     };
   });
@@ -163,56 +171,31 @@ export const calculateRoundBill = ({
   const vipCoveredAmountCents = vipDrinksFreeApplied
     ? vipEntry.drinkCostCents
     : 0;
-  const vipSplitCents = vipDrinksFreeApplied
-    ? splitAmountEquallyInCents(vipCoveredAmountCents, nonVipCount)
-    : [];
-  const extraSplitCents = splitAmountEquallyInCents(
-    extrasTotalCents,
-    vipDrinksFreeApplied ? nonVipCount : entries.length,
+  const payers = vipDrinksFreeApplied
+    ? entries.filter((entry) => entry !== vipEntry)
+    : entries;
+  const drinkers = payers.filter((entry) => entry.hasDrinks);
+  const vipSplitCents = splitAmong(
+    vipCoveredAmountCents,
+    // Only the VIP drank: the extras put the others on the bill.
+    drinkers.length > 0 ? drinkers : payers,
   );
+  const extraSplitCents = splitAmong(extrasTotalCents, payers);
 
-  let payerCursor = 0;
-  const shares: RoundBillShare[] = entries.map((entry, index) => {
-    const baseUser = entry.userId !== undefined ? { userId: entry.userId } : {};
-
-    if (vipDrinksFreeApplied && index === vipIndex) {
-      return {
-        ...baseUser,
-        name: entry.name,
-        drinkCost: fromCents(entry.drinkCostCents),
-        vipSplitShare: 0,
-        extraShare: 0,
-        totalCost: 0,
-        isVipFree: true,
-      };
-    }
-
-    if (vipDrinksFreeApplied) {
-      const vipShareCents = vipSplitCents[payerCursor] ?? 0;
-      const extraShareCents = extraSplitCents[payerCursor] ?? 0;
-      payerCursor += 1;
-      return {
-        ...baseUser,
-        name: entry.name,
-        drinkCost: fromCents(entry.drinkCostCents),
-        vipSplitShare: fromCents(vipShareCents),
-        extraShare: fromCents(extraShareCents),
-        totalCost: fromCents(
-          entry.drinkCostCents + vipShareCents + extraShareCents,
-        ),
-        isVipFree: false,
-      };
-    }
-
-    const extraShareCents = extraSplitCents[index] ?? 0;
+  const shares: RoundBillShare[] = entries.map((entry) => {
+    const isVipFree = vipDrinksFreeApplied && entry === vipEntry;
+    const vipShareCents = vipSplitCents.get(entry) ?? 0;
+    const extraShareCents = extraSplitCents.get(entry) ?? 0;
     return {
-      ...baseUser,
+      ...(entry.userId !== undefined ? { userId: entry.userId } : {}),
       name: entry.name,
       drinkCost: fromCents(entry.drinkCostCents),
-      vipSplitShare: 0,
+      vipSplitShare: fromCents(vipShareCents),
       extraShare: fromCents(extraShareCents),
-      totalCost: fromCents(entry.drinkCostCents + extraShareCents),
-      isVipFree: false,
+      totalCost: isVipFree
+        ? 0
+        : fromCents(entry.drinkCostCents + vipShareCents + extraShareCents),
+      isVipFree,
     };
   });
 

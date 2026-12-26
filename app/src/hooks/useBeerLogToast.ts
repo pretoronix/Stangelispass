@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase, isSupabaseConfigured } from "@/services/supabase";
+import { getDrinkMode } from "@/utils/eventPresets";
 import { reportError } from "@/utils/logger";
 
 const AUTO_HIDE_MS = 2500;
@@ -7,9 +8,9 @@ const AUTO_HIDE_MS = 2500;
 export function useBeerLogToast(
   currentUserId: string | null,
   activeEventId: string | null,
+  drinkMode?: string | null,
 ) {
   const [visible, setVisible] = useState(false);
-  const [message, setMessage] = useState("Beer logged!");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastNotifiedId = useRef<string | null>(null);
 
@@ -39,7 +40,6 @@ export function useBeerLogToast(
             if (record.id && record.id === lastNotifiedId.current) return;
 
             lastNotifiedId.current = record.id || null;
-            setMessage("Beer logged!");
             setVisible(true);
 
             if (timerRef.current) clearTimeout(timerRef.current);
@@ -66,5 +66,5 @@ export function useBeerLogToast(
     };
   }, [currentUserId, activeEventId]);
 
-  return { visible, message };
+  return { visible, message: `${getDrinkMode(drinkMode).singular} logged!` };
 }

@@ -149,10 +149,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
                     ]}
                   >
                     <Text
-                      style={[
-                        styles.chipText,
-                        active && styles.chipTextActive,
-                      ]}
+                      style={[styles.chipText, active && styles.chipTextActive]}
                     >
                       {`${template.emoji} ${template.shortLabel}`}
                     </Text>
@@ -308,6 +305,7 @@ export const StartEventModal: React.FC<StartEventModalProps> = ({
               <Button
                 title="Cancel"
                 variant="ghost"
+                tint={accent.primary}
                 onPress={onCancel}
                 disabled={isBusy}
                 style={styles.modalButton}
@@ -457,11 +455,11 @@ const styles = StyleSheet.create({
   },
   modalActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: spacing.sm,
   },
   modalButton: {
-    height: 40,
     paddingHorizontal: spacing.md,
   },
 });

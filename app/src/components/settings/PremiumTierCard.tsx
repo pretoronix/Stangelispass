@@ -146,7 +146,6 @@ export const PremiumTierCard: React.FC<PremiumTierCardProps> = ({
           testID="settings.buy_event_pass"
           onPress={onBuyEventPass}
           disabled={busy}
-          style={styles.upgradeButton}
         />
       )}
       {purchasesEnabled && !isLifetime && !!lifetimePrice && (
@@ -266,15 +265,12 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     marginTop: 2,
   },
-  upgradeButton: {
-    height: 44,
-  },
   supporterButton: {
-    height: 44,
     marginTop: spacing.sm,
   },
   legalRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "center",
     alignItems: "center",
     gap: spacing.xs,

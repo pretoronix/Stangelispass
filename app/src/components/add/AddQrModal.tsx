@@ -14,6 +14,8 @@ type AddQrModalProps = {
   eventId?: string;
   stampId?: string;
   mode: "stamp" | "log" | "participant_log";
+  /** Drink of the active round; beer when missing. */
+  drinkMode?: string | null;
   onShareQr: () => void;
   shareLoading: boolean;
   onQrRef: (ref: any) => void;
@@ -28,6 +30,7 @@ export function AddQrModal({
   eventId,
   stampId,
   mode,
+  drinkMode,
   onShareQr,
   shareLoading,
   onQrRef,
@@ -52,6 +55,7 @@ export function AddQrModal({
                 eventId={eventId}
                 stampId={stampId}
                 mode={mode}
+                drinkMode={drinkMode}
                 onQrRef={onQrRef}
               />
             </View>

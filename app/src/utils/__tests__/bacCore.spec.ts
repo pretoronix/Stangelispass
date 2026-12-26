@@ -1,6 +1,8 @@
 import {
   ALCOHOL_GRAMS_PER_STANDARD_BEER,
+  ALCOHOL_GRAMS_PER_DRINK,
   ELIMINATION_PER_MILLE_PER_HOUR,
+  alcoholGramsFor,
   bacPerMille,
   distributionRatioFor,
 } from "@/utils/bacCore";
@@ -19,6 +21,23 @@ describe("utils/bacCore", () => {
       expect(distributionRatioFor(undefined)).toBe(0.55);
       expect(distributionRatioFor(null)).toBe(0.55);
     });
+  });
+
+  describe("alcoholGramsFor", () => {
+    test("counts a cocktail as more than a beer", () => {
+      expect(ALCOHOL_GRAMS_PER_DRINK).toEqual({
+        beer: 13,
+        prosecco: 13,
+        all_drinks: 13,
+        cocktails: 20,
+      });
+      expect(alcoholGramsFor("cocktails")).toBe(20);
+    });
+
+    test.each([undefined, null, "", "mead", "toString"])(
+      "counts a drink of the unknown mode %p as a standard beer",
+      (mode) => expect(alcoholGramsFor(mode)).toBe(13),
+    );
   });
 
   describe("bacPerMille", () => {

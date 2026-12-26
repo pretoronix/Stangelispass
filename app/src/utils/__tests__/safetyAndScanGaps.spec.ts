@@ -41,8 +41,9 @@ describe("isCustomCodeRedemptionEnabled", () => {
 describe("BAC estimates never drop below what was just drunk", () => {
   it("profile card: one beer at noon, five just now", () => {
     const now = Date.now();
-    const justNow = Array.from({ length: 5 }, () => new Date(now).toISOString());
-    const noon = new Date(now - 10 * HOUR).toISOString();
+    const drink = (time: number) => ({ loggedAt: new Date(time).toISOString() });
+    const justNow = Array.from({ length: 5 }, () => drink(now));
+    const noon = drink(now - 10 * HOUR);
     expect(
       estimateBacFromTimestamps([noon, ...justNow], 80, "male", now),
     ).toBeGreaterThanOrEqual(

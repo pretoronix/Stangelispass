@@ -32,7 +32,10 @@ jest.mock("@expo-google-fonts/inter", () => ({
   Inter_700Bold: 1,
 }));
 
-jest.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+jest.mock("@expo/vector-icons", () => ({
+  Ionicons: "Ionicons",
+  MaterialCommunityIcons: "MaterialCommunityIcons",
+}));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: any) => <>{children}</>,
 }));

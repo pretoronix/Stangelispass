@@ -37,7 +37,8 @@ export function CostSummaryCard({
         <Text
           style={[styles.totalCost, { color: accentColor }]}
           testID={labels.profile.totalCost.testID}
-          accessibilityLabel={labels.profile.totalCost.accessibilityLabel}
+          // Replaces the visible text for VoiceOver, so it needs the amount too.
+          accessibilityLabel={`${labels.profile.totalCost.accessibilityLabel}: ${formatCost(totalCost)}`}
         >
           {formatCost(totalCost)}
         </Text>
@@ -50,7 +51,7 @@ export function CostSummaryCard({
           <Text
             style={styles.breakdownValue}
             testID={labels.profile.beerCount.testID}
-            accessibilityLabel={labels.profile.beerCount.accessibilityLabel}
+            accessibilityLabel={`${drinkPluralLabel}: ${beerCount}`}
           >
             {beerCount}
           </Text>
@@ -61,7 +62,7 @@ export function CostSummaryCard({
           <Text
             style={styles.breakdownValue}
             testID={labels.profile.pricePerBeer.testID}
-            accessibilityLabel={labels.profile.pricePerBeer.accessibilityLabel}
+            accessibilityLabel={`${labels.profile.pricePerBeer.accessibilityLabel}: ${formatCost(pricePerBeer)}`}
           >
             {formatCost(pricePerBeer)}
           </Text>

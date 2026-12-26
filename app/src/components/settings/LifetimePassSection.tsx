@@ -127,7 +127,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   actionButton: {
-    height: 44,
     marginBottom: spacing.sm,
   },
   codeList: {

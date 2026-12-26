@@ -10,6 +10,7 @@ import {
   showNotAuthorized,
   showUnavailable,
 } from "@/utils/add/addHelpers";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { confirmBeerForMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
@@ -96,10 +97,13 @@ export const useAddBeerAction = ({
   const handleAddBeer = useCallback(async () => {
     if (inFlightRef.current) return;
     if (!selectedUser) return;
+    const drink = getDrinkMode(activeEvent?.drink_mode);
+    const one = drinkWord(drink);
+    const many = drinkWord(drink, 0);
     if (!currentUser) {
       Alert.alert(
         "Select Profile",
-        "Please select your profile in Settings before logging beers.",
+        `Please select your profile in Settings before logging ${many}.`,
       );
       return;
     }
@@ -112,12 +116,12 @@ export const useAddBeerAction = ({
     }
 
     if (isRoundExpired(activeEvent)) {
-      showRoundExpired(canCloseEvent);
+      showRoundExpired(canCloseEvent, activeEvent.drink_mode);
       return;
     }
 
     if (!canManageLogs && selectedUser.id !== currentUser.id) {
-      showNotAuthorized("Only admins can add beers for other users.");
+      showNotAuthorized(`Only admins can add ${many} for other users.`);
       return;
     }
 
@@ -150,6 +154,7 @@ export const useAddBeerAction = ({
           activeEvent.id,
           selectedUser.id,
           selectedUser.name,
+          activeEvent.drink_mode,
         ))
       ) {
         return;
@@ -161,7 +166,10 @@ export const useAddBeerAction = ({
           data: { ...mutationPayload, beerId },
         });
         onAnimationStop();
-        Alert.alert("Queued", "Beer will be logged when you reconnect.");
+        Alert.alert(
+          "Queued",
+          `${drink.singular} will be logged when you reconnect.`,
+        );
         onUserCleared();
         return;
       }
@@ -176,7 +184,7 @@ export const useAddBeerAction = ({
       if (!beer) {
         onAnimationStop();
         showUnavailable(
-          "Beer logging is unavailable until the database is ready.",
+          `${drink.singular} logging is unavailable until the database is ready.`,
         );
         return;
       }
@@ -198,7 +206,7 @@ export const useAddBeerAction = ({
       if (alreadySaved) {
         Alert.alert(
           "Already Saved",
-          `The first try had already saved this beer for ${selectedUser.name}. It was not added again.`,
+          `The first try had already saved this ${one} for ${selectedUser.name}. It was not added again.`,
         );
       }
 
@@ -213,7 +221,7 @@ export const useAddBeerAction = ({
           badgeTimerRef.current = null;
           Alert.alert(
             "🏆 Achievement Unlocked!",
-            `You earned: ${badgeNames}\n\nAdded a beer for ${selectedUser.name}!`,
+            `You earned: ${badgeNames}\n\nAdded a ${one} for ${selectedUser.name}!`,
             [{ text: "Awesome!" }],
           );
         }, 500);
@@ -234,7 +242,7 @@ export const useAddBeerAction = ({
       if (isTimeoutError(e)) {
         Alert.alert(
           "No Answer From the Server",
-          "The beer may not have been saved. Please try again; it will not be counted twice.",
+          `The ${one} may not have been saved. Please try again; it will not be counted twice.`,
         );
         reportError(e as Error, { scope: "add", action: "add_beer_timeout" });
         return;
@@ -245,8 +253,8 @@ export const useAddBeerAction = ({
         Alert.alert(
           isPermissionError ? "Not Authorized" : "Error",
           isPermissionError
-            ? "Your selected profile does not have permission to log this beer on this device."
-            : "Failed to add beer. Please try again.",
+            ? `Your selected profile does not have permission to log this ${one} on this device.`
+            : `Failed to add ${one}. Please try again.`,
         );
       }
       reportError(e as Error, { scope: "add", action: "add_beer" });

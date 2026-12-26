@@ -5,6 +5,7 @@ import { addBeer, joinEvent, redeemBeerStamp } from "@/services/supabase";
 import { parseScanPayload } from "@/utils/scanPayload";
 import { BADGES } from "@/services/achievements";
 import { audioService } from "@/services/audio";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError, addBreadcrumb } from "@/utils/logger";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { confirmBeerForMember } from "@/utils/removedMember";
@@ -18,6 +19,7 @@ interface User {
 interface Event {
   id: string;
   expires_at?: string | null;
+  drink_mode?: string | null;
 }
 
 interface EventPermissions {
@@ -65,7 +67,7 @@ const validateParticipantQr = (
   return true;
 };
 
-const notifyNewBadges = (badgeKeys: string[]) => {
+const notifyNewBadges = (badgeKeys: string[], drinkName: string) => {
   if (badgeKeys.length === 0) return;
   const badgeNames = badgeKeys
     .map((b) => BADGES[b as keyof typeof BADGES]?.name || "Unknown")
@@ -76,7 +78,7 @@ const notifyNewBadges = (badgeKeys: string[]) => {
   );
   Alert.alert(
     "🏆 Achievement Unlocked!",
-    `You earned: ${badgeNames}\n\nBeer logged via scan!`,
+    `You earned: ${badgeNames}\n\n${drinkName} logged via scan!`,
     [{ text: "Woohoo!" }],
   );
 };
@@ -100,6 +102,8 @@ export function useScanHandler(
   // be processed multiple times in quick succession.
   const lastScan = useRef<{ data: string; ts: number } | null>(null);
   const inFlightRef = useRef(false);
+  const drink = getDrinkMode(activeEvent?.drink_mode);
+  const one = drinkWord(drink);
   const handleUnknownPayload = (data: string) => {
     addBreadcrumb("handleScan_unknown_payload", { data });
     Alert.alert("Invalid QR", "This code is not recognized by Stangelispass.");
@@ -179,10 +183,10 @@ export function useScanHandler(
           .join(", ");
         Alert.alert(
           "Stamp Redeemed",
-          `+1 beer added.\nNew badges: ${badgeNames}`,
+          `+1 ${one} added.\nNew badges: ${badgeNames}`,
         );
       } else {
-        Alert.alert("Stamp Redeemed", "+1 beer added successfully.");
+        Alert.alert("Stamp Redeemed", `+1 ${one} added successfully.`);
       }
     } catch (e) {
       reportError(e as Error, {
@@ -203,7 +207,7 @@ export function useScanHandler(
     if (!currentUser) {
       Alert.alert(
         "Select User",
-        "Please select a user in Settings before scanning beer QR codes.",
+        `Please select a user in Settings before scanning ${one} QR codes.`,
       );
       setScanning(false);
       return;
@@ -232,7 +236,7 @@ export function useScanHandler(
     if (effectiveEventId === "local") {
       Alert.alert(
         "You're Offline",
-        "QR beer logging requires a live round connection.",
+        `QR ${one} logging requires a live round connection.`,
       );
       setScanning(false);
       return;
@@ -241,13 +245,20 @@ export function useScanHandler(
     if (!eventPermissions.canManageLogs && payload.userId !== currentUser.id) {
       Alert.alert(
         "Not Authorized",
-        "Only admins can log beers for other users.",
+        `Only admins can log ${drinkWord(drink, 0)} for other users.`,
       );
       setScanning(false);
       return;
     }
 
-    if (!(await confirmBeerForMember(effectiveEventId, payload.userId))) {
+    if (
+      !(await confirmBeerForMember(
+        effectiveEventId,
+        payload.userId,
+        undefined,
+        activeEvent?.drink_mode,
+      ))
+    ) {
       setScanning(false);
       return;
     }
@@ -264,7 +275,7 @@ export function useScanHandler(
       audioService.playPsst();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => null);
 
-      notifyNewBadges(newBadges);
+      notifyNewBadges(newBadges, drink.singular);
     } catch (e) {
       reportError(e as Error, {
         scope: "useScanHandler",
@@ -273,7 +284,7 @@ export function useScanHandler(
       if (isRefusedByServer(e) && payload.userId !== currentUser.id) {
         showJoinFirst();
       } else {
-        Alert.alert("Error", "Failed to log beer. Please try again.");
+        Alert.alert("Error", `Failed to log ${one}. Please try again.`);
       }
     } finally {
       setScanning(false);
@@ -309,7 +320,10 @@ export function useScanHandler(
       }
 
       if (isRoundExpired(activeEvent)) {
-        showRoundExpired(!!eventPermissions.canCloseEvent);
+        showRoundExpired(
+          !!eventPermissions.canCloseEvent,
+          activeEvent?.drink_mode,
+        );
         setScanning(false);
         return;
       }

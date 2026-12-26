@@ -391,6 +391,7 @@ export function StartRoundPrompt({
               <Button
                 title="Cancel"
                 variant="ghost"
+                tint={accent.primary}
                 onPress={onCancel}
                 disabled={isPurchaseBusy}
                 style={styles.startRoundButton}

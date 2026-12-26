@@ -44,6 +44,7 @@ export function AddBeerModals({
         eventId={activeEvent?.id}
         stampId={stampId}
         mode={qrMode}
+        drinkMode={activeEvent?.drink_mode}
         onShareQr={handleShareQr}
         shareLoading={shareLoading}
         onQrRef={(ref) => {
@@ -61,6 +62,7 @@ export function AddBeerModals({
       ) : (
         <SimplePourFeedback
           visible={showAnimation}
+          drinkMode={activeEvent?.drink_mode}
           onComplete={handleAnimationComplete}
         />
       )}

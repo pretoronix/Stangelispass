@@ -97,6 +97,20 @@ describe("AddBeerScreen", () => {
     expect(screen.queryByTestId("add.add_beer")).toBeNull();
   });
 
+  it.each([
+    [undefined, "Ready for a beer?", "Add 1 Beer"],
+    ["prosecco", "Ready for a drink?", "Add 1 Drink"],
+    ["cocktails", "Ready for a cocktail?", "Add 1 Cocktail"],
+  ])(
+    "offers the drink of the round (%s)",
+    async (drinkMode, subtitle, title) => {
+      mockApp.activeEvent.drink_mode = drinkMode;
+      await render(<AddBeerScreen />);
+      expect(screen.getByText(subtitle)).toBeTruthy();
+      expect(screen.getByText(title)).toBeTruthy();
+    },
+  );
+
   it("uses the simple feedback on weak devices", async () => {
     mockShouldAnimate.mockResolvedValue(false);
     await render(<AddBeerScreen />);

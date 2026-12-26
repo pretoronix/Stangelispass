@@ -12,7 +12,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/theme";
 import { BACStats } from "@/services/safety";
-import { NO_BAC_ESTIMATE } from "@/utils/bacCalculator";
+import { exceedsShownPerMille, formatPerMille } from "@/utils/bacCalculator";
 import {
   setMemberSafeHome,
   summarizeSafeHomeMembers,
@@ -185,11 +185,11 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
           <View style={styles.statsRow}>
             <View style={styles.stat}>
               <Text style={[styles.statValue, { color: resolvedAccent }]}>
-                {hasEstimate ? `${stats.bac}‰` : NO_BAC_ESTIMATE}
+                {formatPerMille(stats.bac)}
               </Text>
               <Text style={styles.statLabel}>Est. BAC</Text>
             </View>
-            {hasEstimate && (
+            {hasEstimate && !exceedsShownPerMille(stats.bac) && (
               <>
                 <View style={styles.divider} />
                 <View style={styles.stat}>
@@ -207,7 +207,7 @@ export const SafeRideCard: React.FC<SafeRideCardProps> = ({
           </View>
 
           <Text style={styles.disclaimer}>
-            Rough estimate based on the beers you logged, your weight and
+            Rough estimate based on the drinks you logged, your weight and
             gender. Not a measurement, not legal advice, and no indication that
             you are fit to drive.
           </Text>

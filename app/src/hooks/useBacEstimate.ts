@@ -5,14 +5,15 @@ import type { User } from "@/services/supabase";
 
 /**
  * BAC estimate from all of the user's own beers, across rounds, plus the ones
- * still waiting in the offline queue. There is no estimate while the beers are
+ * still waiting in the offline queue. The drink mode of its round decides how
+ * much alcohol each one counts. There is no estimate while the beers are
  * loading, could not be refreshed (also offline), or are fewer than `round.beerCount` says.
  */
 export function useBacEstimate(
   currentUser: User | null,
   round?: { eventId?: string; beerCount?: number },
 ) {
-  const { offlineQueue } = useApp();
+  const { offlineQueue, activeEvent } = useApp();
   const { data, isError, fetchStatus, refetch } = useBeersByUser(
     currentUser?.id ?? "",
     !!currentUser,
@@ -45,13 +46,30 @@ export function useBacEstimate(
     ? data.filter((beer) => !removedBeerIds.has(beer.id))
     : [];
 
+  // Cached beers may lack the mode and queued ones only know their round.
+  const drinkModes = new Map<string | null | undefined, string>();
+  for (const beer of data ?? []) {
+    if (beer.event?.drink_mode) {
+      drinkModes.set(beer.event_id, beer.event.drink_mode);
+    }
+  }
+  if (activeEvent?.drink_mode) {
+    drinkModes.set(activeEvent.id, activeEvent.drink_mode);
+  }
+
   // Not memoized: the estimate also changes with time.
   const stats = estimateBAC(
     isComplete
       ? [
-          ...remainingBeers.map((beer) => beer.created_at),
+          ...remainingBeers.map((beer) => ({
+            loggedAt: beer.created_at,
+            drinkMode: drinkModes.get(beer.event_id),
+          })),
           // The server dates them when they sync, so they count from now.
-          ...queued.map(() => new Date().toISOString()),
+          ...queued.map((mutation) => ({
+            loggedAt: new Date().toISOString(),
+            drinkMode: drinkModes.get(mutation.data?.eventId),
+          })),
         ]
       : null,
     currentUser,

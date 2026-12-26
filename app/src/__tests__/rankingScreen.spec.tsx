@@ -37,6 +37,8 @@ jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: any) => <>{children}</>,
 }));
 jest.mock("@/providers/AppProvider", () => ({ useApp: () => mockApp }));
+let mockProst: any;
+jest.mock("@/providers/ProstProvider", () => ({ useProst: () => mockProst }));
 jest.mock("@/hooks/home/useHomeEventData", () => ({
   useHomeEventData: (id: unknown) => {
     mockEventId(id);
@@ -58,9 +60,11 @@ jest.mock("@/components/features/moderation/ContentModerationSheet", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockProst = { isProstAvailable: false, cooldownSeconds: 0, sendProst: jest.fn() };
   mockApp = {
     currentUser: { id: "u1", name: "Alice" },
     activeEvent: { id: "e1", name: "Night Out" },
+    refreshMemberships: jest.fn(async () => undefined),
   };
   mockData = {
     beerCounts: [
@@ -84,6 +88,17 @@ beforeEach(() => {
 });
 
 describe("RankingScreen", () => {
+  it.each([
+    [{}, 0, "Prost!"],
+    [{ event_template: "bride", drink_mode: "prosecco" }, 0, "To the Bride!"],
+    [{ event_template: "bride", drink_mode: "prosecco" }, 7, "To the Bride! (7s)"],
+  ])("offers the toast of the round: %j, cooldown %i", async (round, cooldownSeconds, title) => {
+    Object.assign(mockApp.activeEvent, round);
+    Object.assign(mockProst, { isProstAvailable: true, cooldownSeconds });
+    await render(<RankingScreen />);
+    expect(screen.getByText(title)).toBeTruthy();
+  });
+
   it("lists the members of the active round with the notice", async () => {
     await render(<RankingScreen />);
     expect(mockEventId).toHaveBeenCalledWith("e1");
@@ -127,10 +142,37 @@ describe("RankingScreen", () => {
     expect(mockShare).toHaveBeenCalledWith("e1");
   });
 
+  it("reloads the round itself on a pull and keeps the spinner until then", async () => {
+    const round = Promise.resolve();
+    mockApp.refreshMemberships = jest.fn(() => round);
+    await render(<RankingScreen />);
+    await fireEvent.press(screen.getByTestId("list.refresh"));
+    expect(mockApp.refreshMemberships).toHaveBeenCalledTimes(1);
+    expect(mockData.pullToRefresh).toHaveBeenCalledWith(round);
+  });
+
   it("shows the empty state of a round without entries", async () => {
     mockData.beerCounts = [];
     await render(<RankingScreen />);
     expect(screen.getByText("No beers logged yet!")).toBeTruthy();
+  });
+
+  it.each([
+    [undefined, "Beers", "beer", "beers"],
+    ["prosecco", "Drinks", "drink", "drinks"],
+    ["cocktails", "Cocktails", "cocktail", "cocktails"],
+  ])("names the drink of the round (%s)", async (mode, Many, one, many) => {
+    mockApp.activeEvent.drink_mode = mode;
+    const view = await render(<RankingScreen />);
+    expect(screen.getByLabelText(`2. Bob, 1 ${one}`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("ranking.view.timeline"));
+    expect(screen.getByText(`${Many} over time`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("ranking.view.split"));
+    expect(screen.getByLabelText(`Alice: 2 ${many}, 67%`)).toBeTruthy();
+
+    mockData = { ...mockData, beerCounts: [] };
+    await view.rerender(<RankingScreen />);
+    expect(screen.getByText(`No ${many} logged yet!`)).toBeTruthy();
   });
 
   it("explains a missing round and offers nothing to share", async () => {

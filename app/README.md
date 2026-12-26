@@ -242,7 +242,7 @@ app/
 ### Event Management
 
 **Starting Events:**
-- Only admins can create and start events
+- Anyone with an event pass can start a round
 - Set event name and initial settings
 - Invite participants via QR code
 

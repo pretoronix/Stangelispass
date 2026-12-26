@@ -61,8 +61,13 @@ const createChannel = () => {
   const listeners: Record<string, (payload?: any) => void> = {};
   const channel: any = {
     listeners,
-    on: jest.fn((_type: string, filter: any, listener: () => void) => {
-      const key = filter.event === "*" ? filter.table : `${filter.table}:${filter.event}`;
+    on: jest.fn((type: string, filter: any, listener: () => void) => {
+      const key =
+        type === "system"
+          ? type
+          : filter.event === "*"
+            ? filter.table
+            : `${filter.table}:${filter.event}`;
       listeners[key] = listener;
       return channel;
     }),
@@ -93,10 +98,15 @@ describe("useHomeActions", () => {
     return { props, result };
   };
 
-  it("draws the payer from the current counts", async () => {
-    const { props, result } = await setup();
+  it("draws the payer from the current counts, in the words of the round", async () => {
+    const { props, result } = await setup({
+      activeEvent: { id: "e1", drink_mode: "prosecco" },
+    });
     result.current.handleWhoPays();
-    expect(props.selectRandomPayer).toHaveBeenCalledWith(props.beerCounts);
+    expect(props.selectRandomPayer).toHaveBeenCalledWith(
+      props.beerCounts,
+      "prosecco",
+    );
   });
 
   /** Opens the price prompt and submits it with `price`. */
@@ -349,7 +359,11 @@ describe("useHomeSubscriptions", () => {
     const { wrapper } = createWrapper();
     const { unmount } = await renderHook(() => useHomeSubscriptions("e1", refresh), { wrapper });
     const tables = ["beers", "event_game_stats", "event_leader_state"];
-    expect(Object.keys(channel.listeners)).toEqual([...tables, "event_leader_state:DELETE"]);
+    expect(Object.keys(channel.listeners)).toEqual([
+      ...tables,
+      "event_leader_state:DELETE",
+      "system",
+    ]);
     channel.on.mock.calls
       .filter(([, filter]: any[]) => filter.event === "*")
       .forEach(([, filter]: any[]) => expect(filter.filter).toBe("event_id=eq.e1"));
@@ -357,6 +371,24 @@ describe("useHomeSubscriptions", () => {
     expect(refresh).toHaveBeenCalledTimes(3);
     await unmount();
     expect(supabase.removeChannel).toHaveBeenCalledWith(channel);
+  });
+
+  // Beers logged between loading the round and this moment are not reported.
+  it("catches up once the server reports changes, also after a reconnect", async () => {
+    const channel = createChannel();
+    mocked(supabase.channel).mockReturnValue(channel);
+    const refresh = jest.fn();
+    const { wrapper } = createWrapper();
+    await renderHook(() => useHomeSubscriptions("e1", refresh), { wrapper });
+    expect(refresh).not.toHaveBeenCalled();
+    const live = { extension: "postgres_changes", status: "ok" };
+    channel.listeners.system(live);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    channel.listeners.system({ ...live, status: "error" });
+    channel.listeners.system({ extension: "presence", status: "ok" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    channel.listeners.system(live);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   // The server reports a deleted row with its id only, and of every round.

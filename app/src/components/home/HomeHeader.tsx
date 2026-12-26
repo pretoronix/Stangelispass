@@ -220,6 +220,7 @@ export function HomeHeader({
                 disabled={prostCooldownSeconds > 0}
                 icon={toastConfig.icon}
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.whoPaysButton}
               />
             )}
@@ -230,6 +231,7 @@ export function HomeHeader({
               onPress={onWhoPays}
               icon="cash-outline"
               variant="ghost"
+              tint={eventAccent.primary}
               style={styles.whoPaysButton}
             />
             {onShareBill && (
@@ -240,6 +242,7 @@ export function HomeHeader({
                 onPress={onShareBill}
                 icon="receipt-outline"
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.exportButton}
               />
             )}
@@ -250,6 +253,7 @@ export function HomeHeader({
               onPress={onExport}
               icon="download-outline"
               variant="ghost"
+              tint={eventAccent.primary}
               style={styles.exportButton}
             />
             <Button
@@ -258,6 +262,7 @@ export function HomeHeader({
               accessibilityLabel={labels.home.endRound.accessibilityLabel}
               onPress={onEnd}
               variant="ghost"
+              tint={eventAccent.primary}
               disabled={!eventPermissions.canCloseEvent}
               style={styles.endButton}
             />
@@ -269,6 +274,7 @@ export function HomeHeader({
                 onPress={onInvite}
                 icon="person-add-outline"
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.inviteButton}
               />
             )}
@@ -280,6 +286,7 @@ export function HomeHeader({
                 onPress={onPolls}
                 icon="stats-chart-outline"
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.broadcastButton}
               />
             )}
@@ -291,6 +298,7 @@ export function HomeHeader({
                 onPress={onMoments}
                 icon="camera-outline"
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.broadcastButton}
               />
             )}
@@ -302,6 +310,7 @@ export function HomeHeader({
                 onPress={onBroadcast}
                 icon="megaphone-outline"
                 variant="ghost"
+                tint={eventAccent.primary}
                 style={styles.broadcastButton}
               />
             )}

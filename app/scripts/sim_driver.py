@@ -165,6 +165,12 @@ class Simulator:
         self.tap_at(*element.center, hold)
         return element
 
+    def tap_beside(self, label, neighbour):
+        """Taps a button of an alert; the sheet below may have one with the same label."""
+        y = self.settled(label=neighbour).center[1]
+        button = min((e for e in self.elements() if e.label == label), key=lambda e: abs(e.center[1] - y))
+        self.tap_at(*button.center)
+
     def settled(self, timeout=12, **selector):
         """Waits until a scroll or a sheet animation is over: a tap meanwhile misses."""
         element = self.wait(timeout, **selector)
@@ -194,10 +200,10 @@ class Simulator:
             "--end-y", str(end_y), "--duration", str(duration), "--post-delay", "0.6", "--udid", self.udid,
         )
 
-    def swipe_sideways(self, start_x, end_x, y):
+    def swipe_sideways(self, start_x, end_x, y, duration=0.4):
         run(
             self.axe, "swipe", "--start-x", str(start_x), "--start-y", str(round(y)), "--end-x", str(end_x),
-            "--end-y", str(round(y)), "--duration", "0.4", "--post-delay", "0.8", "--udid", self.udid,
+            "--end-y", str(round(y)), "--duration", str(duration), "--post-delay", "0.8", "--udid", self.udid,
         )
 
     def scroll_to(self, top=130, bottom=740, **selector):
@@ -208,7 +214,9 @@ class Simulator:
             if top <= y <= bottom:
                 return element
             distance = max(-420, min(420, y - (top + bottom) / 2))
-            self.swipe(435 + distance / 2, 435 - distance / 2)
+            # A fast swipe carries on after the finger is gone. Close to the target
+            # that would jump over it, back and forth.
+            self.swipe(435 + distance / 2, 435 - distance / 2, duration=0.4 if abs(distance) == 420 else 1.2)
         raise CheckFailed(f"cannot scroll to {selector}")
 
     # --- pixels ----------------------------------------------------------

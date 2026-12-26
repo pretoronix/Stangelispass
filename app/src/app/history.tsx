@@ -16,6 +16,7 @@ import { supabase, Beer } from "@/services/supabase";
 import { useApp } from "@/providers/AppProvider";
 import * as Haptics from "expo-haptics";
 import { BeerLogItemWithComments } from "@/components/features/BeerLogItemWithComments";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError } from "@/utils/logger";
 import { useInputAboveKeyboard } from "@/hooks/useInputAboveKeyboard";
 import { useLiveBeerLogPreference } from "@/hooks/settings";
@@ -146,6 +147,8 @@ export default function HistoryScreen() {
     }
   }, [activeEvent?.id, beersQuery, queryClient]);
 
+  const drink = getDrinkMode(activeEvent?.drink_mode);
+
   const removeBeer = async (beerId: string) => {
     try {
       await removeBeerMutation.mutateAsync(beerId);
@@ -156,7 +159,7 @@ export default function HistoryScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => null,
       );
-      Alert.alert("Error", "Failed to remove beer.");
+      Alert.alert("Error", `Failed to remove ${drinkWord(drink)}.`);
     }
   };
 
@@ -164,18 +167,25 @@ export default function HistoryScreen() {
     const beer = beers.find((b) => b.id === beerId);
     const isOwnBeer = !!currentUser?.id && beer?.user_id === currentUser.id;
     if (!isOwnBeer && !eventPermissions.canManageLogs) {
-      Alert.alert("Not Authorized", "You can only remove your own beers.");
+      Alert.alert(
+        "Not Authorized",
+        `You can only remove your own ${drinkWord(drink, 0)}.`,
+      );
       return;
     }
 
-    Alert.alert("Remove Beer", "Are you sure you want to remove this beer?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: () => void removeBeer(beerId),
-      },
-    ]);
+    Alert.alert(
+      `Remove ${drink.singular}`,
+      `Are you sure you want to remove this ${drinkWord(drink)}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: () => void removeBeer(beerId),
+        },
+      ],
+    );
   };
 
   const handleToggleReaction = useCallback(
@@ -200,6 +210,7 @@ export default function HistoryScreen() {
         onDelete={handleRemove}
         reactions={reactions}
         blockedUserIds={blockedUserIds}
+        drinkMode={activeEvent?.drink_mode}
         onToggleReaction={handleToggleReaction}
       />
     );

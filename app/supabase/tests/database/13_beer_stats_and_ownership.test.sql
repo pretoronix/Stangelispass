@@ -1,5 +1,6 @@
 -- Beer triggers, per-event stats, stamps, badges and ownership helpers
 -- (migrations 012, 20261219000300-0600, 20261221000200-0400, 20261221000700, 20261221000900).
+-- The order of the ranking is tested in 19_rank_by_beers.test.sql.
 --
 -- Regression guard: 20261221000200 made every event beer INSERT fail with
 -- 42702; nothing ran these triggers in a test. Everything is rolled back.
@@ -123,18 +124,18 @@ INSERT INTO public.beers (user_id, event_id, created_at) VALUES ('a0000000-0000-
 INSERT INTO public.beers (user_id, event_id, created_at) VALUES ('a0000000-0000-4000-8000-0000000000a1', 'e0000000-0000-4000-8000-0000000000e2', '2026-06-06 13:05+00');
 INSERT INTO public.beers (user_id, event_id, created_at) VALUES ('a0000000-0000-4000-8000-0000000000a1', 'e0000000-0000-4000-8000-0000000000e2', '2026-06-06 13:10+00');
 INSERT INTO public.beers (user_id, event_id, created_at) VALUES ('a0000000-0000-4000-8000-0000000000a1', 'e0000000-0000-4000-8000-0000000000e2', '2026-06-06 13:15+00');
--- Owner: 4 quick beers plus 2 old bonus points, enough to lead.
-UPDATE public.event_game_stats SET points = 6 WHERE event_id = 'e0000000-0000-4000-8000-0000000000e2' AND user_id = 'a0000000-0000-4000-8000-0000000000a1';
-UPDATE public.event_leader_state SET user_id = 'a0000000-0000-4000-8000-0000000000a1', beer_count = 4 WHERE event_id = 'e0000000-0000-4000-8000-0000000000e2';
-UPDATE public.events SET current_leader = 'a0000000-0000-4000-8000-0000000000a1' WHERE id = 'e0000000-0000-4000-8000-0000000000e2';
+-- Owner: 4 quick beers, the lead bonus and 2 old bonus points. The stored leader is stale.
+UPDATE public.event_game_stats SET points = 9 WHERE event_id = 'e0000000-0000-4000-8000-0000000000e2' AND user_id = 'a0000000-0000-4000-8000-0000000000a1';
+UPDATE public.event_leader_state SET user_id = 'd0000000-0000-4000-8000-0000000000d1', beer_count = 2 WHERE event_id = 'e0000000-0000-4000-8000-0000000000e2';
+UPDATE public.events SET current_leader = 'd0000000-0000-4000-8000-0000000000d1' WHERE id = 'e0000000-0000-4000-8000-0000000000e2';
 CREATE TEMP TABLE notifications_before AS SELECT count(*) AS n FROM public.notifications;
 SELECT is(public.remove_speed_bonus_from_standings(), 1, 'only the row with a speed bonus is corrected');
 SELECT is((SELECT string_agg(u.name || '=' || s.points || '/' || s.lead_changes, ',' ORDER BY u.name)
              FROM public.event_game_stats s JOIN public.users u ON u.id = s.user_id WHERE s.event_id = 'e0000000-0000-4000-8000-0000000000e2'),
-  'tap_admin=1/0,tap_other=5/1,tap_owner=4/0', 'beer points and the lead bonus stay');
+  'tap_admin=1/0,tap_other=5/1,tap_owner=7/1', 'beer points and the lead bonus stay');
 SELECT is((SELECT user_id || '/' || beer_count FROM public.event_leader_state WHERE event_id = 'e0000000-0000-4000-8000-0000000000e2'),
-  'd0000000-0000-4000-8000-0000000000d1/2', 'the leader state follows the corrected points');
-SELECT is((SELECT current_leader FROM public.events WHERE id = 'e0000000-0000-4000-8000-0000000000e2'), 'd0000000-0000-4000-8000-0000000000d1'::uuid, 'events.current_leader follows the corrected points');
+  'a0000000-0000-4000-8000-0000000000a1/4', 'the correction leaves the most beers in the lead');
+SELECT is((SELECT current_leader FROM public.events WHERE id = 'e0000000-0000-4000-8000-0000000000e2'), 'a0000000-0000-4000-8000-0000000000a1'::uuid, 'events.current_leader follows the leader state');
 SELECT is((SELECT count(*) FROM public.notifications), (SELECT n FROM notifications_before), 'the correction queues no notification');
 SELECT is((SELECT current_leader FROM public.events WHERE id = 'e0000000-0000-4000-8000-0000000000e3'), NULL, 'an event without beers stays without a leader');
 SELECT is(public.remove_speed_bonus_from_standings(), 0, 'running the correction again changes nothing');

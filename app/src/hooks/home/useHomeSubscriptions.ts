@@ -1,6 +1,7 @@
 import React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase, type EventLeaderState } from "@/services/supabase";
+import { catchUpWhenLive } from "@/utils/realtimeCatchUp";
 
 export const useHomeSubscriptions = (
   activeEventId: string | undefined,
@@ -45,6 +46,7 @@ export const useHomeSubscriptions = (
         { event: "DELETE", schema: "public", table: "event_leader_state" },
         onLeaderDeleted,
       )
+      .on("system", {}, catchUpWhenLive(refresh))
       .subscribe();
 
     return () => {

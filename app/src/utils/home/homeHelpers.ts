@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { EVENT_PASS_TYPE_DURATIONS_DAYS } from "@/utils/settings/settingsConstants";
 import type { Event, User } from "@/services/supabase";
 import { getAvailableCredits, hasLifetimeAccess } from "@/services/eventPasses";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 
 interface BeerCount {
   userId: string;
@@ -13,9 +14,16 @@ interface BeerCount {
 /**
  * Randomly selects who pays for the round
  */
-export function selectRandomPayer(beerCounts: BeerCount[]): void {
+export function selectRandomPayer(
+  beerCounts: BeerCount[],
+  drinkMode?: string | null,
+): void {
+  const drink = getDrinkMode(drinkMode);
   if (beerCounts.length === 0) {
-    Alert.alert("Who Pays?", "Nobody has logged any beers yet!");
+    Alert.alert(
+      "Who Pays?",
+      `Nobody has logged any ${drinkWord(drink, 0)} yet!`,
+    );
     return;
   }
   const randomIndex = Math.floor(Math.random() * beerCounts.length);
@@ -27,9 +35,9 @@ export function selectRandomPayer(beerCounts: BeerCount[]): void {
     () => null,
   );
   Alert.alert(
-    "🍻 The Round is On...",
+    `${drink.id === "beer" ? "🍻" : drink.emoji} The Round is On...`,
     `${selected.name}! \n\nGet ready to open that wallet.`,
-    [{ text: "Prost!" }],
+    [{ text: drink.defaultToastWord }],
   );
 }
 

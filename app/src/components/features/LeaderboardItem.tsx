@@ -17,8 +17,6 @@ export const LeaderboardItem = memo(
     const medalColor =
       index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : "#CD7F32";
     const showPoints = typeof item.points === "number";
-    const displayValue = showPoints ? item.points : item.count;
-    const displayLabel = showPoints ? "PTS" : "BEERS";
 
     return (
       <View style={styles.container}>
@@ -54,10 +52,10 @@ export const LeaderboardItem = memo(
         </View>
 
         <View style={styles.countContainer}>
-          <Text style={styles.countText}>{displayValue}</Text>
-          <Text style={styles.countLabel}>{displayLabel}</Text>
+          <Text style={styles.countText}>{item.count}</Text>
+          <Text style={styles.countLabel}>BEERS</Text>
           {showPoints && (
-            <Text style={styles.subCountText}>{item.count} BEERS</Text>
+            <Text style={styles.subCountText}>{`${item.points} PTS`}</Text>
           )}
         </View>
       </View>

@@ -35,4 +35,26 @@ describe("CostSummaryCard", () => {
       expect.arrayContaining([expect.objectContaining({ color: "#F2A7B5" })]),
     );
   });
+
+  // A label replaces the visible text for VoiceOver, so it has to carry the
+  // amount as well.
+  it.each([
+    [undefined, "Beers: 4"],
+    ["Beers", "Beers: 4"],
+    ["Drinks", "Drinks: 4"],
+    ["Cocktails", "Cocktails: 4"],
+  ])("reads the amounts to VoiceOver (%s)", async (plural, count) => {
+    await render(
+      <CostSummaryCard
+        beerCount={4}
+        pricePerBeer={4.5}
+        drinkPluralLabel={plural}
+      />,
+    );
+    const label = (id: string) =>
+      screen.getByTestId(`profile.${id}`).props.accessibilityLabel;
+    expect(label("total_cost")).toBe("Total cost: 18.00 CHF");
+    expect(label("beer_count")).toBe(count);
+    expect(label("price_per_beer")).toBe("Price: 4.50 CHF");
+  });
 });

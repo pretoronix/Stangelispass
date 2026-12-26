@@ -81,10 +81,16 @@ jest.mock("@/hooks/useModeration", () => ({
 jest.mock("@/components/features/BeerLogItemWithComments", () => {
   const { Text } = jest.requireActual("react-native");
   return {
-    BeerLogItemWithComments: ({ beer, onDelete, currentUserIsAdmin }: any) => (
+    BeerLogItemWithComments: ({
+      beer,
+      onDelete,
+      currentUserIsAdmin,
+      drinkMode,
+    }: any) => (
       <Text
         testID={`beer.${beer.id}`}
         accessibilityLabel={currentUserIsAdmin ? "admin" : "member"}
+        accessibilityHint={drinkMode}
         onPress={() => onDelete(beer.id)}
       >
         {beer.id}
@@ -219,6 +225,35 @@ describe("HistoryScreen: removing beers", () => {
     await confirmRemoval();
     expect(mockRemove).toHaveBeenCalledWith("b2");
     expect(alertSpy).toHaveBeenCalledWith("Error", "Failed to remove beer.");
+  });
+
+  it.each([
+    [undefined, "Beer", "beer", "beers"],
+    ["beer", "Beer", "beer", "beers"],
+    ["prosecco", "Drink", "drink", "drinks"],
+    ["cocktails", "Cocktail", "cocktail", "cocktails"],
+  ])("names the drink of the round (%s)", async (mode, One, one, many) => {
+    mockApp.activeEvent.drink_mode = mode;
+    mockRemove.mockRejectedValue(new Error("offline"));
+    await render(<HistoryScreen />);
+    expect(screen.getByTestId("beer.b1").props.accessibilityHint).toBe(mode);
+
+    await fireEvent.press(screen.getByTestId("beer.b1"));
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      `Remove ${One}`,
+      `Are you sure you want to remove this ${one}?`,
+      expect.any(Array),
+    );
+    await confirmRemoval();
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "Error",
+      `Failed to remove ${one}.`,
+    );
+    await fireEvent.press(screen.getByTestId("beer.b2"));
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "Not Authorized",
+      `You can only remove your own ${many}.`,
+    );
   });
 
   // One tap on the trash icon deletes the beer for good; polls, comments and

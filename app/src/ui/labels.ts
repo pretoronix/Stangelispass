@@ -21,7 +21,7 @@ export const labels = {
     prost: { testID: "ranking.prost", accessibilityLabel: "Send Prost toast" },
   },
   add: {
-    addBeer: { testID: "add.add_beer", accessibilityLabel: "Add beer" },
+    addBeer: { testID: "add.add_beer" },
     stampQr: { testID: "add.stamp_qr", accessibilityLabel: "Stamp QR" },
     userQr: { testID: "add.user_qr", accessibilityLabel: "User QR" },
     participantQr: {
@@ -102,13 +102,11 @@ export const labels = {
       testID: "profile.total_cost",
       accessibilityLabel: "Total cost",
     },
-    beerCount: {
-      testID: "profile.beer_count",
-      accessibilityLabel: "Beer count",
-    },
+    // No label here: its drink word depends on the round.
+    beerCount: { testID: "profile.beer_count" },
     pricePerBeer: {
       testID: "profile.price_per_beer",
-      accessibilityLabel: "Price per beer",
+      accessibilityLabel: "Price",
     },
   },
 };

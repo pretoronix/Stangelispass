@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import fcntl
 import os
+import re
 import sys
 import tempfile
 import time
@@ -155,14 +156,15 @@ class Suite:
             time.sleep(0.3)
 
     def home_action(self, identifier):
-        """The buttons of the round banner scroll sideways."""
-        for _ in range(6):
-            button = self.ui.wait(20, id=identifier)
-            if 45 < button.center[0] < 350:
-                time.sleep(0.5)
+        """The buttons of the round banner scroll sideways, in either direction."""
+        for _ in range(8):
+            button = self.ui.settled(20, id=identifier)
+            if 60 < button.center[0] < 340:
                 self.ui.tap(id=identifier)
                 return
-            self.ui.swipe_sideways(320, 80, button.center[1])
+            distance = max(-120, min(120, button.center[0] - 200))
+            # Slowly, so that it stops where the finger does.
+            self.ui.swipe_sideways(200 + distance, 200 - distance, button.center[1], duration=1.2)
         raise CheckFailed(f"cannot scroll to {identifier}")
 
     def until(self, condition, message, timeout=15):
@@ -417,6 +419,8 @@ def thousand_beers_hide_the_lead_but_keep_totals(s):
     s.ui.wait(20, label="Beers over time. Lena 502, Jonas 501, Mira 0, Timo 0")
     check(not s.ui.find(match="has led since"), "lead line although the oldest beers are missing")
     check(not s.ui.find(label="Who led when"), "lead history although the oldest beers are missing")
+    # Her beers of all rounds count for the estimate on Home.
+    s.db.sql(f"DELETE FROM events WHERE id = '{s.event}'")
 
 
 @test
@@ -629,6 +633,484 @@ def pour_animation_switch_survives_a_restart(s):
         s.tab("Settings")
         now = s.ui.wait(id="settings.pour_animation").value
         check(now == expected, f"after the restart {now}, expected {expected}")
+
+
+# --- Party presets, passes and starting a round ----------------------------
+def no_round(s):
+    s.db.sql("UPDATE events SET is_active = FALSE WHERE is_active")
+
+
+def passes(s, free=0, day=0, weekend=0):
+    s.db.sql(f"""
+        UPDATE users SET free_event_credits = {free}, paid_event_credits_day = {day},
+               paid_event_credits_weekend = {weekend}, lifetime_pass = FALSE, subscription_tier = 'pilsner'
+         WHERE id = '{SELF}'
+    """)
+
+
+def newest_round(s, columns):
+    return s.db.sql(f"SELECT {columns} FROM events WHERE created_by = '{SELF}' ORDER BY created_at DESC LIMIT 1")
+
+
+def drop_newest_round(s):
+    # The app chose the id, so prepare() would not find this round.
+    s.db.sql(f"DELETE FROM events WHERE is_active AND created_by = '{SELF}'")
+
+
+@test
+def bride_preset_sets_drinks_price_and_theme(s):
+    no_round(s)
+    passes(s, free=1)
+    s.ui.launch()
+    s.ui.tap(20, id="home.start_round")
+    s.ui.tap(id="start_event.template.bride")
+    s.until(lambda: s.ui.find(id="start_round.price").value == "8.00", "the price did not follow the preset")
+    check(s.ui.find(id="start_round.name").value == "Bachelorette Party", "the name did not follow the preset")
+    s.ui.screenshot("preset-bride-prompt")
+    s.ui.tap(label="Start")
+    s.until(lambda: newest_round(s, "is_active") == "t", "the round was not created")
+    stored = newest_round(s, "name, event_template, drink_mode, accent_theme, beer_price, pass_type")
+    check(stored == "Bachelorette Party|bride|prosecco|rose_gold|8.00|day", f"stored {stored}")
+    s.ui.wait(20, id="event.template_badge")
+    s.ui.wait(match=r"(?i)^drinks total$")
+    s.ui.screenshot("preset-bride-home")
+    s.tab("Add")
+    s.ui.tap(label="Lena")
+    s.ui.wait(label="Ready for a drink?")
+    check("drink" in s.ui.wait(id="add.add_beer").label.lower(), "the button does not name the drink of the round")
+    s.ui.screenshot("preset-bride-add")
+    drop_newest_round(s)
+
+
+@test
+def three_day_round_with_a_typed_name(s):
+    no_round(s)
+    passes(s, free=0, weekend=1)
+    s.ui.launch()
+    s.ui.tap(20, id="home.start_round")
+    s.ui.tap(id="start_round.pass_type.week")
+    s.ui.tap(label="Start")
+    s.until(lambda: newest_round(s, "is_active") == "t", "the round was not created")
+    hours = float(newest_round(s, "extract(epoch FROM expires_at - now()) / 3600"))
+    check(71 < hours <= 72, f"the round lasts {hours:.1f} h, expected 72")
+    left = s.db.sql(f"SELECT free_event_credits, paid_event_credits_day, paid_event_credits_weekend FROM users WHERE id = '{SELF}'")
+    check(left == "0|0|0", f"passes left {left}, expected none")
+    drop_newest_round(s)
+
+
+@test
+def without_a_pass_the_prompt_shows_the_paywall(s):
+    no_round(s)
+    passes(s)
+    try:
+        s.ui.launch()
+        s.ui.tap(20, id="home.start_round")
+        s.ui.wait(label="Event Pass Required")
+        s.ui.screenshot("paywall")
+        check(not s.ui.find(label="Start"), "a round can be started without a pass")
+        s.ui.tap(label="Cancel")
+        check(s.db.sql("SELECT count(*) FROM events WHERE is_active") == "0", "a round exists without a pass")
+    finally:
+        passes(s, free=1)
+
+
+@test
+def a_round_of_strangers_does_not_replace_mine(s):
+    """Someone who shares no round with this phone starts one later."""
+    s.round(EVENING, name="My Own Round")
+    s.ui.launch()
+    s.ui.wait(20, label="My Own Round")
+    other = f"{ROUND_PREFIX}-{str(uuid.uuid4())[9:]}"
+    s.db.sql(f"""
+        INSERT INTO events (id, name, created_by, is_active, pass_type, beer_price, expires_at)
+        VALUES ('{other}', 'Strangers Round', '{NORA}', TRUE, 'day', 9.90, now() + interval '20 hours')
+    """)
+    try:
+        time.sleep(4)
+        s.ui.screenshot("strangers-round")
+        check(not s.ui.find(label="Strangers Round"), "a round of strangers took over Home")
+        s.ui.launch()
+        s.ui.wait(20, label="My Own Round")
+    finally:
+        s.db.sql(f"DELETE FROM events WHERE id = '{other}'")
+
+
+@test
+def without_a_round_home_offers_to_start_or_join(s):
+    s.round(EVENING)
+    no_round(s)
+    passes(s, day=1)
+    s.ui.launch()
+    s.ui.wait(20, label="No active round")
+    s.ui.wait(id="home.start_round")
+    s.ui.wait(id="home.join_round")
+    s.ui.wait(label="1 event pass ready")
+    s.ui.screenshot("no-round")
+
+
+@test
+def a_round_i_was_added_to_opens_on_home(s):
+    """What a scan does on the server; the camera itself needs a real device."""
+    no_round(s)
+    s.ui.launch()
+    s.ui.wait(20, label="No active round")
+    other = f"{ROUND_PREFIX}-{str(uuid.uuid4())[9:]}"
+    s.db.sql(f"""
+        INSERT INTO events (id, name, created_by, is_active, pass_type, beer_price, expires_at)
+        VALUES ('{other}', 'Round Of Nora', '{NORA}', TRUE, 'day', 9.90, now() + interval '20 hours');
+        INSERT INTO event_memberships (event_id, user_id, role, status, invited_by)
+        VALUES ('{other}', '{SELF}', 'member', 'active', '{NORA}');
+    """)
+    try:
+        s.ui.swipe(300, 750)
+        s.ui.wait(15, label="Round Of Nora")
+        s.ui.screenshot("joined-round")
+        s.tab("Ranking")
+        s.ui.wait(label="Round Of Nora")
+    finally:
+        s.db.sql(f"DELETE FROM events WHERE id = '{other}'")
+
+
+# --- Meeting point, home safe, VIP, bill -----------------------------------
+def home_card(s, **selector):
+    return s.ui.scroll_to(top=130, bottom=690, **selector)
+
+
+@test
+def meeting_point_is_pinned_edited_and_cleared(s):
+    s.round(EVENING)
+    s.ui.launch()
+    stored = f"SELECT coalesce(meeting_point, '-') || '|' || coalesce(meeting_point_note, '-') FROM events WHERE id = '{s.event}'"
+    s.ui.wait(20, id="meeting_point.empty_prompt")
+    s.ui.tap_at(*home_card(s, id="meeting_point.empty_prompt").center)
+    s.ui.tap(id="meeting_point.location_input")
+    s.ui.type("Bar Bahnhof")
+    s.ui.tap(id="meeting_point.note_input")
+    s.ui.type("Meet at half past ten")
+    s.ui.screenshot("meeting-point-keyboard")
+    s.ui.tap(id="meeting_point.save")
+    s.until(lambda: s.db.sql(stored) == "Bar Bahnhof|Meet at half past ten", f"stored {s.db.sql(stored)}")
+    s.ui.wait(label="Bar Bahnhof")
+    s.ui.wait(label="Meet at half past ten")
+    # Another organizer moves it: this phone is not touched.
+    s.db.sql(f"UPDATE events SET meeting_point = 'Old Fountain', meeting_point_updated_at = now() WHERE id = '{s.event}'")
+    s.ui.wait(15, label="Old Fountain")
+    s.ui.tap_at(*home_card(s, id="meeting_point.edit").center)
+    s.ui.tap(id="meeting_point.clear")
+    s.until(lambda: s.db.sql(stored) == "-|-", f"after clearing {s.db.sql(stored)}")
+    s.ui.wait(id="meeting_point.empty_prompt")
+
+
+@test
+def home_safe_counts_me_and_the_others(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.ui.wait(20, id="safe_ride.home_safe_button")
+    mine = f"SELECT safe_home_at IS NOT NULL FROM event_memberships WHERE event_id = '{s.event}' AND user_id = '{SELF}'"
+    s.ui.tap_at(*home_card(s, id="safe_ride.home_safe_button").center)
+    s.until(lambda: s.db.sql(mine) == "t", "my check-in was not stored")
+    s.ui.wait(match=r"Home safe: 1/4")
+    s.db.sql(f"UPDATE event_memberships SET safe_home_at = now() WHERE event_id = '{s.event}' AND user_id = '{JONAS}'")
+    s.ui.wait(15, match=r"Home safe: 2/4")
+    s.ui.screenshot("home-safe")
+    s.ui.tap_at(*home_card(s, id="safe_ride.home_safe_button").center)
+    s.until(lambda: s.db.sql(mine) == "f", "my check-in was not taken back")
+    s.ui.wait(match=r"Home safe: 1/4")
+
+
+@test
+def vip_is_pinned_and_gets_a_quote(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.ui.wait(20, id="vip.pin_button")
+    s.ui.tap_at(*home_card(s, id="vip.pin_button").center)
+    s.ui.tap(id=f"vip.select.{MIRA}")
+    s.until(lambda: s.db.sql(f"SELECT vip_user_id FROM events WHERE id = '{s.event}'") == MIRA, "the VIP was not stored")
+    s.ui.wait(id="vip.toggle_quotes")
+    s.ui.screenshot("vip")
+    s.ui.tap_at(*home_card(s, id="vip.toggle_quotes").center)
+    s.ui.tap(id="vip.quote_input")
+    s.ui.type("One more song")
+    s.ui.tap(id="vip.quote_submit")
+    s.until(lambda: s.db.sql(f"SELECT quote FROM event_vip_quotes WHERE event_id = '{s.event}'") == "One more song", "the quote was not stored")
+    s.ui.wait(label="“One more song”")
+
+
+@test
+def vip_shows_up_without_the_live_feed(s):
+    """A dropped live connection is normal in a bar; pulling down has to be enough."""
+    s.db.sql("ALTER PUBLICATION supabase_realtime DROP TABLE events")
+    try:
+        s.round(EVENING)
+        s.ui.launch()
+        s.ui.wait(20, id="vip.pin_button")
+        s.ui.tap_at(*home_card(s, id="vip.pin_button").center)
+        s.ui.tap(id=f"vip.select.{MIRA}")
+        s.until(lambda: s.db.sql(f"SELECT vip_user_id FROM events WHERE id = '{s.event}'") == MIRA, "the VIP was not stored")
+        s.ui.wait(8, id="vip.toggle_quotes")
+    finally:
+        s.db.sql("ALTER PUBLICATION supabase_realtime ADD TABLE events")
+
+
+@test
+def pull_to_refresh_finds_a_changed_round(s):
+    """On Home and in the ranking, without the live connection."""
+    s.db.sql("ALTER PUBLICATION supabase_realtime DROP TABLE events")
+    try:
+        s.round(EVENING, name="Before")
+        s.ui.launch()
+        s.ui.wait(20, label="Before")
+        time.sleep(11)  # the round counts as fresh for 10 s
+        s.db.sql(f"UPDATE events SET name = 'After' WHERE id = '{s.event}'")
+        s.ui.swipe(300, 750)
+        s.ui.wait(8, label="After")
+        s.tab("Ranking")
+        s.ui.wait(label="After")
+        s.db.sql(f"UPDATE events SET name = 'Later' WHERE id = '{s.event}'")
+        s.ui.swipe(300, 750)
+        s.ui.wait(8, label="Later")
+    finally:
+        s.db.sql("ALTER PUBLICATION supabase_realtime ADD TABLE events")
+
+
+@test
+def bill_splits_the_vip_share_and_a_taxi(s):
+    # 4.50 each: Lena 18.00, Jonas 13.50, Mira 4.50, Timo nothing.
+    s.round(EVENING)
+    s.db.sql(f"UPDATE events SET vip_user_id = '{MIRA}', vip_title = 'Bride' WHERE id = '{s.event}'")
+    s.ui.launch()
+    s.home_action("home.share_bill")
+    s.ui.wait(label="Total: 36.00 CHF")
+    s.ui.screenshot("bill")
+    s.ui.toggle(s.ui.settled(id="round_bill.vip_free_toggle"))
+    s.ui.wait(label="0.00 CHF · VIP")
+    s.ui.tap(id="round_bill.preset.Taxi")
+    s.ui.tap(id="round_bill.extra_amount")
+    s.ui.type("30,50")
+    s.ui.tap(id="round_bill.add_extra")
+    s.ui.wait(label="Total: 66.50 CHF")
+    s.ui.screenshot("bill-vip-taxi")
+    # Mira's 4.50 is shared by the two others who drank, the taxi by all three.
+    # The total on Home is listed as well, although the sheet covers it.
+    top = s.ui.wait(label="Per-Person Split").y
+    shares = {e.label for e in s.ui.elements() if e.y > top and re.fullmatch(r"\d+\.\d\d CHF", e.label)}
+    shares = sorted(shares, key=lambda share: -float(share.split()[0]))
+    check(shares == ["30.42 CHF", "25.92 CHF", "10.16 CHF"], f"shares {shares}")
+    s.ui.tap(id="round_bill.close")
+    s.home_action("home.share_bill")
+    s.ui.wait(label="Total: 66.50 CHF")
+    s.ui.tap(id="round_bill.close")
+
+
+# --- Polls, broadcast, comments, moderation --------------------------------
+@test
+def poll_from_a_preset_is_stored_and_closed(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.home_action("home.polls")
+    s.ui.tap(id="polls.preset.Next bar?")
+    s.ui.screenshot("poll-preset")
+    if s.ui.find(id="polls.submit"):
+        s.ui.tap(id="polls.submit")
+    count = f"SELECT count(*) FROM event_polls WHERE event_id = '{s.event}'"
+    s.until(lambda: s.db.sql(count) == "1", "the poll was not stored")
+    poll = s.db.sql(f"SELECT id FROM event_polls WHERE event_id = '{s.event}'")
+    s.ui.tap(id=f"polls.vote.{poll}.0")
+    s.until(lambda: s.db.sql(f"SELECT count(*) FROM event_poll_votes WHERE poll_id = '{poll}'") == "1", "the vote was not stored")
+    s.ui.tap(id=f"polls.close_poll.{poll}")
+    time.sleep(1)
+    s.ui.screenshot("poll-closing")
+
+
+@test
+def comment_can_be_reported(s):
+    s.round([(JONAS, 60)])
+    beer = beer_of(s, JONAS)
+    s.db.sql(f"""
+        DELETE FROM user_blocks WHERE blocked_user_id = '{JONAS}';
+        DELETE FROM content_reports WHERE target_user_id = '{JONAS}';
+        INSERT INTO comments (beer_id, user_id, text) VALUES ('{beer}', '{JONAS}', 'Rude words here');
+    """)
+    try:
+        s.ui.launch()
+        s.tab("History")
+        s.ui.tap(label="Toggle comments")
+        s.ui.wait(match="Rude words here")
+        comment = s.db.sql(f"SELECT id FROM comments WHERE beer_id = '{beer}'")
+        s.ui.tap(id=f"comment-actions-{comment}")
+        s.ui.tap(id="moderation-report-comment")
+        s.ui.tap(id="moderation-reason-harassment")
+        s.ui.tap(id="moderation-submit")
+        s.until(lambda: s.db.sql(f"SELECT count(*) FROM content_reports WHERE target_id = '{comment}'") == "1", "the report was not stored")
+        s.ui.screenshot("reported")
+    finally:
+        s.db.sql(f"DELETE FROM user_blocks WHERE blocked_user_id = '{JONAS}'; DELETE FROM content_reports WHERE target_user_id = '{JONAS}'")
+
+
+@test
+def broadcast_reaches_everyone_else_once(s):
+    s.round(EVENING)
+    s.db.sql(f"DELETE FROM notifications WHERE event_id = '{s.event}'")
+    s.ui.launch()
+    s.home_action("home.notify_all")
+    s.ui.tap(match=r"(?i)message")
+    s.ui.type("Last round in ten minutes")
+    s.ui.screenshot("broadcast")
+    s.ui.tap(id="broadcast-send-button")
+    stored = f"SELECT count(*), count(DISTINCT target_user), bool_or(target_user = '{SELF}') FROM notifications WHERE event_id = '{s.event}'"
+    s.until(lambda: s.db.sql(stored) == "3|3|f", "not exactly one notification for each of the three others")
+
+
+# --- The other screens ------------------------------------------------------
+@test
+def every_tab_and_sheet_opens(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.ui.wait(20, label="Sim Round")
+    s.ui.screenshot("tab-home")
+    for title in ("Add", "Ranking", "History", "Rounds", "Settings"):
+        s.tab(title)
+        time.sleep(1.5)
+        check(s.ui.running(), f"{title} ended the app")
+        check(not s.ui.find(match=r"(?i)something went wrong"), f"{title} shows the error screen")
+        s.ui.screenshot(f"tab-{title.lower()}")
+    s.tab("Home")
+    for action, closing in (("home.invite", None), ("home.moments", "moments.close")):
+        s.home_action(action)
+        time.sleep(1.5)
+        s.ui.screenshot(action.replace(".", "-"))
+        check(not s.ui.find(match=r"(?i)something went wrong"), f"{action} shows the error screen")
+        if closing:
+            s.ui.tap(id=closing)
+        else:
+            s.ui.launch()
+            s.ui.wait(20, label="Sim Round")
+
+
+@test
+def settings_start_ends_the_running_round(s):
+    s.round(EVENING, name="Old Round")
+    passes(s, day=1)
+    s.ui.launch()
+    s.tab("Settings")
+    s.ui.tap_at(*s.ui.scroll_to(id="settings.start_event").center)
+    s.ui.tap(id="start_event.template.groom")
+    s.ui.screenshot("settings-start")
+    s.ui.tap(match=r"^Start( Event)?$")
+    s.ui.wait(match="is still active")
+    s.ui.tap_beside("Cancel", "End and Start")
+    s.ui.wait_gone(label="End and Start")
+    check(s.db.sql(f"SELECT is_active FROM events WHERE id = '{s.event}'") == "t", "ended although cancelled")
+    s.ui.tap(match=r"^Start( Event)?$")
+    s.ui.tap(label="End and Start")
+    s.until(lambda: newest_round(s, "name, event_template, is_active") == "Bachelor Party|groom|t", "the new round was not created")
+    s.until(lambda: s.db.sql(f"SELECT is_active FROM events WHERE id = '{s.event}'") == "f", "the old round is still active")
+    s.ui.tap(label="OK")
+    s.tab("Home")
+    s.ui.wait(label="Bachelor Party")
+    drop_newest_round(s)
+
+
+@test
+def member_is_added_once(s):
+    s.round(EVENING)
+    s.db.sql("DELETE FROM users WHERE name ILIKE 'simulator guest'")
+    s.ui.launch()
+    s.tab("Settings")
+    count = "SELECT count(*) FROM users WHERE name ILIKE 'simulator guest'"
+    try:
+        for name, answer in (("Simulator Guest", "Added Simulator Guest!"), ("simulator guest", "already")):
+            s.ui.tap_at(*s.ui.scroll_to(label="New member name").center)
+            s.ui.type(name)
+            s.ui.tap(id="settings.add_user")
+            s.ui.wait(match=answer)
+            s.ui.screenshot(f"member-{answer.split()[0].lower()}")
+            check(s.db.sql(count) == "1", f"{s.db.sql(count)} guests after adding {name!r}")
+            s.ui.tap(label="OK")
+    finally:
+        s.db.sql("DELETE FROM users WHERE name ILIKE 'simulator guest'")
+
+
+@test
+def who_pays_names_a_member(s):
+    s.round([(JONAS, 60), (JONAS, 50)])
+    s.ui.launch()
+    s.home_action("home.who_pays")
+    s.ui.wait(match=r"The Round is On")
+    s.ui.screenshot("who-pays")
+    s.ui.wait(match=r"^(Jonas|Lena|Mira|Timo)!")
+
+
+@test
+def export_opens_the_share_sheet(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.home_action("home.export")
+    time.sleep(3)
+    s.ui.screenshot("export")
+    check(not s.ui.find(match=r"(?i)failed|error"), "the export failed")
+    s.ui.launch()  # closes the share sheet, which would cover the next test
+
+
+@test
+def past_round_is_listed_and_can_be_toasted(s):
+    name = f"Past {s.clock(0)}"
+    s.round(EVENING, name=name)
+    s.db.sql(f"""
+        UPDATE events SET is_active = FALSE WHERE id = '{s.event}';
+        INSERT INTO wall_of_fame (event_id, winner_id, "total_stängeli") VALUES ('{s.event}', '{LENA}', 4);
+    """)
+    s.ui.launch()
+    s.tab("Rounds")
+    s.ui.wait(label="Round History")
+    s.ui.swipe(260, 640)  # the list is cached for five minutes
+    s.ui.wait(label=name)
+    s.ui.screenshot("past-round")
+    # Who drank the most is not shown on purpose (App Store guideline 1.4.3).
+    check(not s.ui.find(label="Lena"), "the winner of a past round is shown")
+    toasts = f"SELECT count(*) FROM toasts t JOIN wall_of_fame w ON w.id = t.wall_id WHERE w.event_id = '{s.event}'"
+    s.ui.tap(label="Toast this round")  # the newest round is on top
+    s.until(lambda: s.db.sql(toasts) == "1", "the toast was not stored")
+    s.ui.tap(label="Take back your toast")
+    s.until(lambda: s.db.sql(toasts) == "0", "the toast was not taken back")
+
+
+@test
+def profile_opens_with_cost_and_estimate(s):
+    s.round(EVENING)
+    s.ui.launch()
+    s.ui.wait(label="Sim Round")
+    s.ui.open_url("stangelispass://profile")
+    try:
+        s.ui.tap(4, label="Open")
+    except CheckFailed:
+        pass
+    s.ui.wait(20, id="profile.cost_summary")
+    s.ui.screenshot("profile")
+    s.ui.wait(match=r"18\.00")
+
+
+@test
+def estimate_counts_cocktails_higher_and_stops_at_five(s):
+    # Her drinks of all rounds count, so the rounds of the other tests must go.
+    s.db.sql(f"DELETE FROM events WHERE id::text LIKE '{ROUND_PREFIX}-%'")
+    s.round([(LENA, 50), (LENA, 40), (LENA, 30), (LENA, 20)])
+
+    def estimate():
+        s.ui.launch()
+        s.ui.wait(20, label="Est. BAC")
+        return s.ui.wait(match=r"^(> )?\d+(\.\d+)?‰$").label
+
+    beers = float(estimate().rstrip("‰"))
+    s.db.sql(f"UPDATE events SET drink_mode = 'cocktails' WHERE id = '{s.event}'")
+    cocktails = float(estimate().rstrip("‰"))
+    s.ui.screenshot("estimate-cocktails")
+    check(cocktails > beers * 1.3, f"4 beers {beers}, 4 cocktails {cocktails}")
+    s.drink([(LENA, 10)] * 40)
+    shown = estimate()
+    s.ui.screenshot("estimate-limit")
+    check(shown == "> 5‰", f"44 cocktails show {shown}")
+    check(not s.ui.find(label="Until 0‰"), "hours are shown beyond the limit")
 
 
 def main():

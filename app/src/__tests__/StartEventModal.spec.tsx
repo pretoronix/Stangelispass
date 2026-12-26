@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import { StartEventModal } from "@/components/settings/StartEventModal";
 import { EVENT_THEMES } from "@/lib/theme";
@@ -161,5 +162,35 @@ describe("StartEventModal", () => {
     expect(queryByText("Start")).toBeNull();
     await fireEvent.press(getByTestId("start_round.buy_event_pass"));
     expect(onBuyEventPassAndStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fix the height of the Cancel and Start buttons", async () => {
+    const { getByRole } = await render(
+      <StartEventModal
+        visible={true}
+        eventName="Friday Beers"
+        passType="day"
+        beerPrice="5.00"
+        onChangeEventName={jest.fn()}
+        onChangePassType={jest.fn()}
+        onChangeBeerPrice={jest.fn()}
+        onCancel={jest.fn()}
+        onStart={jest.fn()}
+      />,
+    );
+
+    const cancel = getByRole("button", { name: "Cancel" });
+    const start = getByRole("button", { name: "Start" });
+    for (const button of [cancel, start]) {
+      const style = StyleSheet.flatten(button.props.style);
+      expect(style.minHeight).toBe(50);
+      expect(style.height).toBeUndefined();
+      expect(style.maxHeight).toBeUndefined();
+    }
+    // Side by side when they fit, below each other at large text sizes.
+    expect(StyleSheet.flatten(cancel.parent?.props.style)).toMatchObject({
+      flexDirection: "row",
+      flexWrap: "wrap",
+    });
   });
 });

@@ -7,6 +7,7 @@ import { CommentsList } from "./CommentsList";
 import { BeerReactionBar } from "./BeerReactionBar";
 import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import type { Beer, BeerReaction, ReactionEmoji } from "@/services/types";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 
 interface BeerLogItemWithCommentsProps {
   beer: Beer;
@@ -15,6 +16,8 @@ interface BeerLogItemWithCommentsProps {
   onDelete?: (beerId: string) => void;
   reactions?: BeerReaction[];
   blockedUserIds?: string[];
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
   onToggleReaction?: (
     beerId: string,
     emoji: ReactionEmoji,
@@ -33,12 +36,14 @@ export function BeerLogItemWithComments({
   onDelete,
   reactions,
   blockedUserIds,
+  drinkMode,
   onToggleReaction,
 }: BeerLogItemWithCommentsProps) {
   const [commentsExpanded, setCommentsExpanded] = useState(false);
 
   const toggleComments = () => setCommentsExpanded((expanded) => !expanded);
 
+  const drink = getDrinkMode(drinkMode);
   const isOptimistic = beer.id.startsWith("temp-");
   const canDelete =
     currentUserId && (beer.user_id === currentUserId || currentUserIsAdmin);
@@ -50,7 +55,11 @@ export function BeerLogItemWithComments({
       {/* Beer Log Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Ionicons name="beer" size={24} color={colors.beerAmber} />
+          <Ionicons
+            name={drink.filledIcon}
+            size={24}
+            color={colors.beerAmber}
+          />
           <View style={styles.headerInfo}>
             <Text style={styles.userName}>
               {beer.user?.name || "Unknown User"}
@@ -70,7 +79,7 @@ export function BeerLogItemWithComments({
           <TouchableOpacity
             onPress={() => onDelete?.(beer.id)}
             accessibilityRole="button"
-            accessibilityLabel="Remove beer"
+            accessibilityLabel={`Remove ${drinkWord(drink)}`}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Ionicons name="trash-outline" size={20} color={colors.error} />

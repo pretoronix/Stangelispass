@@ -16,6 +16,24 @@ jest.mock("@/utils/logger", () => ({
   reportError: jest.fn(),
 }));
 
+/** Realtime channel double; `goLive` is the server reporting changes from now on. */
+const createChannel = (channelName: string) => {
+  const system: ((message: any) => void)[] = [];
+  const channel: any = {
+    channelName,
+    on: (type: string, _filter: any, listener: (message: any) => void) => {
+      if (type === "system") system.push(listener);
+      return channel;
+    },
+    subscribe: () => channel,
+    goLive: () =>
+      system.forEach((listener) =>
+        listener({ extension: "postgres_changes", status: "ok" }),
+      ),
+  };
+  return channel;
+};
+
 describe("appProviderLifecycle", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -68,11 +86,7 @@ describe("appProviderLifecycle", () => {
 
     channelSpy.mockImplementation(
       (name: string) =>
-        ({
-          on: () => ({
-            subscribe: () => ({ channelName: name }),
-          }),
-        }) as any,
+        createChannel(name) as any,
     );
 
     const cleanup = subscribeUsersAndEvents(jest.fn(), jest.fn());
@@ -91,11 +105,7 @@ describe("appProviderLifecycle", () => {
 
     channelSpy.mockImplementation(
       (name: string) =>
-        ({
-          on: () => ({
-            subscribe: () => ({ channelName: name }),
-          }),
-        }) as any,
+        createChannel(name) as any,
     );
 
     const cleanup = subscribeEventMemberships("event-1", jest.fn(), jest.fn());
@@ -105,11 +115,36 @@ describe("appProviderLifecycle", () => {
     expect(removeSpy).toHaveBeenCalledTimes(1);
   });
 
+  // What changed between loading and this moment is not reported.
+  test("catches up as soon as each channel reports changes", () => {
+    const channels: Record<string, any> = {};
+    jest
+      .spyOn(supabase, "channel")
+      .mockImplementation(
+        (name: string) => (channels[name] = createChannel(name)),
+      );
+    const event = jest.fn(async () => undefined);
+    const members = jest.fn(async () => undefined);
+    const access = jest.fn(async () => undefined);
+    const own = jest.fn(async () => undefined);
+    subscribeUsersAndEvents(jest.fn(), event);
+    subscribeEventMemberships("e1", members, access);
+    subscribeOwnMemberships("u1", own);
+    const all = [event, members, access, own];
+    all.forEach((refresh) => expect(refresh).not.toHaveBeenCalled());
+
+    channels.app_events.goLive();
+    channels.event_memberships_e1.goLive();
+    channels.own_memberships_u1.goLive();
+    all.forEach((refresh) => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
   test("subscribeOwnMemberships follows the memberships of one profile", () => {
     let filter: any;
     let fire: () => void = () => undefined;
     const channel: any = {
-      on: (_type: string, options: any, listener: () => void) => {
+      on: (type: string, options: any, listener: () => void) => {
+        if (type === "system") return channel;
         filter = options;
         fire = listener;
         return channel;

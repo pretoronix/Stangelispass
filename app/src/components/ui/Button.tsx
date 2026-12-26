@@ -19,6 +19,12 @@ interface ButtonProps {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   disabled?: boolean;
   loading?: boolean;
+  /** Colour of title and icon on buttons that are not filled, e.g. of the theme. */
+  tint?: string;
+  /**
+   * Do not pass a fixed `height`: it cuts a title that wraps, and below the
+   * minimum height of 50 the parent is laid out too short for the button.
+   */
   style?: StyleProp<ViewStyle>;
   haptic?: boolean;
   testID?: string;
@@ -34,6 +40,7 @@ export const Button = ({
   loading = false,
   style,
   haptic = true,
+  tint,
   testID,
   accessibilityLabel,
 }: ButtonProps) => {
@@ -69,10 +76,10 @@ export const Button = ({
     return styles_list as StyleProp<ViewStyle>;
   };
 
-  const getIconColor = () => {
-    if (variant === "primary" || variant === "danger") return colors.background;
-    return colors.primary;
-  };
+  const contentColor =
+    variant === "primary" || variant === "danger"
+      ? colors.background
+      : (tint ?? colors.primary);
 
   return (
     <Pressable
@@ -85,20 +92,11 @@ export const Button = ({
       accessibilityLabel={accessibilityLabel}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={getIconColor()} />
+        <ActivityIndicator size="small" color={contentColor} />
       ) : (
-        icon && <Ionicons name={icon} size={20} color={getIconColor()} />
+        icon && <Ionicons name={icon} size={20} color={contentColor} />
       )}
-      <Text
-        style={[
-          styles.text,
-          variant === "primary" || variant === "danger"
-            ? styles.textLight
-            : styles.textPrimary,
-        ]}
-      >
-        {title}
-      </Text>
+      <Text style={[styles.text, { color: contentColor }]}>{title}</Text>
     </Pressable>
   );
 };
@@ -136,11 +134,7 @@ const styles = StyleSheet.create({
   text: {
     ...typography.headline,
     fontWeight: "600",
-  },
-  textLight: {
-    color: colors.background,
-  },
-  textPrimary: {
-    color: colors.primary,
+    flexShrink: 1,
+    textAlign: "center",
   },
 });

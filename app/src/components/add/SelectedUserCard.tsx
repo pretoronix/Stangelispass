@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { labels } from "@/ui/labels";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import type { User } from "@/services/supabase";
 
 interface SelectedUserCardProps {
@@ -13,6 +14,8 @@ interface SelectedUserCardProps {
   canIssueStamps: boolean;
   hasActiveEvent: boolean;
   showParticipantQr: boolean;
+  /** Drink of the active round; beer when missing. */
+  drinkMode?: string | null;
   onAddBeer: () => void;
   onStampQr: () => void;
   onUserQr: () => void;
@@ -25,28 +28,32 @@ export function SelectedUserCard({
   canIssueStamps,
   hasActiveEvent,
   showParticipantQr,
+  drinkMode,
   onAddBeer,
   onStampQr,
   onUserQr,
   onParticipantQr,
 }: SelectedUserCardProps) {
+  const drink = getDrinkMode(drinkMode);
+  const word = drinkWord(drink);
+
   return (
     <Card style={styles.selectedCard}>
       <View style={styles.cardHeader}>
         <Avatar name={user.name} size={60} />
         <View style={styles.cardInfo}>
           <Text style={styles.cardTitle}>{user.name}</Text>
-          <Text style={styles.cardSubtitle}>Ready for a beer?</Text>
+          <Text style={styles.cardSubtitle}>{`Ready for a ${word}?`}</Text>
         </View>
       </View>
       <View style={styles.buttonContainer}>
         <Button
-          title="Add 1 Beer"
-          icon="beer"
+          title={`Add 1 ${drink.singular}`}
+          icon={drink.filledIcon}
           variant="primary"
           onPress={onAddBeer}
           testID={labels.add.addBeer.testID}
-          accessibilityLabel={labels.add.addBeer.accessibilityLabel}
+          accessibilityLabel={`Add ${word}`}
           disabled={loading}
           style={styles.actionButton}
         />
@@ -121,5 +128,7 @@ const styles = StyleSheet.create({
   actionButton: {
     flexGrow: 1,
     flexBasis: "48%",
+    // Two in a row are narrow: the full padding breaks "Participant" in two.
+    paddingHorizontal: spacing.sm,
   },
 });

@@ -19,7 +19,7 @@ import { AgeGate } from "@/components/AgeGate";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { ProstBanner } from "@/components/ui/ProstBanner";
 import { ProstProvider } from "@/providers/ProstProvider";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { useNotificationHandler } from "@/hooks/useNotificationHandler";
 import { useRoundLiveUpdates } from "@/hooks/useRoundLiveUpdates";
@@ -35,6 +35,10 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    // Icons load their font on first use otherwise. Doing that while other icons
+    // ask which fonts are loaded can crash expo-font (not thread-safe on iOS).
+    ...Ionicons.font,
+    ...MaterialCommunityIcons.font,
   });
 
   // A failed font load must not trap the user on the splash screen.

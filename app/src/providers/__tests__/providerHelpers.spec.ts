@@ -16,12 +16,16 @@ import { reportError } from "@/utils/logger";
 const mockListeners: Record<string, () => void> = {};
 jest.mock("@/services/supabase", () => ({
   supabase: {
-    channel: () => ({
-      on: (_type: string, filter: any, listener: () => void) => {
-        mockListeners[filter.table] = listener;
-        return { subscribe: jest.fn() };
-      },
-    }),
+    channel: () => {
+      const channel: any = {
+        on: (type: string, filter: any, listener: () => void) => {
+          if (type !== "system") mockListeners[filter.table] = listener;
+          return channel;
+        },
+        subscribe: jest.fn(),
+      };
+      return channel;
+    },
     removeChannel: jest.fn(),
   },
 }));

@@ -20,6 +20,7 @@ import {
   type TimelinePoint,
   type TimelineSlots,
 } from "@/utils/rankingCharts";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import type { UserBeerCount } from "@/utils/home/homeEventData";
 import { RankingLeadHistory } from "./RankingLeadHistory";
 import { RankingChartHint } from "./RankingChartHint";
@@ -40,6 +41,8 @@ interface RankingTimelineProps {
   eventId: string;
   counts: UserBeerCount[];
   slots: TimelineSlots;
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
   onToggle: (userId: string) => void;
   hasCustomSelection?: boolean;
   onResetSelection?: () => void;
@@ -49,6 +52,7 @@ export function RankingTimeline({
   eventId,
   counts,
   slots,
+  drinkMode,
   onToggle,
   hasCustomSelection = false,
   onResetSelection,
@@ -60,6 +64,7 @@ export function RankingTimeline({
     [beers, counts],
   );
   const lead = useMemo(() => computeLead(beers || []), [beers]);
+  const drink = getDrinkMode(drinkMode);
 
   if (!timeline) {
     return (
@@ -67,7 +72,7 @@ export function RankingTimeline({
         text={
           isError && !beers
             ? "Couldn't load the timeline. Pull down to try again."
-            : "The timeline starts at three beers."
+            : `The timeline starts at three ${drinkWord(drink, 3)}.`
         }
       />
     );
@@ -134,12 +139,13 @@ export function RankingTimeline({
   );
   const timeFormat = axisTimeFormat(start, end);
   const isFull = lines.length >= MAX_LINES;
+  const title = `${drink.plural} over time`;
 
   return (
     <>
       <View style={styles.card} testID="ranking.timeline">
         <View style={styles.titleRow}>
-          <Text style={styles.title}>Beers over time</Text>
+          <Text style={styles.title}>{title}</Text>
           {hasCustomSelection && onResetSelection && (
             <Pressable
               testID="ranking.timeline.reset"
@@ -155,7 +161,7 @@ export function RankingTimeline({
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel={`Beers over time. ${lines
+          accessibilityLabel={`${title}. ${lines
             .map((line) => `${line.name} ${line.total}`)
             .join(", ")}`}
         >

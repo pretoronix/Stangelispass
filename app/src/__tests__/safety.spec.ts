@@ -2,8 +2,11 @@ import { estimateBAC } from "../services/safety";
 import { User } from "../services/types";
 
 const HOUR = 60 * 60 * 1000;
-const beers = (count: number, at = Date.now()) =>
-  Array.from({ length: count }, () => new Date(at).toISOString());
+const beers = (count: number, at = Date.now(), drinkMode?: string) =>
+  Array.from({ length: count }, () => ({
+    loggedAt: new Date(at).toISOString(),
+    drinkMode,
+  }));
 
 describe("Safe Ride: BAC Estimation", () => {
   const mockUser: User = {
@@ -29,6 +32,25 @@ describe("Safe Ride: BAC Estimation", () => {
     const stats = estimateBAC(beers(4), mockUser);
     expect(stats.bac).toBeCloseTo(0.96, 1);
     expect(stats.canDrive).toBe(false);
+  });
+
+  test("gives a higher estimate for cocktails than for beers", () => {
+    const now = Date.now();
+    jest.spyOn(Date, "now").mockReturnValue(now);
+    // 4 * 20 g / 54.4 = 1.47 per mille; four beers give 0.96.
+    expect(estimateBAC(beers(4, now, "cocktails"), mockUser)).toEqual({
+      bac: 1.47,
+      canDrive: false,
+      clearInHours: 9.9,
+    });
+    expect(estimateBAC(beers(4, now, "beer"), mockUser).bac).toBe(0.96);
+    jest.restoreAllMocks();
+  });
+
+  test("does not cap absurd amounts itself", () => {
+    const stats = estimateBAC(beers(768), mockUser);
+    expect(stats.bac).toBeGreaterThan(180);
+    expect(stats.clearInHours).toBeGreaterThan(1200);
   });
 
   test("accounts for metabolism over time", () => {

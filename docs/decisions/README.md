@@ -22,6 +22,7 @@ Konsequenzen · Fundstellen.
 | [0011](0011-rundenstart-atomar-serverseitig.md) | Rundenstart als eine Server-Transaktion | Akzeptiert | 2026-12-21 |
 | [0012](0012-promille-pro-bier-neutrale-texte.md) | Promille-Schätzung pro Bier, neutrale Texte | Akzeptiert | 2026-12-21 |
 | [0013](0013-unabhaengige-runden.md) | Jede Runde ist eine eigene Gruppe | Vorgeschlagen | 2026-12-24 |
+| [0014](0014-rangliste-nach-bieren.md) | Die Rangliste zählt Biere, nicht Punkte | Vorgeschlagen | 2026-12-26 |
 
 Auslöser für 0001–0008 war durchgehend `docs/deployment/pre-submission-audit.md`
 (Audit vom 2026-08-16). Der Umsetzungsstand steht in

@@ -174,6 +174,9 @@ export function useAppSync({
   // Joining, being added and being removed change which round is shown.
   useEffect(() => {
     if (!currentUserId || !refreshMemberships || !sessionReady) return;
+    // The round saved by the last start counts as fresh for a few seconds, but
+    // may have ended since. The load above can run before the profile is known.
+    void refreshMemberships();
     const unsubscribe = subscribeOwnMemberships(
       currentUserId,
       refreshMemberships,

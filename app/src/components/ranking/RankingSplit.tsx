@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import { computeSplit, computeStackedSplit } from "@/utils/rankingCharts";
 import { calculateUserCost, formatCost } from "@/utils/costCalculator";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import type { UserBeerCount } from "@/utils/home/homeEventData";
 import { RankingChartHint } from "./RankingChartHint";
 
@@ -12,13 +13,24 @@ interface RankingSplitProps {
   counts: UserBeerCount[];
   /** Optional price per beer in CHF; enables the Count / CHF toggle. */
   beerPrice?: number | null;
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
 }
 
-export function RankingSplit({ counts, beerPrice }: RankingSplitProps) {
+export function RankingSplit({
+  counts,
+  beerPrice,
+  drinkMode,
+}: RankingSplitProps) {
   const [unit, setUnit] = useState<SplitUnit>("count");
+  const drink = getDrinkMode(drinkMode);
   const rows = computeSplit(counts);
   if (rows.length === 0) {
-    return <RankingChartHint text="The split starts at three beers." />;
+    return (
+      <RankingChartHint
+        text={`The split starts at three ${drinkWord(drink, 3)}.`}
+      />
+    );
   }
 
   const slices = computeStackedSplit(counts);
@@ -34,7 +46,7 @@ export function RankingSplit({ counts, beerPrice }: RankingSplitProps) {
         <View>
           <Text style={styles.title}>Share of the round</Text>
           <Text style={styles.subtitle}>
-            {`${totalBeers} beers · ${activePeople} ${
+            {`${totalBeers} ${drinkWord(drink, totalBeers)} · ${activePeople} ${
               activePeople === 1 ? "person" : "people"
             }`}
           </Text>
@@ -61,7 +73,7 @@ export function RankingSplit({ counts, beerPrice }: RankingSplitProps) {
                       selected && styles.unitTextSelected,
                     ]}
                   >
-                    {mode === "count" ? "Beers" : "CHF"}
+                    {mode === "count" ? drink.plural : "CHF"}
                   </Text>
                 </Pressable>
               );
@@ -102,7 +114,6 @@ export function RankingSplit({ counts, beerPrice }: RankingSplitProps) {
       )}
 
       {rows.map(({ userId, name, count, percent, barRatio }) => {
-        const beerWord = count === 1 ? "beer" : "beers";
         const displayValue =
           shownUnit === "cost"
             ? `${formatCost(calculateUserCost(count, beerPrice ?? undefined))} · ${percent}%`
@@ -114,7 +125,7 @@ export function RankingSplit({ counts, beerPrice }: RankingSplitProps) {
           <View
             key={userId}
             accessible
-            accessibilityLabel={`${name}: ${count} ${beerWord}, ${percent}%`}
+            accessibilityLabel={`${name}: ${count} ${drinkWord(drink, count)}, ${percent}%`}
           >
             <View style={styles.labels}>
               <Text style={styles.name} numberOfLines={1}>
