@@ -1,4 +1,8 @@
-import { createSessionFetch } from "@/services/sessionFetch";
+import {
+  createSessionFetch,
+  isNotSignedInError,
+} from "@/services/sessionFetch";
+import { isUnansweredRequest } from "@/utils/unansweredRequest";
 
 const { createClient } = jest.requireActual("@supabase/supabase-js");
 
@@ -89,5 +93,36 @@ describe("createSessionFetch", () => {
     expect(reads()).toEqual([
       { path: "/rest/v1/rpc/claim_profile", token: "Bearer user-token" },
     ]);
+  });
+
+  it("fails recognizably, and not like a lost answer, without a session", async () => {
+    const { client, reads } = setup(async () => {
+      throw new TypeError("Network request failed");
+    });
+    const { error } = await client.from("beers").insert({ id: "b1" });
+    expect(reads()).toEqual([]);
+    expect(isNotSignedInError(error)).toBe(true);
+    expect(isUnansweredRequest(error)).toBe(false);
+
+    const thrown = await createSessionFetch(
+      jest.fn(),
+      ANON_KEY,
+      () => client,
+    )("https://app.supabase.co/rest/v1/beers", {
+      headers: { Authorization: `Bearer ${ANON_KEY}` },
+    }).catch((e) => e);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(isNotSignedInError(thrown)).toBe(true);
+    expect(isUnansweredRequest(thrown)).toBe(false);
+  });
+
+  it.each([
+    null,
+    undefined,
+    "Not signed in yet",
+    new Error("Network request failed"),
+    { message: "permission denied", code: "42501" },
+  ])("does not take other errors for a missing session (%p)", (error) => {
+    expect(isNotSignedInError(error)).toBe(false);
   });
 });

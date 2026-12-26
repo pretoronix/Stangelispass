@@ -120,6 +120,17 @@ describe("useAddBeerAction", () => {
     );
   });
 
+  it("sends a beer again with the same id after an error page", async () => {
+    mocked(addBeer)
+      .mockRejectedValueOnce({ message: "<h1>504 Gateway Time-out</h1>" })
+      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [] });
+    const { run } = await setup();
+    await run();
+    await run();
+    const ids = mocked(addBeer).mock.calls.map((call) => call[3]);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
   it("sends a beer again with the same id after a timeout", async () => {
     const timeout = { message: "TimeoutError: The server did not answer in time" };
     mocked(addBeer)

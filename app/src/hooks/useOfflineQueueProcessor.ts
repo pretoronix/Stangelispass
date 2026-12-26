@@ -50,8 +50,10 @@ export function useOfflineQueueProcessor(
               ? await findRoundRunningAt(mutation.timestamp, addedBy)
               : eventId;
           if (!roundId) {
-            // Retryable: a round may not have synced or started yet.
-            throw new Error("No active round found yet for offline beer sync");
+            // Retryable: a round may not have synced or started yet. The server
+            // did answer, so the message must not sound like a lost connection
+            // (see isUnansweredRequest).
+            throw new Error("No active round found yet for this queued beer");
           }
           const result = await addBeer(userId, addedBy, roundId, beerId);
           invalidateBeerCaches();
