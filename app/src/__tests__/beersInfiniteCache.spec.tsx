@@ -103,6 +103,17 @@ describe("infinite beer list cache shape", () => {
     expect(result.current.data?.pages.flat()).toHaveLength(2);
   });
 
+  // Nothing would keep them up to date until a screen shows them.
+  it("prefetchEventQueries leaves the drink list and the counts to their screens", async () => {
+    getBeers.mockResolvedValue([beer("b1")]);
+    await prefetchEventQueries(queryClient, EVENT_ID, PAGE_SIZE);
+    expect(queryClient.getQueryData(QUERY_KEYS.beers(EVENT_ID))).toBeUndefined();
+    expect(
+      queryClient.getQueryData(QUERY_KEYS.beerCounts(EVENT_ID)),
+    ).toBeUndefined();
+    expect(getBeers).toHaveBeenCalledTimes(1);
+  });
+
   it("useInfiniteBeersQuery recovers from a flat array cached under its key (corrupt persisted entry)", async () => {
     // What the old prefetch / persisted cache left behind.
     queryClient.setQueryData(INFINITE_KEY as any, [beer("b1")]);

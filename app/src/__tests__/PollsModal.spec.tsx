@@ -241,6 +241,51 @@ describe("PollsModal: closing and reporting", () => {
     expect(await screen.findByText("3 votes")).toBeTruthy();
   });
 
+  it.each([
+    [
+      "vote",
+      async () => {
+        await fireEvent.press(await screen.findByTestId("polls.vote.p1.1"));
+        expect(mocked.vote).toHaveBeenCalledTimes(1);
+      },
+    ],
+    [
+      "new poll",
+      async () => {
+        await fireEvent.press(
+          screen.getByTestId(`polls.preset.${POLL_PRESETS[0]!.question}`),
+        );
+        await fireEvent.press(screen.getByTestId("polls.submit"));
+        expect(mocked.create).toHaveBeenCalledTimes(1);
+      },
+    ],
+    [
+      "closed poll",
+      async () => {
+        await fireEvent.press(await screen.findByTestId("polls.close_poll.p1"));
+        const buttons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+        alertSpy.mockClear();
+        await act(async () =>
+          buttons.find((b) => b.text === "Close Poll").onPress(),
+        );
+        expect(mocked.close).toHaveBeenCalledTimes(1);
+      },
+    ],
+  ])(
+    "only reports the reload when it fails after a successful %s",
+    async (_name, action) => {
+      mocked.get
+        .mockResolvedValueOnce([poll()])
+        .mockRejectedValueOnce({ message: "offline" });
+      await renderPolls({ canManageEvent: true });
+      await action();
+      expect(await screen.findByText(/Could not load polls/)).toBeTruthy();
+      expect(alertSpy).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId("polls.retry"));
+      expect(await screen.findByText("3 votes")).toBeTruthy();
+    },
+  );
+
   it("does not offer reporting the viewer's own poll", async () => {
     mocked.get.mockResolvedValue([poll({ created_by: "me" })]);
     await renderPolls();

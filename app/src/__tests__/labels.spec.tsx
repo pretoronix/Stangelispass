@@ -63,6 +63,7 @@ const mockUseAppState = {
 };
 
 jest.mock("@/hooks/query", () => ({
+  useRemoveBeer: () => ({ mutateAsync: jest.fn() }),
   useBeersByUser: () => ({ data: [], isError: false, refetch: jest.fn() }),
   useBeersQuery: () => ({
     data: [],

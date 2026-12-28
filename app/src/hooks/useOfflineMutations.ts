@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isNotSignedInError } from "@/services/sessionFetch";
 import { reportError } from "@/utils/logger";
+import { isUndecidedRequest } from "@/utils/unansweredRequest";
+import { createUuid } from "@/utils/uuid";
 
 export const OFFLINE_QUEUE_KEY = "offline_mutations_queue";
 export const MAX_RETRIES = 5;
@@ -20,6 +23,21 @@ export function isPermanentMutationError(error: unknown): boolean {
   return /invalid\s+.*payload/i.test(message);
 }
 
+const messageOf = (error: unknown): string =>
+  String((error as { message?: unknown } | null)?.message ?? error ?? "");
+
+/**
+ * True when nobody refused the try: the database never answered, or nothing was
+ * sent because there is no session yet.
+ */
+export function isUnansweredMutationError(error: unknown): boolean {
+  if (isNotSignedInError(error)) return true;
+  // addBeer's "returned no data" mentions the connection, but it is an answer.
+  return (
+    isUndecidedRequest(error) && !/returned no data/i.test(messageOf(error))
+  );
+}
+
 export function getRetryDelayMs(retries: number): number {
   return Math.min(2000 * 2 ** Math.max(0, retries - 1), 60000);
 }
@@ -29,9 +47,21 @@ export type OfflineMutation = {
   type: "addBeer" | "removeBeer";
   data: any;
   timestamp: number;
+  /** Tries the server refused; limited to MAX_RETRIES. */
   retries?: number;
+  /** Tries without an answer; not limited. Older versions ignore it. */
+  unansweredTries?: number;
   nextRetryAt?: number;
 };
+
+/**
+ * Versions before the beer id queued beers without one. With an id, repeating a
+ * try whose answer got lost cannot log the beer twice.
+ */
+const withBeerId = (item: OfflineMutation): OfflineMutation =>
+  item.type === "addBeer" && item.data && !item.data.beerId
+    ? { ...item, data: { ...item.data, beerId: createUuid() } }
+    : item;
 
 export function useOfflineMutations() {
   const [queue, setQueue] = useState<OfflineMutation[]>([]);
@@ -73,9 +103,13 @@ export function useOfflineMutations() {
         : [];
       const effectiveStoredQueue = clearedBeforeLoadRef.current
         ? []
-        : storedQueue.filter(
-            (item) => item && !removedIdsRef.current.has(item.id),
-          );
+        : storedQueue
+            .filter((item) => item && !removedIdsRef.current.has(item.id))
+            .map(withBeerId);
+      // The new ids have to be stored, so that they survive a restart.
+      if (effectiveStoredQueue.some((item) => !storedQueue.includes(item))) {
+        dirtyBeforeLoadRef.current = true;
+      }
       if (effectiveStoredQueue.length > 0 || queueRef.current.length > 0) {
         const seen = new Set<string>();
         const merged: OfflineMutation[] = [];
@@ -196,6 +230,29 @@ export function useOfflineMutations() {
             await removeFromQueue(mutation.id);
           } catch (error) {
             const permanent = isPermanentMutationError(error);
+            if (!permanent && isUnansweredMutationError(error)) {
+              const unansweredTries = (mutation.unansweredTries ?? 0) + 1;
+              if (unansweredTries === 1) {
+                reportError(new Error("Failed to process offline mutation"), {
+                  scope: "useOfflineMutations",
+                  action: "process_queue",
+                  metadata: {
+                    cause: messageOf(error),
+                    mutationId: mutation.id,
+                    retries: mutation.retries ?? 0,
+                    dropped: false,
+                    permanent,
+                    unanswered: true,
+                  },
+                });
+              }
+              updateMutation(mutation.id, {
+                unansweredTries,
+                nextRetryAt: Date.now() + getRetryDelayMs(unansweredTries),
+              });
+              continue;
+            }
+
             const nextRetries = (mutation.retries ?? 0) + 1;
             const shouldDrop = permanent || nextRetries >= MAX_RETRIES;
 

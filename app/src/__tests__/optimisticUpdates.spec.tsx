@@ -1,5 +1,9 @@
 import { renderHook, waitFor } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import { useAddBeer, useRemoveBeer, QUERY_KEYS } from "@/hooks/useBeersQuery";
 import * as beersService from "@/services/beers";
 import React from "react";
@@ -172,6 +176,36 @@ describe("Optimistic Updates", () => {
       ) as any[];
       expect(cached.length).toBe(2);
       expect(cached.find((b: any) => b.id === beerId)).toBeDefined();
+    });
+
+    it("loads the beers again after a refused removal", async () => {
+      // Somebody logged b2 meanwhile; restoring the old list alone would hide it.
+      let refuse: (error: Error) => void = () => {};
+      mockRemoveBeer.mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+      const queryKey = QUERY_KEYS.beers("event-456");
+      const b1 = { id: "b1", user_id: "user-1" };
+      const b2 = { id: "b2", user_id: "user-1" };
+      const queryFn = jest.fn().mockResolvedValue([b2, b1]);
+      queryClient.setQueryData(queryKey, [b1]);
+
+      const { result } = await renderHook(
+        () => {
+          useQuery({ queryKey, queryFn, staleTime: Infinity });
+          return useRemoveBeer();
+        },
+        { wrapper },
+      );
+      result.current.mutate("b1");
+      await waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual([]));
+      refuse(new Error("Not allowed"));
+
+      await waitFor(() =>
+        expect(queryClient.getQueryData(queryKey)).toEqual([b2, b1]),
+      );
     });
   });
 });

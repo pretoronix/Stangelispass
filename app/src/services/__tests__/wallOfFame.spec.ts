@@ -57,17 +57,39 @@ describe("wallOfFame (services)", () => {
     );
   });
 
-  it("getWallOfFame returns [] on error", async () => {
+  // supabase-js returns plain objects, not Error instances.
+  it("getWallOfFame reports an error with its message and passes it on", async () => {
+    const dbError = { code: "42501", message: "denied" };
     mockFrom.mockReturnValueOnce({
       select: () => ({
-        order: () => Promise.resolve({ data: null, error: new Error("db") }),
+        order: () => Promise.resolve({ data: null, error: dbError }),
       }),
     });
 
-    const rows = await getWallOfFame();
+    await expect(getWallOfFame()).rejects.toBe(dbError);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        action: "fetch_wall_of_fame",
+        metadata: { cause: "denied" },
+      }),
+    );
+  });
 
-    expect(rows).toEqual([]);
-    expect(reportError).toHaveBeenCalled();
+  it("getWallOfFame returns [] when the table is missing", async () => {
+    mockFrom.mockReturnValueOnce({
+      select: () => ({
+        order: () =>
+          Promise.resolve({
+            data: null,
+            error: { code: "PGRST205", message: "no table" },
+          }),
+      }),
+    });
+
+    await expect(getWallOfFame()).resolves.toEqual([]);
+    expect(reportError).not.toHaveBeenCalled();
   });
 
   it("createWallOfFameEntry returns inserted row", async () => {

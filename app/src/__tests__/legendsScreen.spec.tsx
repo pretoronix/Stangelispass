@@ -114,6 +114,7 @@ describe("LegendsScreen", () => {
     "offers a retry on errors and reports a failed one (%s)",
     async (cause) => {
       mockWall.isError = true;
+      mockWall.data = undefined;
       mockWall.refetch.mockRejectedValue(cause);
       await render(<LegendsScreen />);
       await fireEvent.press(screen.getByText("Try Again"));
@@ -125,6 +126,20 @@ describe("LegendsScreen", () => {
       );
     },
   );
+
+  it("keeps the rounds already loaded when a later refresh fails", async () => {
+    mockWall.isError = true;
+    await render(<LegendsScreen />);
+    expect(screen.getByText("Friday")).toBeTruthy();
+    expect(screen.queryByText("Try Again")).toBeNull();
+  });
+
+  it("does not call the history empty while offline without loaded rounds", async () => {
+    mockWall = { ...mockWall, data: undefined, isPaused: true };
+    await render(<LegendsScreen />);
+    expect(screen.getByText("Failed to load round history.")).toBeTruthy();
+    expect(screen.queryByText("No past rounds yet.")).toBeNull();
+  });
 
   it("refreshes on round and toast changes and unsubscribes", async () => {
     const view = await render(<LegendsScreen />);

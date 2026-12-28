@@ -337,8 +337,19 @@ describe("RankingScreen", () => {
       expect(screen.getByText(/starts at three beers/)).toBeTruthy();
     });
 
-    it("says so when the beers could not be loaded", async () => {
-      mockBeers = { data: undefined, isError: true };
+    it("shows the list while the beers load, and that the timeline is loading", async () => {
+      mockBeers = { data: undefined, isLoading: true };
+      await render(<RankingScreen />);
+      expect(screen.getByTestId("leaderboard.member.u1")).toBeTruthy();
+      await open("timeline");
+      expect(screen.getByText("Loading the timeline…")).toBeTruthy();
+    });
+
+    it.each([
+      ["could not be loaded", { isError: true }],
+      ["wait for a connection", { isPaused: true }],
+    ])("says so when the beers %s", async (_case, state) => {
+      mockBeers = { data: undefined, ...state };
       await render(<RankingScreen />);
       await open("timeline");
       expect(screen.getByText(/Couldn't load the timeline/)).toBeTruthy();

@@ -8,8 +8,11 @@ import {
 } from "@/hooks/useOfflineMutations";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { reportError } from "@/utils/logger";
+import { addBeer } from "@/services/beers";
+import { supabase } from "@/services/client";
 
 jest.mock("@react-native-async-storage/async-storage");
+jest.mock("@/services/client", () => ({ supabase: { from: jest.fn() } }));
 
 describe("useOfflineMutations", () => {
   const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
@@ -268,6 +271,7 @@ describe("useOfflineMutations", () => {
     expect(getRetryDelayMs(3)).toBe(8000);
     expect(getRetryDelayMs(4)).toBe(16000);
     expect(getRetryDelayMs(10)).toBe(60000);
+    expect(getRetryDelayMs(5000)).toBe(60000);
   });
 
   it("increments retries, sets nextRetryAt, and skips until backoff elapses", async () => {
@@ -293,14 +297,14 @@ describe("useOfflineMutations", () => {
 
       const executor = jest.fn().mockRejectedValue(new Error("Network error"));
 
-      // First attempt fails -> retries = 1, nextRetryAt = 1_000_000 + 2000
+      // First attempt fails -> unansweredTries = 1, nextRetryAt = 1_000_000 + 2000
       await act(async () => {
         await result.current.processQueue(executor);
       });
 
       expect(executor).toHaveBeenCalledTimes(1);
       await waitFor(() => {
-        expect(result.current.queue[0]?.retries).toBe(1);
+        expect(result.current.queue[0]?.unansweredTries).toBe(1);
         expect(result.current.queue[0]?.nextRetryAt).toBe(1_002_000);
       });
 
@@ -318,7 +322,7 @@ describe("useOfflineMutations", () => {
       });
       expect(executor).toHaveBeenCalledTimes(2);
       await waitFor(() => {
-        expect(result.current.queue[0]?.retries).toBe(2);
+        expect(result.current.queue[0]?.unansweredTries).toBe(2);
         expect(result.current.queue[0]?.nextRetryAt).toBe(1_006_000);
       });
     } finally {
@@ -487,5 +491,211 @@ describe("useOfflineMutations", () => {
       "Sync Failed",
       expect.stringContaining("beer log"),
     );
+  });
+
+  describe("tries the server did not refuse", () => {
+    const START = Date.parse("2026-12-26T22:00:00.000Z");
+    // What supabase-js makes of a failed fetch, and the errors themselves.
+    const noConnection = {
+      message: "TypeError: Network request failed",
+      details: "",
+      hint: "",
+      code: "",
+    };
+    const refused = {
+      message: 'new row violates row-level security policy for table "beers"',
+      code: "42501",
+    };
+    const drink = {
+      id: "mutation-1",
+      type: "addBeer" as const,
+      data: { userId: "u1", addedBy: "u1", eventId: "e1", beerId: "b1" },
+      timestamp: START - 60_000,
+    };
+
+    const setup = async (stored: object[]) => {
+      (AsyncStorage.getItem as jest.Mock).mockResolvedValue(
+        JSON.stringify(stored),
+      );
+      const { result } = await renderHook(() => useOfflineMutations());
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.queue).toHaveLength(stored.length);
+      /** One try as soon as the item is due. Returns how long it waits then. */
+      const attempt = async (executor: jest.Mock) => {
+        const calls = executor.mock.calls.length;
+        jest.setSystemTime(
+          Math.max(Date.now(), result.current.queue[0]?.nextRetryAt ?? 0),
+        );
+        await act(async () => {
+          await result.current.processQueue(executor);
+        });
+        expect(executor).toHaveBeenCalledTimes(calls + 1);
+        return (result.current.queue[0]?.nextRetryAt ?? 0) - Date.now();
+      };
+      return { result, attempt };
+    };
+    const savedQueue = () =>
+      JSON.parse((AsyncStorage.setItem as jest.Mock).mock.lastCall[1]);
+    const failedTries = () =>
+      (reportError as jest.Mock).mock.calls.filter(
+        ([, context]) => context.action === "process_queue",
+      );
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: START });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ["no connection", noConnection],
+      ["no connection, as thrown", new TypeError("Network request failed")],
+      [
+        "timeout",
+        {
+          message: "TimeoutError: The server did not answer in time",
+          code: "",
+        },
+      ],
+      [
+        "an error page while the server is down",
+        { message: "<html><h1>503 Service Unavailable</h1></html>" },
+      ],
+      [
+        "a server that restarts",
+        {
+          message:
+            "Could not query the database for the schema cache. Retrying.",
+          code: "PGRST002",
+        },
+      ],
+      [
+        "the login page of a Wi-Fi",
+        { message: "SyntaxError: Unexpected token '<'", code: "" },
+      ],
+      ["no session yet", { message: "Error: Not signed in yet", code: "" }],
+      ["no session yet, as thrown", new Error("Not signed in yet")],
+    ])("keep the drink until the server answers (%s)", async (_name, error) => {
+      const { result, attempt } = await setup([drink]);
+      const executor = jest.fn().mockRejectedValue(error);
+
+      const waits: number[] = [];
+      for (let i = 0; i < 20; i++) waits.push(await attempt(executor));
+
+      expect(result.current.queue).toHaveLength(1);
+      expect(result.current.queue[0]?.retries ?? 0).toBe(0);
+      expect(savedQueue()).toHaveLength(1);
+      expect(waits.slice(0, 6)).toEqual([
+        2_000, 4_000, 8_000, 16_000, 32_000, 60_000,
+      ]);
+      expect(Math.max(...waits)).toBe(60_000);
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      executor.mockResolvedValue(undefined);
+      await attempt(executor);
+      expect(executor.mock.lastCall[0].data).toEqual(drink.data);
+      expect(result.current.queue).toEqual([]);
+      expect(savedQueue()).toEqual([]);
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it("are reported once per drink", async () => {
+      const { attempt } = await setup([drink]);
+      const executor = jest.fn().mockRejectedValue(noConnection);
+      for (let i = 0; i < 4; i++) await attempt(executor);
+      expect(failedTries()).toHaveLength(1);
+      expect(failedTries()[0][1].metadata).toMatchObject({
+        mutationId: "mutation-1",
+        dropped: false,
+        unanswered: true,
+      });
+
+      executor.mockRejectedValue(refused);
+      for (let i = 0; i < 2; i++) await attempt(executor);
+      expect(failedTries()).toHaveLength(3);
+    });
+
+    it("do not count as refusals when both are mixed", async () => {
+      const { result, attempt } = await setup([drink]);
+      const executor = jest.fn();
+
+      const waits: number[] = [];
+      for (let refusal = 1; refusal < MAX_RETRIES; refusal++) {
+        executor.mockRejectedValue(noConnection);
+        for (let i = 0; i < 3; i++) await attempt(executor);
+        executor.mockRejectedValue(refused);
+        waits.push(await attempt(executor));
+        expect(result.current.queue[0]?.retries).toBe(refusal);
+      }
+      expect(waits).toEqual([2_000, 4_000, 8_000, 16_000]);
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      await attempt(executor);
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+      expect(alertSpy).toHaveBeenCalledWith(
+        "Sync Failed",
+        expect.stringContaining("beer log"),
+      );
+    });
+
+    it("keep a drink whose refusals an older version has counted", async () => {
+      const { result, attempt } = await setup([
+        { ...drink, retries: MAX_RETRIES - 1, nextRetryAt: START - 1 },
+      ]);
+      const executor = jest.fn().mockRejectedValue(noConnection);
+      for (let i = 0; i < 20; i++) await attempt(executor);
+      expect(result.current.queue[0]?.retries).toBe(MAX_RETRIES - 1);
+
+      executor.mockRejectedValue(refused);
+      await attempt(executor);
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("are limited when the server answered without the saved drink", async () => {
+      const table: any = {};
+      for (const step of ["select", "eq", "insert", "single"]) {
+        table[step] = () => table;
+      }
+      table.then = (resolve: (answer: unknown) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(resolve);
+      (supabase.from as jest.Mock).mockReturnValue(table);
+
+      const { result, attempt } = await setup([drink]);
+      const executor = jest.fn(async () => {
+        await addBeer("u1", "u1", "e1", "b1");
+      });
+      for (let i = 0; i < MAX_RETRIES; i++) await attempt(executor);
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("send a drink queued without a beer id under one saved id every time", async () => {
+      const { beerId: _none, ...oldData } = drink.data;
+      const removal = {
+        id: "mutation-2",
+        type: "removeBeer" as const,
+        data: {},
+        timestamp: START,
+        nextRetryAt: START + 3_600_000,
+      };
+      const { attempt } = await setup([{ ...drink, data: oldData }, removal]);
+      const saved = savedQueue();
+      expect(saved[0]).toEqual({
+        ...drink,
+        data: { ...oldData, beerId: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+      });
+      expect(saved[1]).toEqual(removal);
+
+      const executor = jest.fn().mockRejectedValue(noConnection);
+      for (let i = 0; i < 7; i++) await attempt(executor);
+      expect(
+        new Set(executor.mock.calls.map(([mutation]) => mutation.data.beerId)),
+      ).toEqual(new Set([saved[0].data.beerId]));
+    });
   });
 });

@@ -1,6 +1,17 @@
 import React from "react";
-import { renderHook, waitFor } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from "@tanstack/react-query";
 import {
   useBeerClink,
   useWallOfFame,
@@ -8,8 +19,20 @@ import {
 } from "@/hooks/useWallOfFame";
 import * as wallOfFameService from "@/services/wallOfFame";
 import * as Haptics from "expo-haptics";
+import LegendsScreen from "@/app/legends";
+import { queryClient as appQueryClient } from "@/providers/QueryProvider";
 
 jest.mock("@/services/wallOfFame");
+jest.mock("@/services/supabase", () => {
+  const channel: any = { on: () => channel, subscribe: () => channel };
+  return { supabase: { channel: () => channel, removeChannel: jest.fn() } };
+});
+jest.mock("@/providers/AppProvider", () => ({
+  useApp: () => ({ currentUser: null }),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: any) => <>{children}</>,
+}));
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   impactAsync: jest.fn(() => Promise.resolve()),
@@ -77,6 +100,85 @@ describe("useWallOfFame", () => {
     await waitFor(() => {
       expect(result.current.data).toEqual([]);
     });
+  });
+});
+
+describe("Round History with the app's query settings", () => {
+  const getWall = wallOfFameService.getWallOfFame as jest.Mock;
+  // supabase-js returns plain objects, not Error instances.
+  const offline = { message: "TypeError: Network request failed", code: "" };
+  const round = {
+    id: "w1",
+    event_name: "Friday",
+    created_at: "2026-12-19T22:00:00",
+  };
+  const wait = (ms: number) =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+  const renderScreen = () =>
+    render(
+      <QueryClientProvider client={appQueryClient}>
+        <LegendsScreen />
+      </QueryClientProvider>,
+    );
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    getWall.mockReset();
+    appQueryClient.clear();
+  });
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    appQueryClient.clear();
+    jest.useRealTimers();
+  });
+
+  it("shows the error after two retries and loads the rounds on Try Again", async () => {
+    getWall.mockRejectedValue(offline);
+    await renderScreen();
+    await wait(2900);
+    expect(screen.queryByText("Try Again")).toBeNull();
+    expect(screen.queryByText("No past rounds yet.")).toBeNull();
+    await wait(200);
+    expect(getWall).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("Failed to load round history.")).toBeTruthy();
+
+    getWall.mockResolvedValue([round]);
+    await fireEvent.press(screen.getByText("Try Again"));
+    await wait(0);
+    expect(screen.getByText("Friday")).toBeTruthy();
+    expect(screen.queryByText("Try Again")).toBeNull();
+  });
+
+  it("shows the error while offline and loads once back online", async () => {
+    getWall.mockResolvedValue([round]);
+    onlineManager.setOnline(false);
+    await renderScreen();
+    await wait(0);
+    expect(getWall).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText("Try Again"));
+    await wait(0);
+    expect(screen.getByText("Failed to load round history.")).toBeTruthy();
+
+    await act(async () => onlineManager.setOnline(true));
+    await wait(0);
+    expect(screen.getByText("Friday")).toBeTruthy();
+  });
+
+  it("keeps the loaded rounds when a later refresh fails", async () => {
+    getWall.mockResolvedValueOnce([round]).mockRejectedValue(offline);
+    await renderScreen();
+    await wait(0);
+    expect(screen.getByText("Friday")).toBeTruthy();
+    await act(async () => {
+      appQueryClient.invalidateQueries({ queryKey: ["wall-of-fame"] });
+    });
+    await wait(4000);
+    expect(getWall).toHaveBeenCalledTimes(4);
+    expect(appQueryClient.getQueryState(["wall-of-fame"])?.status).toBe("error");
+    expect(screen.getByText("Friday")).toBeTruthy();
+    expect(screen.queryByText("Try Again")).toBeNull();
   });
 });
 

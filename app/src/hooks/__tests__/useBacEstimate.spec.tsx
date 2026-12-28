@@ -57,6 +57,17 @@ describe("useBacEstimate", () => {
     expect(queuedBeers).toBe(1);
   });
 
+  // Saved, but the answer got lost: it stays queued until the next try.
+  it("counts a queued beer once that the server already has", async () => {
+    mockBeers.data = [{ ...beer(0), id: "b1" }];
+    mockQueue = [
+      { type: "addBeer", data: { userId: "u1", beerId: "b1" }, timestamp: NOW },
+    ];
+    const { stats, queuedBeers } = await estimate();
+    expect(stats.bac).toBe(0.24);
+    expect(queuedBeers).toBe(0);
+  });
+
   it("subtracts queued removeBeer items from the estimate", async () => {
     mockBeers.data = [
       { id: "b1", event_id: "e1", created_at: new Date(NOW).toISOString() },

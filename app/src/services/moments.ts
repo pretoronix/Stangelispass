@@ -72,7 +72,7 @@ export async function getEventMoments(eventId: string): Promise<EventMoment[]> {
       action: "get_event_moments",
       metadata: { eventId },
     });
-    return [];
+    throw e;
   }
 }
 

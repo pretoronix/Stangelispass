@@ -25,10 +25,14 @@ export function useBacEstimate(
       .map((mutation) => mutation.data.beerId as string),
   );
 
+  const savedBeerIds = new Set((data ?? []).map((beer) => beer.id));
+
   const queued = offlineQueue.filter(
     (mutation) =>
       mutation.type === "addBeer" &&
       mutation.data?.userId === currentUser?.id &&
+      // Saved, but the answer got lost: it stays queued until the next try.
+      !(mutation.data?.beerId && savedBeerIds.has(mutation.data.beerId)) &&
       !(mutation.data?.beerId && removedBeerIds.has(mutation.data.beerId)),
   );
 
