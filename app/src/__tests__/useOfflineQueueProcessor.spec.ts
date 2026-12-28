@@ -1,11 +1,16 @@
 import React from "react";
 import { Alert } from "react-native";
-import { renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useOfflineQueueProcessor } from "@/hooks/useOfflineQueueProcessor";
 import { addBeer, removeBeer } from "@/services/beers";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import type { OfflineMutation } from "@/hooks/useOfflineMutations";
+import {
+  MAX_RETRIES,
+  useOfflineMutations,
+  type OfflineMutation,
+} from "@/hooks/useOfflineMutations";
 import { findRoundRunningAt } from "@/services/events/activeRound";
 import { ensureAnonymousSession } from "@/services/authSession";
 
@@ -170,11 +175,11 @@ describe("useOfflineQueueProcessor", () => {
     it("stays retryable when no round was running yet", async () => {
       (findRoundRunningAt as jest.Mock).mockResolvedValueOnce(null);
       await expect(syncLocalBeer()).rejects.toThrow(
-        "No active round found yet for offline beer sync",
+        "No active round found yet for this queued beer",
       );
       await expect(
         Promise.reject(
-          new Error("No active round found yet for offline beer sync"),
+          new Error("No active round found yet for this queued beer"),
         ),
       ).rejects.not.toThrow(/invalid\s+.*payload/i);
       expect(addBeer).not.toHaveBeenCalled();
@@ -468,6 +473,96 @@ describe("useOfflineQueueProcessor", () => {
 
     await waitFor(() => {
       expect(processQueue).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("with the stored queue", () => {
+    const drink = {
+      id: "mutation-1",
+      type: "addBeer",
+      data: { userId: "u1", addedBy: "u1", eventId: "e1", beerId: "b1" },
+      timestamp: Date.parse("2026-12-26T21:00:00.000Z"),
+    };
+    const start = async (stored: object) => {
+      jest.useFakeTimers({ now: Date.parse("2026-12-26T22:00:00.000Z") });
+      mockUseNetworkStatus.mockReturnValue({ isOnline: true });
+      (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(
+        JSON.stringify([stored]),
+      );
+      const { wrapper } = createWrapper();
+      const { result } = await renderHook(
+        () => {
+          const offline = useOfflineMutations();
+          useOfflineQueueProcessor(offline);
+          return offline;
+        },
+        { wrapper },
+      );
+      const wait = async (seconds: number) => {
+        for (let i = 0; i < seconds; i++) {
+          await act(async () => {
+            await jest.advanceTimersByTimeAsync(1_000);
+          });
+        }
+      };
+      await wait(1);
+      return { result, wait };
+    };
+
+    afterEach(() => {
+      (addBeer as jest.Mock).mockReset();
+      (findRoundRunningAt as jest.Mock).mockReset();
+      jest.useRealTimers();
+    });
+
+    it("saves a drink after ten minutes without an answer", async () => {
+      (addBeer as jest.Mock).mockRejectedValue({
+        message: "TypeError: Network request failed",
+        code: "",
+      });
+      const { result, wait } = await start(drink);
+      await wait(600);
+      expect(result.current.queue).toHaveLength(1);
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      (addBeer as jest.Mock).mockResolvedValue({ beer: {}, newBadges: [] });
+      await wait(60);
+      expect(addBeer).toHaveBeenLastCalledWith("u1", "u1", "e1", "b1");
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it("gives up when the server keeps answering that there is no round", async () => {
+      (findRoundRunningAt as jest.Mock).mockResolvedValue(null);
+      const { result, wait } = await start({
+        ...drink,
+        data: { ...drink.data, eventId: "local" },
+      });
+      await wait(120);
+      expect(findRoundRunningAt).toHaveBeenCalledTimes(MAX_RETRIES);
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledWith("Sync Failed", expect.any(String));
+    });
+
+    it("waits when the round cannot be looked up", async () => {
+      (findRoundRunningAt as jest.Mock).mockRejectedValue({
+        message: "TimeoutError: The server did not answer in time",
+        code: "",
+      });
+      const { result, wait } = await start({
+        ...drink,
+        data: { ...drink.data, eventId: "local" },
+      });
+      await wait(120);
+      expect(result.current.queue).toHaveLength(1);
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it("drops a drink with incomplete data at once", async () => {
+      const { result } = await start({ ...drink, data: { userId: "u1" } });
+      expect(result.current.queue).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+      expect(addBeer).not.toHaveBeenCalled();
     });
   });
 });

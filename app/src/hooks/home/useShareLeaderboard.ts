@@ -10,7 +10,7 @@ import { reportError } from "@/utils/logger";
 export function useShareLeaderboard(eventId: string | undefined) {
   return useCallback(async () => {
     if (!eventId) return;
-    const { nativeUrl, webUrl } = getLeaderboardLinks(eventId);
+    const { webUrl } = getLeaderboardLinks(eventId);
 
     if (Platform.OS === "web") {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -30,10 +30,7 @@ export function useShareLeaderboard(eventId: string | undefined) {
     }
 
     try {
-      await Share.share({
-        message: webUrl,
-        url: nativeUrl,
-      });
+      await Share.share({ message: webUrl });
     } catch (error) {
       reportError(error as Error, {
         scope: "useShareLeaderboard",

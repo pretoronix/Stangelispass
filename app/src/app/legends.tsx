@@ -19,13 +19,8 @@ import { reportError } from "@/utils/logger";
 
 export default function LegendsScreen() {
   const queryClient = useQueryClient();
-  const {
-    data: entries = [],
-    isLoading,
-    isError,
-    isRefetching,
-    refetch,
-  } = useWallOfFame();
+  const { data, isError, isPaused, isRefetching, refetch } = useWallOfFame();
+  const entries = data ?? [];
 
   const [query, setQuery] = useState("");
   const [year, setYear] = useState<number | null>(null);
@@ -81,11 +76,13 @@ export default function LegendsScreen() {
           <Text style={styles.subtitle}>Past rounds with your crew</Text>
         </View>
 
-        {isLoading && !isRefetching ? (
+        {/* Rounds already loaded stay visible when a later refresh fails.
+            isPaused: offline, the first load waits for the connection. */}
+        {!data && !isError && !isPaused ? (
           <View style={styles.centered}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
-        ) : isError ? (
+        ) : !data ? (
           <View style={styles.centered}>
             <Ionicons
               name="alert-circle-outline"

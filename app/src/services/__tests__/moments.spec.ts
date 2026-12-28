@@ -4,6 +4,7 @@ import { supabase } from "@/services/client";
 import {
   buildMomentStoragePath,
   deleteEventMoment,
+  getEventMoments,
   saveMomentToPhotos,
   shareMomentPhoto,
   uploadEventMoment,
@@ -15,13 +16,17 @@ const mockUpload = jest.fn(async () => ({ error: null }));
 const mockRemove = jest.fn(async (): Promise<{ error: { message: string } | null }> => ({
   error: null,
 }));
+const mockSignedUrls = jest.fn();
+const mockOrder = jest.fn();
 jest.mock("@/services/client", () => ({
   isSupabaseConfigured: true,
   supabase: {
+    from: () => ({ select: () => ({ eq: () => ({ order: mockOrder }) }) }),
     storage: {
       from: jest.fn(() => ({
         upload: mockUpload,
         remove: mockRemove,
+        createSignedUrls: mockSignedUrls,
       })),
     },
     rpc: jest.fn(async () => ({
@@ -134,6 +139,39 @@ describe("services/moments", () => {
         action: "delete_moment_storage",
       }),
     );
+  });
+
+  it("reports a failed load and passes the error on", async () => {
+    const { reportError } = require("@/utils/logger");
+    const denied = { code: "42501", message: "denied" };
+    mockOrder.mockResolvedValueOnce({ data: null, error: denied });
+    await expect(getEventMoments("e1")).rejects.toBe(denied);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(reportError).toHaveBeenCalledWith(
+      denied,
+      expect.objectContaining({ action: "get_event_moments" }),
+    );
+  });
+
+  it("returns [] when the table is missing", async () => {
+    const { reportError } = require("@/utils/logger");
+    mockOrder.mockResolvedValueOnce({ data: null, error: { code: "PGRST205" } });
+    await expect(getEventMoments("e1")).resolves.toEqual([]);
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it("still lists moments when only their signed URLs fail", async () => {
+    mockOrder.mockResolvedValueOnce({
+      data: [{ id: "m1", storage_path: "e1/a.jpg" }],
+      error: null,
+    });
+    mockSignedUrls.mockResolvedValueOnce({
+      data: null,
+      error: { message: "storage down" },
+    });
+    await expect(getEventMoments("e1")).resolves.toEqual([
+      { id: "m1", storage_path: "e1/a.jpg", signed_url: null },
+    ]);
   });
 
   it("saves to iPhone Photos using write-only permission", async () => {

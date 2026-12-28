@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { isMissingTableError } from "./helpers";
 import { logExpected, reportError } from "@/utils/logger";
 
 export interface WallOfFameEntry {
@@ -34,7 +35,10 @@ export async function getWallOfFame(): Promise<WallOfFameEntry[]> {
       )
       .order("created_at", { ascending: false });
 
-    if (error) throw error;
+    if (error) {
+      if (isMissingTableError(error)) return [];
+      throw error;
+    }
 
     // Transform the data to include winner_name and toast_count
     return (data || []).map((entry: any) => ({
@@ -55,10 +59,11 @@ export async function getWallOfFame(): Promise<WallOfFameEntry[]> {
       scope: "wallOfFame",
       action: "fetch_wall_of_fame",
       metadata: {
-        cause: error instanceof Error ? error.message : String(error),
+        // supabase-js errors are plain objects with a message.
+        cause: (error as { message?: string })?.message ?? String(error),
       },
     });
-    return [];
+    throw error;
   }
 }
 

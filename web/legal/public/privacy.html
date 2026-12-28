@@ -48,7 +48,7 @@
       <li><strong>Körpergewicht und Geschlecht</strong> (optional): Nur, wenn Sie diese Angaben in den Einstellungen
         machen. Sie dienen ausschliesslich der Promille-Schätzung. Es handelt sich um Gesundheitsdaten im Sinne von
         Art. 9 DSGVO bzw. Art. 5 lit. c DSG.</li>
-      <li><strong>Alkoholkonsum-Daten</strong>: Erfasste Biere mit Zeitstempel, Event-Zuordnung und Bier-Stempel. Auch
+      <li><strong>Alkoholkonsum-Daten</strong>: Erfasste Getränke mit Zeitstempel, Event-Zuordnung und Bier-Stempel. Auch
         diese Angaben sind Gesundheitsdaten und werden in Leaderboards für die Teilnehmenden der jeweiligen Runde
         sichtbar dargestellt.</li>
       <li><strong>Geräte-ID (Push-Token)</strong>: Erforderlich für Push-Benachrichtigungen (optional).</li>
@@ -60,6 +60,12 @@
         ausschliesslich über kurzlebige, signierte URLs bereitgestellt.</li>
       <li><strong>Gruppenumfragen (Polls) und VIP-Spotlight-Zitate</strong>: Optionale Fragen, Antwortoptionen,
         Stimmen, VIP-Titel und Zitate, die während eines Events erfasst werden.</li>
+      <li><strong>Treffpunkt</strong>: Von der Organisatorin bzw. dem Organisator eingetippter Ort und Hinweis
+        (Freitext), sichtbar für die Teilnehmenden der Runde. Die App fragt den Standort Ihres Geräts nicht ab.</li>
+      <li><strong>„Home Safe“-Check-in</strong> (optional): Zeitpunkt, zu dem Sie angeben, gut zu Hause angekommen zu
+        sein, sichtbar für die Teilnehmenden der Runde. Sie können die Angabe zurücknehmen.</li>
+      <li><strong>Reaktionen und Gruppennachrichten</strong>: Emoji-Reaktionen auf Einträge sowie Nachrichten der
+        Organisatorin bzw. des Organisators an die Runde, die als Push-Benachrichtigung zugestellt werden.</li>
       <li><strong>Meldungen &amp; Blockierungen (Moderation)</strong>: Zur Durchsetzung der App-Store-Richtlinie 1.2
         speichern wir Metadaten gemeldeter Inhalte (Snapshot des gemeldeten Textes, Meldegrund, optionale Notiz) sowie
         Blockierungen in Supabase (<code>content_reports</code>, <code>user_blocks</code>); Ihre Blockierliste wird
@@ -73,10 +79,11 @@
 
     <h3>Kamera und Fotomediathek</h3>
     <ul>
-      <li><strong>Kamera</strong>: Wird (a) zum Scannen von QR-Codes verwendet (Event beitreten, Bier-Stempel einlösen)
+      <li><strong>Kamera</strong>: Wird (a) zum Scannen von QR-Codes verwendet (Event beitreten, Getränke für ein Mitglied
+        eintragen, Bier-Stempel einlösen)
         und (b) optional zur Aufnahme von Gruppenfotos für Event Moments. Aufgenommene Moment-Fotos werden in einen
         privaten Supabase-Storage-Bucket hochgeladen und für die Teilnehmenden des jeweiligen Events sichtbar gemacht.</li>
-      <li><strong>Fotomediathek</strong>: Wird nur beschrieben, wenn Sie eine Event-Sharecard oder ein Moment-Foto
+      <li><strong>Fotomediathek</strong>: Wird nur beschrieben, wenn Sie ein Moment-Foto oder einen geteilten QR-Code
         aktiv speichern möchten. Bestehende Fotos aus Ihrer Mediathek werden weder gelesen noch hochgeladen.</li>
     </ul>
 
@@ -96,8 +103,9 @@
 
     <h2>Sichtbarkeit für andere Nutzende</h2>
     <p>
-      Stängelispass arbeitet mit Runden und ohne persönliche Anmeldung. <strong>Profilname, erfasste Biere,
-      Achievements, Kommentare, Umfragen, VIP-Spotlight-Zitate und Leaderboards sind für die Teilnehmenden der Runden
+      Stängelispass arbeitet mit Runden und ohne persönliche Anmeldung. <strong>Profilname, erfasste Getränke,
+      Achievements, Kommentare, Reaktionen, Umfragen, VIP-Spotlight-Zitate, Event-Moments-Fotos, Treffpunkt,
+      „Home Safe“-Check-in und Leaderboards sind für die Teilnehmenden der Runden
       sichtbar, die Sie gestartet haben oder denen Sie beigetreten sind</strong>, nicht aber für andere Nutzende der App.
       Einer Runde tritt bei, wer ihren QR-Code scannt oder von der Organisatorin bzw. dem Organisator hinzugefügt wird.
       Geben Sie den QR-Code deshalb nur an Personen weiter, die Ihre Runde sehen dürfen. Gewicht und Geschlecht sind für
@@ -154,7 +162,7 @@
       Sie können Ihr Profil jederzeit direkt in der App löschen:
       <strong>Einstellungen → Account → „Delete Account“</strong>. Die Löschung erfolgt nach einer zweifachen
       Bestätigung sofort und endgültig und umfasst Profil (inkl. Gewicht und Geschlecht), alle erfassten Biere und
-      Bier-Stempel, Achievements, Wall-of-Fame-Einträge, Kommentare, Toasts, hochgeladene Event-Moment-Fotos
+      Bier-Stempel, Achievements, Wall-of-Fame-Einträge, Kommentare, Reaktionen, Toasts, hochgeladene Event-Moment-Fotos
       (einschliesslich Entfernung der Bilddateien aus Supabase Storage), von Ihnen erstellte Umfragen und abgegebene
       Stimmen, VIP-Spotlight-Zitate, Event-Mitgliedschaften und Push-Token.
     </p>

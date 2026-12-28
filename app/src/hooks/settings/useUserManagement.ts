@@ -270,7 +270,7 @@ export const useUserManagement = ({
     playHapticImpact();
     Alert.alert(
       "Delete Account",
-      `This permanently deletes the profile "${currentUser.name}" and everything attached to it:\n\n• your profile, including weight and gender\n• all logged beers and beer stamps\n• achievements and Wall of Fame entries\n• comments and toasts\n• event memberships and push tokens\n\nEvents you started stay available for the other participants, but are no longer linked to you.`,
+      `This permanently deletes the profile "${currentUser.name}" and everything attached to it:\n\n• your profile, including weight and gender\n• all logged beers and beer stamps\n• achievements and Wall of Fame entries\n• comments, toasts, photos, polls and VIP quotes\n• event memberships and push tokens\n\nEvents you started stay available for the other participants, but are no longer linked to you.`,
       [
         { text: "Cancel", style: "cancel" },
         {

@@ -1,7 +1,13 @@
 import React from "react";
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { colors, spacing, typography } from "@/lib/theme";
+import { colors, MAX_FONT_SCALE, spacing, typography } from "@/lib/theme";
 
 interface ResponsibleDrinkingNoticeProps {
   style?: StyleProp<ViewStyle>;
@@ -28,7 +34,10 @@ export const ResponsibleDrinkingNotice: React.FC<
         size={14}
         color={colors.textMuted}
       />
-      <Text style={styles.text}>
+      <Text
+        style={styles.text}
+        maxFontSizeMultiplier={compact ? MAX_FONT_SCALE : undefined}
+      >
         {compact
           ? "Drink responsibly. Never drive after drinking."
           : "Drink responsibly. Know your limit, look after each other, and never drive after drinking."}

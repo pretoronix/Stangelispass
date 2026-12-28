@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { colors, spacing, typography } from "@/lib/theme";
+import { colors, MAX_FONT_SCALE, spacing, typography } from "@/lib/theme";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
@@ -42,8 +42,15 @@ export function SelectedUserCard({
       <View style={styles.cardHeader}>
         <Avatar name={user.name} size={60} />
         <View style={styles.cardInfo}>
-          <Text style={styles.cardTitle}>{user.name}</Text>
-          <Text style={styles.cardSubtitle}>{`Ready for a ${word}?`}</Text>
+          <Text style={styles.cardTitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            {user.name}
+          </Text>
+          <Text
+            style={styles.cardSubtitle}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+          >
+            {`Ready for a ${word}?`}
+          </Text>
         </View>
       </View>
       <View style={styles.buttonContainer}>
@@ -56,6 +63,7 @@ export function SelectedUserCard({
           accessibilityLabel={`Add ${word}`}
           disabled={loading}
           style={styles.actionButton}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
         />
         <Button
           title="Stamp QR (+1)"
@@ -66,6 +74,7 @@ export function SelectedUserCard({
           onPress={onStampQr}
           disabled={!canIssueStamps}
           style={styles.actionButton}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
         />
         <Button
           title="User QR (Admin Log)"
@@ -76,6 +85,7 @@ export function SelectedUserCard({
           onPress={onUserQr}
           disabled={!hasActiveEvent}
           style={styles.actionButton}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
         />
         {showParticipantQr && (
           <Button
@@ -86,6 +96,7 @@ export function SelectedUserCard({
             accessibilityLabel={labels.add.participantQr.accessibilityLabel}
             onPress={onParticipantQr}
             style={styles.actionButton}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
           />
         )}
       </View>

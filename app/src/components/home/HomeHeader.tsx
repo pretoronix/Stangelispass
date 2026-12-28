@@ -344,7 +344,9 @@ export function HomeHeader({
         </View>
         <View style={styles.statBox}>
           <Text style={styles.statLabel}>Total Bill</Text>
-          <Text style={styles.statValue}>{totalBill.toFixed(2)} CHF</Text>
+          <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+            {totalBill.toFixed(2)} CHF
+          </Text>
         </View>
       </View>
     </View>

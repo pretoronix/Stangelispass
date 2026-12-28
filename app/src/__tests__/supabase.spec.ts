@@ -74,15 +74,50 @@ describe("Supabase Service Helpers", () => {
     );
   });
 
-  test("removeBeer deletes a record by id", async () => {
-    const eq = jest.fn().mockResolvedValue({ error: null });
-    const del = jest.fn().mockReturnValue({ eq });
+  describe("removeBeer", () => {
+    const stillThere = jest.fn();
+    const mockDeletion = (result: { data: any; error: any }) => {
+      const select = jest.fn().mockResolvedValue(result);
+      const eq = jest.fn().mockReturnValue({ select });
+      mockFrom.mockReturnValue({
+        delete: jest.fn().mockReturnValue({ eq }),
+        select: () => ({ eq: () => ({ maybeSingle: stillThere }) }),
+      } as any);
+      return eq;
+    };
 
-    mockFrom.mockReturnValue({ delete: del } as any);
+    test("deletes a record by id", async () => {
+      const eq = mockDeletion({ data: [{ id: "beer1" }], error: null });
+      await expect(removeBeer("beer1")).resolves.toBeUndefined();
+      expect(supabase.from).toHaveBeenCalledWith("beers");
+      expect(eq).toHaveBeenCalledWith("id", "beer1");
+      expect(stillThere).not.toHaveBeenCalled();
+    });
 
-    await removeBeer("beer1");
-    expect(supabase.from).toHaveBeenCalledWith("beers");
-    expect(eq).toHaveBeenCalledWith("id", "beer1");
+    test("fails when the server kept the beer without an error", async () => {
+      mockDeletion({ data: [], error: null });
+      stillThere.mockResolvedValue({ data: { id: "beer1" }, error: null });
+      await expect(removeBeer("beer1")).rejects.toMatchObject({
+        code: "42501",
+      });
+    });
+
+    test("counts a beer that is already gone as removed", async () => {
+      mockDeletion({ data: [], error: null });
+      stillThere.mockResolvedValue({ data: null, error: null });
+      await expect(removeBeer("beer1")).resolves.toBeUndefined();
+    });
+
+    test("fails when it cannot tell whether the beer is gone", async () => {
+      mockDeletion({ data: [], error: null });
+      stillThere.mockResolvedValue({ data: null, error: new Error("offline") });
+      await expect(removeBeer("beer1")).rejects.toThrow("offline");
+    });
+
+    test("passes on errors of the server", async () => {
+      mockDeletion({ data: null, error: new Error("boom") });
+      await expect(removeBeer("beer1")).rejects.toThrow("boom");
+    });
   });
 
   test("getBeers filters by event id when provided", async () => {

@@ -12,37 +12,15 @@ import {
 } from "@/utils/add/addHelpers";
 import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
-import { confirmBeerForMember } from "@/utils/removedMember";
+import { refuseRemovedMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 import { isTimeoutError } from "@/utils/timeoutFetch";
+import {
+  UNCONFIRMED_BEER_MS,
+  isUndecidedRequest,
+} from "@/utils/unansweredRequest";
 import { createUuid } from "@/utils/uuid";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
-
-/** How long a retry counts as the same beer as the unanswered try before. */
-const UNCONFIRMED_BEER_MS = 5 * 60 * 1000;
-
-const DEFINITIVE_SERVER_ERROR_CODES = new Set([
-  "42501",
-  "22P02",
-  "23503",
-  "23505",
-]);
-
-function isAmbiguousBeerError(error: unknown): boolean {
-  if (isTimeoutError(error)) return true;
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && DEFINITIVE_SERVER_ERROR_CODES.has(code)) {
-    return false;
-  }
-  if (error instanceof TypeError) return true;
-  const message =
-    error instanceof Error
-      ? error.message
-      : String((error as { message?: unknown } | null)?.message ?? error ?? "");
-  return /network|offline|fetch|timeout|abort|econnreset|socket|connection/i.test(
-    message,
-  );
-}
 
 type UseAddBeerActionParams = {
   currentUser: User | null;
@@ -150,7 +128,7 @@ export const useAddBeerAction = ({
         isOnline &&
         !isMembersLoading &&
         !memberIds.includes(selectedUser.id) &&
-        !(await confirmBeerForMember(
+        (await refuseRemovedMember(
           activeEvent.id,
           selectedUser.id,
           selectedUser.name,
@@ -234,7 +212,7 @@ export const useAddBeerAction = ({
         () => null,
       );
       const isPermissionError = isRefusedByServer(e);
-      const ambiguous = isAmbiguousBeerError(e);
+      const ambiguous = isUndecidedRequest(e);
       if (ambiguous) {
         unconfirmed.current = { key: beerKey, id: beerId, at: Date.now() };
         queryClient.invalidateQueries({ queryKey: ["beers"] });

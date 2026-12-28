@@ -17,15 +17,15 @@ beforeEach(() => {
 });
 
 describe("useShareLeaderboard", () => {
-  it("shares the leaderboard of the given round", async () => {
+  it("shares one link to the leaderboard of the given round", async () => {
     const share = jest
       .spyOn(Share, "share")
       .mockResolvedValue({ action: "sharedAction" } as any);
     const { result } = await renderHook(() => useShareLeaderboard("e1"));
     await result.current();
+    // One link: with `url` as well, the message contains two.
     expect(share).toHaveBeenCalledWith({
       message: "https://web.test/leaderboard/e1",
-      url: "app://leaderboard/e1",
     });
     share.mockRejectedValueOnce(new Error("busy"));
     await result.current();

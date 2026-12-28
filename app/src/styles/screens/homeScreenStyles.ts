@@ -38,7 +38,10 @@ export const homeScreenStyles = StyleSheet.create({
   statsContainer: {
     flexDirection: "row",
     justifyContent: "center",
-    gap: spacing.xl,
+    // Below each other when large text does not fit side by side.
+    flexWrap: "wrap",
+    columnGap: spacing.xl,
+    rowGap: spacing.sm,
     width: "100%",
     marginTop: spacing.sm,
   },
@@ -80,6 +83,7 @@ export const homeScreenStyles = StyleSheet.create({
   },
   statBox: {
     alignItems: "center",
+    maxWidth: "100%",
   },
   statLabel: {
     ...typography.caption,

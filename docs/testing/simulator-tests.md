@@ -4,7 +4,7 @@
 cannot: native layout, SVG drawing, live updates, alerts, the keyboard and restarts. Jest stays the place
 for calculations and error branches.
 
-Latest results: [test-report-2026-12-26.md](test-report-2026-12-26.md).
+Latest results: [test-report-2026-12-28.md](test-report-2026-12-28.md).
 
 ## Run
 
@@ -44,4 +44,12 @@ Write a function with `@test` in `sim-test.py`. `s.round([(JONAS, 60), (LENA, 50
 beers logged that many minutes ago; `s.ui` taps, reads and takes screenshots. Compare with the database when
 data changes, and with pixels when only the drawing shows the result (see the bar test).
 
-Not possible in the simulator: scanning a QR code, push delivery, purchases, haptics, sound.
+`@test_as(MIRA)` runs a test as an ordinary member, `@test_as(JONAS)` as an organizer who is no admin.
+`new_phone(s)` starts like a fresh installation. Inside `with s.server_down():` the server accepts requests but
+never answers, as with bad reception; the database can still be read and changed.
+
+`reviewer_can_follow_the_review_notes` follows section 8 of `docs/deployment/store-listing-copy.md` word for
+word: change both together.
+
+Not possible in the simulator: scanning a QR code, the camera, push banners (the app asks for the permission on
+real devices only), purchases, haptics, sound, airplane mode.
