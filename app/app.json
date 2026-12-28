@@ -20,8 +20,8 @@
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Stängelispass uses the camera to scan QR codes to join events or log beers, and to snap optional group photos for your event moment strip.",
-        "NSPhotoLibraryAddUsageDescription": "Stängelispass saves event share cards and event moment photos to your photo library when you choose to save them.",
-        "NSPhotoLibraryUsageDescription": "Stängelispass requests photo library access only to save event share cards and event moment photos there. The app does not read or upload any existing photos.",
+        "NSPhotoLibraryAddUsageDescription": "Stängelispass saves group photos you take in a round, and QR codes you share, to your photo library when you choose to save them.",
+        "NSPhotoLibraryUsageDescription": "Stängelispass only adds group photos and QR codes to your photo library when you choose to save them. The app does not read or upload any existing photos.",
         "UIBackgroundModes": [
           "remote-notification"
         ],
@@ -75,6 +75,14 @@
           },
           {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePurchaseHistory",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [

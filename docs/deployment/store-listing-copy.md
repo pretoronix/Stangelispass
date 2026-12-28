@@ -95,16 +95,16 @@ aus der Reserve-Liste `saufen`, `bestenliste`, `promillerechner`.
 
 ## 3. Description (max. 4000 Zeichen)
 
-> Englische Primärfassung: **2264 Zeichen** ✅ (Limit 4000). Gezählt per Skript, siehe §6a.
+> Englische Primärfassung: **2731 Zeichen** ✅ (Limit 4000). Gezählt per Skript, siehe §6a.
 
 ```
 Stängelispass is a shared beer log for your group of friends. Keep track of who had what during a night out, keep the tab straight, and look back on the evening together the next day.
 
 ONE TAP TO LOG
-Pick a name and tap "Add 1 Beer!". No sign-up and no password - a profile is just a display name.
+Pick a name and tap "Add 1 Beer". No sign-up and no password - a profile is just a display name. A round can also count spritz, cocktails or all drinks, including non-alcoholic ones.
 
 QR CODES FOR THE TABLE
-Every member has a personal QR code. The organizer scans it and the entry lands under the right name, even if only one phone is on the table. Friends can also join a round by scanning. The camera is only used for scanning; no photos are taken or stored.
+Friends join a round by scanning its QR code. Every member also has a personal QR code: the organizer scans it and the entry lands under the right name. The organizer can log for everyone, so one phone on the table is enough.
 
 ROUNDS
 Start a round for the barbecue, the pub night or the regulars' table. Entries, totals and costs are kept separate for each round.
@@ -116,30 +116,30 @@ SHARED, LIVE TALLY
 The round's tally updates in real time on every phone, so the whole group sees the same numbers and nobody has to keep count on a beer mat.
 
 THE TAB
-The organizer sets a price per beer when starting a round, and everyone sees their running total. You settle up among yourselves - the app does not handle payments between you. Export a round as a CSV file if you want to keep the numbers.
+The organizer sets a price per drink when starting a round, and everyone sees their running total. The round bill shows each person's share. You settle up among yourselves - the app does not handle payments between you. Export the running round as a CSV file if you want to keep the numbers.
 
 WHO PAYS?
 Can't decide who gets the next one? One tap picks someone from the round at random. Just for fun - nothing is staked and nothing is won.
 
-COMMENTS
-Comment on any entry in the round history. The best lines of the night stay with the moment they belong to.
+COMMENTS AND PHOTOS
+Comment on any entry in the history of the round or react with an emoji. Take optional group photos ("Moments") that are shared only with the people in the round. The camera is used only for scanning QR codes and for these photos.
 
 BADGES
 Light-hearted badges such as Early Bird, Night Owl and Weekend Warrior. None of them reward drinking fast.
 
-LEGENDS GALLERY
-Finished rounds are kept in the Legends Gallery, so the stories of good nights stay with the group.
+PAST ROUNDS
+Finished rounds are kept in the Rounds tab, so good nights stay with the group.
 
 NOTIFICATIONS
 Get a push notification when someone in your group starts a round.
 
 GET HOME SAFELY
-An optional, rough blood alcohol estimate (Widmark formula) with a clear reminder never to drive after drinking, plus buttons to open Uber or search for a taxi. It is not a measurement and never tells you that you are fit to drive.
+A rough blood alcohol estimate (Widmark formula; entering weight and gender is optional) with a clear reminder never to drive after drinking, buttons to open Uber or search for a taxi, and an "I'm Home Safe" check-in for the group. The estimate is not a measurement and never tells you that you are fit to drive.
 
 --------------------------------
 
 RESPONSIBILITY
-Stängelispass is for adults aged 18 and over. It does not sell alcohol, take orders or link to any vendor, and it does not set drinking goals or reward drinking speed.
+Stängelispass is for adults aged 18 and over. It does not sell alcohol, take orders or link to any seller of alcohol, and it does not reward drinking speed.
 
 Drink responsibly. Know your limit, look after each other, and never drive after drinking.
 ```
@@ -179,16 +179,16 @@ Drink responsibly. Know your limit, look after each other, and never drive after
 - „PUSH … wenn dich jemand überholt, ein Kommentar reinkommt oder eine Runde endet" → Kommentar- und Rundenende-Push gibt es nicht; Überhol-Push existiert (`009_notifications_queue.sql`), wird aber aus 1.4.3-Gründen nicht beworben. Jetzt nur „Rundenstart".
 - „DEIN PROFIL … Promille-Schätzung … ob Fahren tabu ist" → umformuliert: die App sagt nie, dass man fahren darf.
 
-### Deutsche Lokalisierung (optional, 2403 Zeichen)
+### Deutsche Lokalisierung (optional, 2909 Zeichen)
 
 ```
 Stängelispass ist das gemeinsame Bier-Logbuch für deine Freunde. Haltet fest, wer was hatte, führt den Deckel sauber und schaut am nächsten Tag gemeinsam auf den Abend zurück.
 
 EIN TIPP ZUM EINTRAGEN
-Namen wählen, „Add 1 Beer!" tippen, fertig. Keine Registrierung, kein Passwort - ein Profil ist nur ein Anzeigename.
+Namen wählen, „Add 1 Beer" tippen, fertig. Keine Registrierung, kein Passwort - ein Profil ist nur ein Anzeigename. Eine Runde kann auch Spritz, Cocktails oder alle Getränke zählen, auch alkoholfreie.
 
 QR-CODES FÜR DEN TISCH
-Jede Person hat einen eigenen QR-Code. Die Organisatorin scannt ihn und der Eintrag landet beim richtigen Namen, auch wenn nur ein Handy am Tisch liegt. Per Scan kann man auch einer Runde beitreten. Die Kamera wird nur zum Scannen genutzt, es werden keine Fotos aufgenommen oder gespeichert.
+Einer Runde tritt man bei, indem man ihren QR-Code scannt. Jede Person hat zudem einen eigenen QR-Code: Wer die Runde organisiert, scannt ihn, und der Eintrag landet beim richtigen Namen. Die Organisation kann für alle eintragen, ein Handy am Tisch reicht also.
 
 RUNDEN
 Startet eine Runde für den Grillabend, die Kneipe oder den Stammtisch. Einträge, Summen und Kosten bleiben pro Runde getrennt.
@@ -200,30 +200,30 @@ GEMEINSAM UND LIVE
 Die Strichliste der Runde aktualisiert sich in Echtzeit auf allen Handys. Alle sehen dieselben Zahlen, niemand muss auf dem Bierdeckel mitzählen.
 
 DER DECKEL
-Beim Start der Runde wird ein Preis pro Bier festgelegt, und alle sehen ihre laufende Summe. Abgerechnet wird unter euch - die App wickelt keine Zahlungen zwischen euch ab. Wer will, exportiert die Runde als CSV-Datei.
+Beim Start der Runde wird ein Preis pro Getränk festgelegt, und alle sehen ihre laufende Summe. Die Rundenrechnung zeigt den Anteil jeder Person. Abgerechnet wird unter euch - die App wickelt keine Zahlungen zwischen euch ab. Wer will, exportiert die laufende Runde als CSV-Datei.
 
 WER ZAHLT?
 Ihr könnt euch nicht einigen, wer die nächste übernimmt? Ein Tipp wählt zufällig jemanden aus der Runde. Rein zum Spass - es wird nichts eingesetzt und nichts gewonnen.
 
-KOMMENTARE
-Jeder Eintrag in der Verlaufsansicht lässt sich kommentieren. Die besten Sprüche des Abends bleiben da, wo sie hingehören.
+KOMMENTARE UND FOTOS
+Jeder Eintrag im Verlauf der Runde lässt sich kommentieren oder mit einem Emoji versehen. Dazu gibt es freiwillige Gruppenfotos („Moments"), die nur mit den Personen der Runde geteilt werden. Die Kamera wird nur zum Scannen von QR-Codes und für diese Fotos genutzt.
 
 ABZEICHEN
 Augenzwinkernde Abzeichen wie Early Bird, Night Owl und Weekend Warrior. Keines davon belohnt schnelles Trinken.
 
-LEGENDS GALLERY
-Abgeschlossene Runden landen in der Legends Gallery - so bleiben die Geschichten guter Abende in der Gruppe.
+VERGANGENE RUNDEN
+Abgeschlossene Runden bleiben im Tab „Rounds" - so bleiben gute Abende in der Gruppe.
 
 BENACHRICHTIGUNGEN
 Push-Nachricht, wenn jemand aus deiner Gruppe eine Runde startet.
 
 SICHER NACH HAUSE
-Eine optionale, grobe Promille-Schätzung (Widmark-Formel) mit dem klaren Hinweis, nach dem Trinken nie zu fahren, dazu Buttons für Uber oder die Taxi-Suche. Sie ist keine Messung und sagt nie, dass du fahrtüchtig bist.
+Eine grobe Promille-Schätzung (Widmark-Formel; Gewicht und Geschlecht sind freiwillig) mit dem klaren Hinweis, nach dem Trinken nie zu fahren, dazu Buttons für Uber oder die Taxi-Suche und ein „I'm Home Safe"-Check-in für die Gruppe. Die Schätzung ist keine Messung und sagt nie, dass du fahrtüchtig bist.
 
 --------------------------------
 
 VERANTWORTUNG
-Stängelispass ist für Erwachsene ab 18 Jahren. Die App verkauft keinen Alkohol, nimmt keine Bestellungen an, verlinkt auf keine Händler, gibt keine Trinkziele vor und belohnt kein schnelles Trinken.
+Stängelispass ist für Erwachsene ab 18 Jahren. Die App verkauft keinen Alkohol, nimmt keine Bestellungen an, verlinkt auf keine Alkoholhändler und belohnt kein schnelles Trinken.
 
 Trink verantwortungsvoll. Kenne dein Limit, achtet aufeinander und fahr nach dem Trinken nie selbst.
 ```
@@ -257,59 +257,55 @@ Runden mit einem Tipp festhalten, den Deckel gemeinsam führen, auf gute Abende 
 Welcome to Stängelispass - the first version is here.
 
 - Log a beer with one tap, no sign-up needed
-- Personal QR codes, so one phone on the table is enough
+- Join a round by QR code; the organizer can log for everyone
 - Rounds with separate tallies, synced live to every phone
-- A shared tab with a price per beer and CSV export
-- Comments on every entry in the round history
-- Light-hearted badges and the Legends Gallery
+- A shared tab with a price per drink, a round bill and CSV export
+- Comments and reactions on every entry, optional group photos
+- Light-hearted badges and a history of past rounds
 - Push notification when a round starts
 - "Get Home Safely" card with a rough blood alcohol estimate and taxi shortcuts
 
 For adults 18+. Drink responsibly. Feedback is welcome via the support page.
 ```
 
-**559 Zeichen** ✅
+**600 Zeichen** ✅
 
-Deutsche Lokalisierung (optional, 555 Zeichen):
+Deutsche Lokalisierung (optional, 636 Zeichen):
 
 ```
 Willkommen bei Stängelispass - die erste Version ist da.
 
 - Bier mit einem Tipp eintragen, ohne Registrierung
-- Persönliche QR-Codes, ein Handy am Tisch reicht
+- Runden per QR-Code beitreten; die Organisation kann für alle eintragen
 - Runden mit getrennter Zählung, live auf allen Handys
-- Gemeinsamer Deckel mit Preis pro Bier und CSV-Export
-- Kommentare zu jedem Eintrag im Verlauf
-- Augenzwinkernde Abzeichen und die Legends Gallery
+- Gemeinsamer Deckel mit Preis pro Getränk, Rundenrechnung und CSV-Export
+- Kommentare und Reaktionen zu jedem Eintrag, freiwillige Gruppenfotos
+- Augenzwinkernde Abzeichen und ein Verlauf vergangener Runden
 - Push-Nachricht, wenn eine Runde startet
-- Karte „Sicher nach Hause" mit grober Promille-Schätzung und Taxi-Abkürzungen
+- Karte „Get Home Safely" mit grober Promille-Schätzung und Taxi-Abkürzungen
 
 Ab 18. Trink verantwortungsvoll. Feedback gern über die Support-Seite.
 ```
 
 ---
 
-## 6. URLs — ⛔ TODO: Domain noch nicht deployt
+## 6. URLs
 
-> ⛔ **TODO (Mensch, vor Submit):** `<TODO-DOMAIN>` überall ersetzen, sobald
-> `web/legal` auf Vercel deployt ist (Schritt 5 in `app-store-todo.md`).
-> Der App-Default ist `https://stangelispass.app` (`app/src/config/legal.ts`); weicht
-> die echte Domain ab, muss sie auch dort bzw. per EAS-Env gesetzt werden.
-> **Bis dahin nichts davon in ASC eintragen.**
+> Domain seit 2026-12-20 live. Kommt später eine eigene Domain, hier und per EAS-Env
+> `EXPO_PUBLIC_LEGAL_BASE_URL` ändern (Default: `app/src/config/legal.ts`).
 
 | Feld in ASC | Wert | Pflicht | Status |
 | --- | --- | --- | --- |
-| Support URL | `https://<TODO-DOMAIN>/support` | ✅ Pflicht | ⛔ TODO: Domain fehlt |
-| Marketing URL | `https://<TODO-DOMAIN>` | optional | ⛔ TODO: Domain fehlt |
-| Privacy Policy URL | `https://<TODO-DOMAIN>/privacy` | ✅ Pflicht | ⛔ TODO: Domain fehlt |
-| Terms (in Description/EULA verlinkbar) | `https://<TODO-DOMAIN>/terms` | optional | ⛔ TODO: Domain fehlt |
-| Impressum (DACH, von Support-Seite verlinkt) | `https://<TODO-DOMAIN>/imprint` | rechtlich empfohlen | ⛔ TODO: Domain fehlt |
+| Support URL | `https://legal-nu-fawn.vercel.app/support` | ✅ Pflicht | ✅ live |
+| Marketing URL | `https://legal-nu-fawn.vercel.app` | optional | ✅ live |
+| Privacy Policy URL | `https://legal-nu-fawn.vercel.app/privacy` | ✅ Pflicht | ✅ live |
+| Terms (in Description/EULA verlinkbar) | `https://legal-nu-fawn.vercel.app/terms` | optional | ✅ live |
+| Impressum (DACH, von Support-Seite verlinkt) | `https://legal-nu-fawn.vercel.app/imprint` | rechtlich empfohlen | ✅ live |
 
 **Checkliste vor Submit:**
 1. ⛔ TODO: Domain registrieren und in Vercel als Production-Domain verbinden.
 2. ⛔ TODO: Alle vier Routen im Browser öffnen und auf HTTP 200 prüfen (`/privacy`, `/terms`, `/imprint`, `/support`).
 3. Routen müssen **ohne Login** und **ohne Redirect auf einen App-Store-Link** erreichbar sein — Apple lehnt sonst ab.
-4. ⛔ TODO: `<TODO-DOMAIN>` in diesem Dokument (§6 und §6a) ersetzen; In-App-Links kommen aus `app/src/config/legal.ts`.
 
 ---
 
@@ -324,8 +320,8 @@ Ab 18. Trink verantwortungsvoll. Feedback gern über die Support-Seite.
 | Subtitle | 30 | 24 | 24 | ✅ |
 | Keywords | 100 Bytes | 97 | 97 | ✅ |
 | Promotional Text | 170 | 156 | 156 | ✅ |
-| Description | 4000 | 2264 | 2266 | ✅ |
-| What's New | 4000 | 559 | 560 | ✅ |
+| Description | 4000 | 2731 | 2733 | ✅ |
+| What's New | 4000 | 600 | 601 | ✅ |
 
 **Name**
 
@@ -356,16 +352,16 @@ dupliziert, damit die beiden Fassungen nicht auseinanderlaufen).
 
 **What's New** — identisch mit dem englischen Block in §5.
 
-**Support URL** — ⛔ TODO: Domain fehlt
+**Support URL** — ✅ live
 
 ```
-https://<TODO-DOMAIN>/support
+https://legal-nu-fawn.vercel.app/support
 ```
 
-**Marketing URL** — ⛔ TODO: Domain fehlt (optional; leer lassen, falls keine eigene Landingpage)
+**Marketing URL** — ✅ live (optional; leer lassen, falls keine eigene Landingpage)
 
 ```
-https://<TODO-DOMAIN>
+https://legal-nu-fawn.vercel.app
 ```
 
 ---
@@ -377,18 +373,16 @@ https://<TODO-DOMAIN>
 | Slot | Auflösung (Portrait) | Referenzgerät zum Aufnehmen | Anzahl |
 | --- | --- | --- | --- |
 | iPhone 6.9" | **1320 × 2868 px** | iPhone 16 Pro Max / 17 Pro Max Simulator | 5 |
-| iPhone 6.5" | **1242 × 2688 px** | iPhone 11 Pro Max / XS Max Simulator | 5 |
 
+- 6.5" ist nur nötig, wenn 6.9" fehlt: Apple skaliert die 6.9"-Bilder für kleinere iPhones.
 - Farbraum sRGB, 72 dpi, PNG oder JPG, **kein Alphakanal**.
 - Reihenfolge in ASC = Reihenfolge unten. Screenshot 1 ist der wichtigste (wird in Suchergebnissen gezeigt).
 - Statusleiste: sauber halten (voller Akku, volles Signal, Uhrzeit `09:41`) — siehe Aufnahme-Anleitung.
 
 ### 1.4.3- und 3.1.1-Regeln für alle Screenshots
 
-- **Nicht im Bild:** die Karte „Velocity (Pace) … Beers/hr" (`VelocityMetricCard`), die
-  „Hot Streak"-/Streak-Anzeige und das „… took the lead!"-Banner samt Konfetti im
-  `HomeHeader`, Meilenstein-Toasts. Vor der Aufnahme wegscrollen bzw. abwarten, bis
-  Banner verschwunden sind (Auto-Clear nach 3 s).
+- **Nicht im Bild:** Promille-Schätzung („Est. BAC", „Alcohol Estimate"), Meldungen über
+  Abzeichen und die Zeitachse der Führungswechsel in der Rangliste.
 - **Keine hohen Mengen:** moderate Testzahlen (siehe unten), keine Lifetime-Zähler im
   dreistelligen Bereich, kein „Century Club" im Fokus.
 - **Keine Preise / Kaufflächen** in Screenshots: weder „Promo Codes", „Lifetime Pass"
@@ -399,26 +393,10 @@ https://<TODO-DOMAIN>
 
 ### Testdaten-Setup (einmalig, gilt für alle Screenshots)
 
-Vor der Aufnahme im Simulator anlegen (Settings → „Admin Tools" → „Add Member";
-danach über Settings → „Switch Member" zurück auf das Organizer-Profil):
-
-- **5 Nutzer:** `Lena`, `Jonas`, `Mira`, `Timo`, `Fabi` — je ein Avatar/Emoji setzen.
-- **1 aktives Event:** gestartet vor ~3 Stunden, Preis pro Bier z. B. `4.50`.
-  (Der Rundenname wird beim Start fest als `Night Out` gesetzt,
-  `useEventActions.ts:66` — nicht als Caption-Versprechen verwenden.)
-- **Beer-Log (moderat):** Lena 4, Jonas 3, Mira 3, Timo 2, Fabi 2 Biere, Zeitstempel
-  locker über die letzten 3 Stunden verteilt.
-- **Kommentare:** mindestens 3 Kommentare an unterschiedlichen Einträgen, kurze
-  Texte ohne echte Namen Dritter und ohne Mengen-/Tempo-Bezug, z. B.
-  „Das war ein Halbes, zählt nicht!", „Prost auf Timos Grill", „Wer hat die Zange?".
-- **Abzeichen:** `Hat Trick` schaltet beim **3. Bier derselben Person im selben Event**
-  frei, unabhängig vom Zeitabstand (Commit `c73845c`, Migration
-  `019_hat_trick_no_speed.sql`) → ergibt sich bei Lena automatisch.
-  `Early Bird` (Eintrag vor 18:00) ebenfalls bei Lena freischalten.
-- **Vor-Events:** mindestens ein abgeschlossenes Vor-Event, damit History und
-  Legends Gallery nicht leer sind.
-- **Profil-Physiologie:** Gewicht 72 kg, Geschlecht gesetzt — nur relevant für den
-  Reserve-Screen „Get Home Safely".
+Nur gegen die **lokale** Datenbank, nie gegen Produktion: `app/scripts/seed-staging.sql` laden,
+siehe `docs/testing/simulator-tests.md`, Schritte 1–3. Das ergibt fünf erfundene Personen (Lena, Jonas,
+Mira, Timo, Fabi), eine laufende Runde mit moderaten Zahlen, drei Kommentare, Abzeichen und eine
+frühere Runde.
 
 ⚠️ Keine echten Personennamen, keine echten Fotos, keine realen Lokalnamen.
 
@@ -429,14 +407,15 @@ optionale DE-Lokalisierung.
 
 #### Screenshot 1 — Gemeinsame Live-Strichliste (Home)
 - **App-Screen:** `app/src/app/index.tsx` (Home mit aktivem Event)
-- **Testdaten:** aktives Event, 5 Nutzer mit obiger Verteilung
+- **Testdaten:** aktives Event, 5 Nutzer mit obiger Verteilung, dazu Timo als VIP („Birthday") mit
+  aufgeklappter Quote Wall (3 Sprüche) und ein Treffpunkt. Sonst rutscht die Karte „Get Home Safely" ins Bild.
 - **Caption:** `Everyone sees the same tally.` (`Alle sehen dieselbe Strichliste.`)
 - **Subcaption:** `Synced live to every phone at the table.` (`Live auf jedem Handy am Tisch.`)
-- Velocity-Karte, Hot-Streak und Leader-Banner **nicht** im Frame (s. o.).
+- Karte „Est. BAC" **nicht** im Frame (s. o.).
 
 #### Screenshot 2 — Bier eintragen
 - **App-Screen:** `app/src/app/add.tsx` (Nutzer-Grid + ausgewählte Person)
-- **Testdaten:** `Jonas` ausgewählt, Button „Add 1 Beer!" sichtbar
+- **Testdaten:** `Jonas` ausgewählt, Button „Add 1 Beer" sichtbar
 - **Caption:** `One tap. Logged.` (`Ein Tipp. Eingetragen.`)
 - **Subcaption:** `No sign-up, no password.` (`Keine Registrierung, kein Passwort.`)
 
@@ -447,16 +426,15 @@ optionale DE-Lokalisierung.
 - **Subcaption:** `Scan the code and the entry lands under the right name.` (`QR scannen, der Eintrag landet beim richtigen Namen.`)
 
 #### Screenshot 4 — Der Deckel (Kosten)
-- **App-Screen:** `app/src/app/profile.tsx`, Abschnitt „Current Round Spending"
-  (`components/features/CostSummaryCard.tsx`) und darunter die Abzeichen
-- **Testdaten:** `Lena` aktiv, 2 freigeschaltete Abzeichen (Hat Trick, Early Bird)
+- **App-Screen:** Home → „Share Bill" (`components/features/RoundBillModal.tsx`): Summe pro Person und total
+- **Testdaten:** `Lena` aktiv, laufende Runde mit allen fünf Personen
 - **Caption:** `Keep the tab straight.` (`Der Deckel stimmt.`)
 - **Subcaption:** `Everyone sees their own total. You settle up yourselves.` (`Alle sehen ihre Summe. Abgerechnet wird unter euch.`)
-- ⚠️ Promille-Karte („Alcohol Estimate", `ProfileBACCard`) **nicht** im Frame.
+- Nicht das Profil („Trophy Case"): dort steht die Promille-Schätzung direkt unter den Kosten.
 
 #### Screenshot 5 — Verlauf mit Kommentaren
 - **App-Screen:** `app/src/app/history.tsx` (`components/features/BeerLogItemWithComments.tsx` / `CommentsList.tsx`)
-- **Testdaten:** Einträge mit den 3 Kommentaren von oben
+- **Testdaten:** oberster Eintrag mit zwei Kommentaren (Timo, Lena), aufgeklappt
 - **Caption:** `The best lines of the night.` (`Die besten Sprüche des Abends.`)
 - **Subcaption:** `Comment on any entry and remember the evening together.` (`Jeden Eintrag kommentieren, gemeinsam erinnern.`)
 
@@ -465,24 +443,16 @@ auf Home): niedrigen, unkritischen Schätzwert zeigen, Disclaimer und Uber/Taxi-
 vollständig im Frame. Caption `Get home safely.` (`Sicher nach Hause.`), Subcaption
 `Never drive after drinking - one tap to a ride.`
 
-**Bewusst nicht als Screenshot:** Legends Gallery (`legends.tsx`) — zeigt pro Runde
-Gewinner + „BEERS"-Zahl, also einen Mengen-Wettbewerb (1.4.3-Risiko).
-
 ### Aufnahme-Anleitung (abarbeitbar)
 
-1. Simulator starten:
-   `xcrun simctl boot "iPhone 16 Pro Max"` (6.9") bzw. `"iPhone 11 Pro Max"` (6.5").
+1. Simulator starten: `xcrun simctl boot "iPhone 17 Pro Max"` (6.9").
 2. Statusleiste normieren (pro Simulator einmal, vor jedem Screenshot wiederholen, falls sie zurückspringt):
    ```
    xcrun simctl status_bar booted override --time "09:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
    ```
-3. App im Release-ähnlichen Modus starten (kein Expo-Dev-Overlay, kein LogBox-Banner):
-   ```
-   npx expo start --no-dev --minify
-   ```
-   Dev-Menü und Fast-Refresh-Banner müssen aus sein.
-4. Testdaten wie oben anlegen. Danach einmal die App neu starten, damit keine
-   Toasts/Modals mehr offen sind.
+3. App mit `app/scripts/sim-build.sh` und der lokalen Adresse bauen (`simulator-tests.md`, Schritt 3).
+   **Nicht** `expo start`: `app/.env` zeigt auf Produktion.
+4. Testdaten wie oben laden, App neu starten, damit keine Meldungen mehr offen sind.
 5. Zum Screen navigieren, kurz warten bis Animationen ausgelaufen sind, dann:
    ```
    xcrun simctl io booted screenshot ~/Desktop/shots/6.9/01-tally.png
@@ -492,17 +462,17 @@ Gewinner + „BEERS"-Zahl, also einen Mengen-Wettbewerb (1.4.3-Risiko).
    ```
    sips -g pixelWidth -g pixelHeight ~/Desktop/shots/6.9/*.png
    ```
-   Muss exakt `1320 × 2868` bzw. `1242 × 2688` ergeben. Abweichung → falscher Simulator.
+   Muss exakt `1320 × 2868` ergeben. Abweichung → falscher Simulator.
 7. Alphakanal entfernen (Apple lehnt PNGs mit Alpha ab):
    ```
    sips -s format jpeg -s formatOptions 95 ~/Desktop/shots/6.9/01-tally.png --out 01-tally.jpg
    ```
 8. Captions als Overlay setzen (Figma/Sketch-Template oder Fastlane `frameit`).
    Textgrösse so wählen, dass sie in der Store-Vorschau (ca. 1/3 Grösse) noch lesbar ist.
-9. Alle 5 Screens für **beide** Grössen wiederholen. Gleiche Testdaten, gleiche
-   Reihenfolge, gleiche Captions — sonst wirkt das Listing inkonsistent.
+9. Danach die beiden Bilder für die Kauf-Prüfung (`screenshots/iap/`): Settings → „Current Tier" mit
+   „Event Pass" und „Lifetime Pass". Auch hier: kein Alphakanal.
 10. In ASC hochladen: `App Store` → `iOS App 1.0.0` → `App Previews and Screenshots`
-    → Tab `iPhone 6.9" Display` und `iPhone 6.5" Display`. **iPad-Tabs leer lassen.**
+    → Tab `iPhone 6.9" Display`. **iPad-Tabs leer lassen.**
 
 ### App Icon
 - 1024 × 1024 px, PNG, **kein Alphakanal**, keine Transparenz, keine abgerundeten Ecken
@@ -553,21 +523,23 @@ Das Feld nimmt höchstens 4000 Zeichen.
 ABOUT
 Stängelispass is a social beer-logging app for adults. Friends log the beers of
 a round, see a live ranking and comment. The app does not sell, deliver or link
-to alcohol. The beer price is a number the organizer
-types in to show a bill total. "Who Pays?" picks a random participant; nothing
-is staked and no money moves between users.
+to alcohol. The price per drink is a number the organizer types in to show a
+bill total. "Who Pays?" picks a random participant; nothing is staked and no
+money moves between users.
 
 NO LOGIN
 No sign-up and no password. A profile is only a display name.
 
 HOW TO REVIEW
-1. Confirm the age gate ("I am 18 or older"). "I am under 18" locks the app.
-2. Home -> "Start a Round": enter any name and a price per beer. Everybody can
-   start a round. The first one is free.
+1. Confirm the age gate ("I am 18 or older"). Please do not tap "I am under 18":
+   it locks the app for good on this device, also after reinstalling it.
+2. Home -> "Start a Round": enter any name and a price per beer, tap "Start".
+   Everybody can start a round. The first one is free.
 3. "Add" tab: select yourself, tap "Add 1 Beer". See the "Ranking" tab.
 4. In-app purchases: Settings -> "Current Tier" -> "Buy Event Pass" or "Buy
-   Lifetime Pass", also "Restore Purchases". With no pass left, starting a
-   round shows the same purchase options.
+   Lifetime Pass", also "Restore Purchases". To see the same options when a
+   round needs a pass: Home -> "End" (swipe the row of buttons to the left),
+   then "Start a Round" again.
    Event Pass (consumable) starts one round and never expires. Lifetime Pass
    (non-consumable) gives the profile unlimited rounds. Both are verified on
    our server before the pass is added.
@@ -575,32 +547,38 @@ HOW TO REVIEW
 
 USER-GENERATED CONTENT (GUIDELINE 1.2)
 Comments, group photos ("Moments"), polls, quotes ("VIP Spotlight"), profile
-and round names. A round is visible only to people who started or joined it.
+and round names, the meeting point and messages to the group ("Notify All").
+A round is visible only to the people in it, and to us for moderation.
 - Terms: the first screen requires agreement, with no tolerance for
   objectionable content or abusive users.
 - Filter: texts are checked in the app and again on the server.
-- Report: "History" tab -> "Comment" -> "..." or long-press on another member's
-  comment -> "Report comment". Photos, polls and quotes have their own report
-  button.
+- Report: "History" tab -> "Comment" below a beer -> "..." or long-press on
+  another member's comment -> "Report comment". Photos, polls and quotes have
+  their own report button. Members: long-press a name in "Ranking".
 - Block: same menu -> "Block <name>". Undo in Settings -> "Blocked Members".
 - The developer acts on reports within 24 hours, removes the content and the
   users who posted it.
-To try it on one device: Settings -> "Rounds & Management" -> add a member
-("Reviewer B"), switch to that member, comment on a beer in "History", switch
-back and long-press the comment.
+To try it on one device, with your round running:
+a) Settings -> "Rounds & Management": type "Reviewer B", tap "Add Member".
+b) Same screen, "Event Administration" -> "Add Existing User": tap "Add" next
+   to Reviewer B.
+c) Settings -> "Switch Member" -> Reviewer B. "History" tab -> "Comment" below
+   your beer, send a comment.
+d) Settings -> "Switch Member" -> your first name. Open the comment in
+   "History" and long-press it.
 
 QR CODES AND CAMERA
 QR codes let people join a round or log a beer for each other. With one device:
-"Add" tab -> select a member -> "User QR" -> "Share QR", show the picture on a
-second screen, then Home -> "Scan". "Add 1 Beer" gives the same result.
-The camera is used for scanning and for optional group photos, and asked for
-only then. Photos are stored privately and shown only to people in the round.
+"Add" tab -> select a member -> "User QR (Admin Log)" -> "Share QR", show the
+picture on a second screen, then Home -> "Scan". "Add 1 Beer" gives the same
+result. The camera is used for scanning and for optional group photos, and
+asked for only then. Photos are stored privately.
 
 RESPONSIBLE DRINKING
-"Drink responsibly" notices appear on the age gate, Home, Add and Settings. No
-badge rewards drinking speed. The blood alcohol estimate (Widmark formula) is
-labelled as entertainment, not a measurement, "Never drive after drinking". The
-"Get Home Safely" card opens Uber or a taxi search in Maps.
+"Drink responsibly" notices appear on the age gate, Home, Add, Ranking and
+Settings. No badge rewards drinking speed. The blood alcohol estimate (Widmark
+formula) is labelled as a rough estimate, not a measurement, with "Never drive
+after drinking". The "Get Home Safely" card opens Uber or a taxi search in Maps.
 
 PRIVACY
 No ads, analytics, crash-reporting SDKs or tracking. Data is stored in Supabase;
@@ -662,7 +640,9 @@ push notifications go through Expo's push service.
 ### Häufige Rückfragen der Review-Abteilung — vorbereitete Antworten
 
 **Q: Wie werden nutzergenerierte Inhalte moderiert? (1.2)**
-A: Wortfilter beim Absenden (`app/src/services/contentFilter.ts`), „Report comment" /
+A: Wortfilter beim Absenden, in der App (`app/src/services/contentFilter.ts`) und nochmals auf dem
+Server, für Kommentare, Foto-Texte, Umfragen, Zitate, Namen, Treffpunkt und Gruppennachrichten.
+Fotos, Umfragen und Zitate haben einen eigenen Melde-Knopf. Für Kommentare: „Report comment" /
 „Report <name>" / „Block <name>" per Long-Press oder „…" auf jedem fremden Kommentar
 (`app/src/components/features/moderation/ContentModerationSheet.tsx`), Blockliste unter
 Settings → „Blocked Members", Moderations-Queue für Admins unter Settings → „Admin Tools"
@@ -680,36 +660,40 @@ und keine Affiliate-Verknüpfung. Die App protokolliert ausschliesslich vom Nutz
 selbst eingegebene Konsumdaten.
 
 **Q: Warum braucht die App Kamerazugriff?**
-A: Ausschliesslich zum Scannen von QR-Codes (Bier für ein Gruppenmitglied loggen, Event
-beitreten, Bier-Stempel einlösen). Der Zugriff wird erst beim Öffnen des Scanners angefragt,
-nicht beim App-Start. Es werden keine Fotos oder Videos aufgenommen oder gespeichert
-(`NSCameraUsageDescription` in `app/app.json:22`).
+A: Für zwei Dinge: QR-Codes scannen (Runde beitreten, Getränk für ein Gruppenmitglied
+eintragen, Bier-Stempel einlösen) und freiwillige Gruppenfotos („Moments"). Der Zugriff wird erst
+beim Öffnen des Scanners bzw. der Foto-Kamera angefragt, nicht beim App-Start. Gepostete Fotos
+liegen in einem privaten Speicher und sind nur für die Personen der Runde und für die Moderation
+abrufbar. Videos und Ton werden nicht aufgenommen.
 
-**Q: Ist die „Who Pays?"-/MVP-Funktion Glücksspiel?**
+**Q: Ist die „Who Pays?"-Funktion Glücksspiel?**
 A: Nein. Es wird kein echtes Geld eingesetzt, gewonnen oder ausgezahlt. Der optionale
 Preis pro Bier ist eine manuell eingegebene Zahl, die nur als Summe angezeigt wird.
 Zwischen Nutzenden findet keine Zahlungsabwicklung statt.
 
 **Q: Fördert die App übermässigen Alkoholkonsum?**
-A: Nein. Blockierendes 18+-Gate, Hinweis „Drink responsibly … never drive after drinking"
-auf allen Hauptscreens, Promille-Karte mit explizitem Nicht-Fahren-Hinweis, und kein
-Abzeichen belohnt Trinkgeschwindigkeit (Hat Trick seit `c73845c` ohne Zeitfenster).
-Die App gibt keine Trinkziele vor und setzt keine Mindestmengen.
+A: Nein. Blockierendes 18+-Gate, Hinweis „Drink responsibly" auf Age-Gate, Home, Add, Ranking
+und Settings, Promille-Karte mit explizitem Nicht-Fahren-Hinweis, kein Abzeichen für
+Trinkgeschwindigkeit und keine Push-Nachrichten zu Menge oder Führung. (Nicht „keine Trinkziele"
+behaupten: Es gibt das Abzeichen „Century Club" für 100 Biere und eine Rangliste.)
 
 **Q: Warum werden Gesundheitsdaten (Gewicht, Geschlecht) erhoben?**
 A: Optional und nur für die Promille-Schätzung. Ohne Eingabe funktioniert die App
-vollständig; es wird dann ein Standardwert benutzt (Profil: 80 kg / „neutral",
-`app/src/app/profile.tsx:50-54`). Die Werte werden im Profil in Supabase gespeichert
-(`users.weight_kg`, `users.gender`). Keine HealthKit-Anbindung, keine Weitergabe an Dritte.
+vollständig; gerechnet wird dann mit 75 kg und dem vorsichtigeren Verteilfaktor
+(`app/src/utils/parseWeightKg.ts`, `bacCore.ts`). Die Werte werden im Profil in Supabase gespeichert
+(`users.weight_kg`, `users.gender`) und sind für andere nicht abrufbar. Keine HealthKit-Anbindung,
+keine Weitergabe an Dritte.
 
 **Q: Gibt es In-App-Käufe?**
 A: Ja: Event-Pass (Consumable, eine Runde) und Lifetime-Pass (Non-Consumable), nur über
-StoreKit. Kauf in Settings → „Current Tier" oder im „Event Pass Required"-Dialog auf Home;
-„Restore Purchases" in Settings → „Current Tier". Promo-Codes sind kostenlose Giveaways.
+StoreKit. Kauf in Settings → „Current Tier" oder im Startdialog auf Home, wenn kein Pass übrig ist;
+„Restore Purchases" an beiden Stellen. Die iOS-App hat keine Eingabe für Codes.
 
 **Q: Wie löscht man sein Konto? (5.1.1(v))**
 A: Settings → „Account" → „Delete Account", zwei Bestätigungen, sofortige und endgültige
-Löschung von Profil, Bieren, Abzeichen, Kommentaren, Event-Mitgliedschaften und Push-Tokens.
+Löschung von Profil, Bieren, Abzeichen, Kommentaren, Reaktionen, Umfragen, VIP-Zitaten, Fotos
+(auch die Bilddateien), Event-Mitgliedschaften und Push-Tokens. Voraussetzung in Produktion:
+Migration `20261228000100`.
 
 ---
 
@@ -776,7 +760,7 @@ Quellen, gegeneinander abgeglichen: `app/PrivacyInfo.xcprivacy` (Manifest),
 `web/legal/public/privacy.html` (Policy) und der Code.
 
 Manifest deklariert (`PrivacyInfo.xcprivacy:9-71`): `UserID`, `DeviceID`, `Name`,
-`Health`, `OtherUserContent` — alle `Linked = true`, `Tracking = false`, Zweck
+`Health`, `OtherUserContent`, `PhotosorVideos`, `PurchaseHistory` — alle `Linked = true`, `Tracking = false`, Zweck
 `AppFunctionality`. `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` leer (`:5-8`).
 
 **ASC-Antworten (deckungsgleich mit dem Manifest; Policy-Abweichungen siehe unten):**
@@ -789,8 +773,8 @@ Manifest deklariert (`PrivacyInfo.xcprivacy:9-71`): `UserID`, `DeviceID`, `Name`
 | Health & Fitness | Fitness | Nein | — | — | — | nicht deklariert | — | — |
 | Identifiers | **User ID** (App-interne Profil-UUID) | Ja | App Functionality | **Ja** | Nein | `…TypeUserID` (`:11-22`) | `privacy.html:45` | — |
 | Identifiers | **Device ID** (Expo-Push-Token) | Ja | App Functionality | **Ja** | Nein | `…TypeDeviceID` (`:23-34`) | `privacy.html:51` | `notifications.ts:29-38` |
-| User Content | **Other User Content** (Kommentare, Toasts, Event-Namen, Bier-Stempel) | Ja | App Functionality | **Ja** | Nein | `…TypeOtherUserContent` (`:59-70`) | `privacy.html:49`, `:52` | — |
-| User Content | Photos or Videos | Nein | — | — | — | — | `privacy.html:58-61` (Kamera nur Live-Scan; Mediathek nur schreibend) | `shareImage.ts:31-34` (nur Speichern auf dem Gerät, kein Upload) |
+| User Content | **Other User Content** (Kommentare, Reaktionen, Umfragen, VIP-Zitate, Toasts, Event-Namen, Treffpunkt, „Home Safe", Gruppennachrichten, Bier-Stempel) | Ja | App Functionality | **Ja** | Nein | `…TypeOtherUserContent` (`:59-70`) | `privacy.html:49`, `:52` | — |
+| User Content | **Photos or Videos** (freiwillige Gruppenfotos „Moments") | **Ja** | App Functionality | **Ja** | Nein | `…TypePhotosorVideos` | Abschnitt „Event Moments" | `MomentsModal.tsx`, `moments.ts` (Upload in den privaten Bucket `event-moments`) |
 | User Content | Audio, Gameplay Content, Customer Support, E-Mails/Messages | Nein | — | — | — | — | — | — |
 | Usage Data | Product Interaction, Advertising Data, Other Usage Data | **Nein** | — | — | — | nicht deklariert | ⚠️ `privacy.html:53` nennt „Nutzungsdaten" — siehe Abweichung A | keine Analytics (`package.json:23-67`) |
 | Diagnostics | Crash Data, Performance Data, Other Diagnostic Data | **Nein** | — | — | — | nicht deklariert | `privacy.html:66-67` (kein Crash-Reporting) | Logger nur Konsole (`logger.ts:85-100`) |
@@ -908,7 +892,6 @@ ASC hat dafür kein eigenes Label-Feld; Hinweis steht in den Review-Notes.
 
 ## 13. Offene Punkte für den Menschen
 
-- [ ] **Domain festlegen** und `<TODO-DOMAIN>` in Abschnitt 6 ersetzen (4 URLs).
 - [ ] Legal-Seiten auf der Live-Domain deployen und alle vier Routen auf HTTP 200 prüfen.
 - [ ] Review-Kontaktdaten (Name, Telefon, E-Mail) in Abschnitt 8 eintragen.
 - [ ] Copyright-Inhaber in Abschnitt 12 eintragen.
