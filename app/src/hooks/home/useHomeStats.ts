@@ -7,7 +7,7 @@ import {
 } from "@/utils/home/homeHelpers";
 import { User, Event } from "@/services/supabase";
 import { useIapProducts } from "@/hooks/iap/useIapProducts";
-import { isRoundExpired } from "@/utils/roundExpiry";
+import { useRoundExpired } from "@/hooks/home/useRoundExpired";
 
 interface UseHomeStatsParams {
   activeEvent: Event | null;
@@ -39,8 +39,7 @@ export function useHomeStats({
     () => getEventDurationLabel(activeEvent?.pass_type),
     [activeEvent?.pass_type],
   );
-  // Not memoized: it depends on the clock.
-  const roundStatusLabel = isRoundExpired(activeEvent)
+  const roundStatusLabel = useRoundExpired(activeEvent)
     ? "Expired. Please end this round."
     : activeEventDurationLabel;
 

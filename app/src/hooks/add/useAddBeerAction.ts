@@ -12,7 +12,7 @@ import {
 } from "@/utils/add/addHelpers";
 import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
-import { confirmBeerForMember } from "@/utils/removedMember";
+import { refuseRemovedMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 import { isTimeoutError } from "@/utils/timeoutFetch";
 import {
@@ -128,7 +128,7 @@ export const useAddBeerAction = ({
         isOnline &&
         !isMembersLoading &&
         !memberIds.includes(selectedUser.id) &&
-        !(await confirmBeerForMember(
+        (await refuseRemovedMember(
           activeEvent.id,
           selectedUser.id,
           selectedUser.name,

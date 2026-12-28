@@ -6,7 +6,7 @@ import React, {
   useMemo,
 } from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { colors, spacing, borderRadius, typography } from "@/lib/theme";
+import { colors, MAX_FONT_SCALE, spacing, typography } from "@/lib/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { useApp } from "@/providers/AppProvider";
@@ -133,7 +133,9 @@ export default function AddBeerScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={styles.container}>
-        <Text style={styles.title}>Who's drinking?</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          Who's drinking?
+        </Text>
         <SyncIndicator />
         {!isOnline && (
           <Text style={styles.offlineWarning}>

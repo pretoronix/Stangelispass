@@ -148,19 +148,21 @@ describe("useAddBeerAction", () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
-  it.each([
-    ["Cancel", 0],
-    ["Add Beer", 1],
-  ])("asks before a beer for a removed member: %s", async (text, writes) => {
+  it("adds nothing for a removed member: the server would refuse it", async () => {
     mocked(getEventMembership).mockResolvedValueOnce({ membership: { status: "removed" } });
+    const { run, props } = await setup({ memberIds: [], canManageLogs: true, selectedUser: bob });
+    await run();
+    expect(alertSpy.mock.calls).toEqual([["Not in This Round", expect.stringMatching(/^Bob was removed/)]]);
+    expect(addBeer).not.toHaveBeenCalled();
+    expect(props.onAnimationStart).not.toHaveBeenCalled();
+  });
+
+  it("leaves the decision to the server if the check fails", async () => {
+    mocked(getEventMembership).mockRejectedValueOnce(new Error("offline"));
     mocked(addBeer).mockResolvedValue({ beer: { id: "b1" }, newBadges: [] });
-    alertSpy.mockImplementationOnce((_title, _message, buttons) =>
-      buttons?.find((b) => b.text === text)?.onPress?.(),
-    );
     const { run } = await setup({ memberIds: [], canManageLogs: true, selectedUser: bob });
     await run();
-    expect(alertSpy.mock.calls[0]?.[1]).toMatch(/Bob was removed/);
-    expect(addBeer).toHaveBeenCalledTimes(writes);
+    expect(addBeer).toHaveBeenCalledTimes(1);
   });
 
   it("explains a missing database", async () => {

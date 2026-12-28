@@ -274,10 +274,11 @@ describe("useHomeEventData", () => {
     expect(client.getQueryState(["beers", "user", "u1"])?.isInvalidated).toBe(true);
   });
 
-  it("is empty and silent without a round", async () => {
+  // "local" stands in for the round while the server cannot be reached.
+  it.each([null, "local"])("is empty and silent without a round: %s", async (round) => {
     const { wrapper } = createWrapper();
-    const { result } = await renderHook(() => useHomeEventData(null), { wrapper });
-    expect(result.current).toMatchObject({ beerCounts: [], totalBeers: 0, leaderInfo: null });
+    const { result } = await renderHook(() => useHomeEventData(round), { wrapper });
+    expect(result.current).toMatchObject({ beerCounts: [], totalBeers: 0, leaderInfo: null, loading: false });
     await act(async () => result.current.pullToRefresh());
     await waitFor(() => expect(result.current.refreshing).toBe(false));
     services().forEach((fn) => expect(fn).not.toHaveBeenCalled());

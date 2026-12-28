@@ -29,6 +29,7 @@ interface ButtonProps {
   haptic?: boolean;
   testID?: string;
   accessibilityLabel?: string;
+  maxFontSizeMultiplier?: number;
 }
 
 export const Button = ({
@@ -43,6 +44,7 @@ export const Button = ({
   tint,
   testID,
   accessibilityLabel,
+  maxFontSizeMultiplier,
 }: ButtonProps) => {
   const isDisabled = !!(disabled || loading);
 
@@ -96,7 +98,12 @@ export const Button = ({
       ) : (
         icon && <Ionicons name={icon} size={20} color={contentColor} />
       )}
-      <Text style={[styles.text, { color: contentColor }]}>{title}</Text>
+      <Text
+        style={[styles.text, { color: contentColor }]}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 };

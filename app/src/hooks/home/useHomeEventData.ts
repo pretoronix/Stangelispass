@@ -17,7 +17,9 @@ import {
 
 const EMPTY_COUNTS: UserBeerCount[] = [];
 
-export const useHomeEventData = (activeEventId?: string | null) => {
+export const useHomeEventData = (eventId?: string | null) => {
+  // The placeholder round is unknown to the server: nothing to wait for.
+  const activeEventId = eventId === "local" ? null : eventId;
   const queryClient = useQueryClient();
   const eventMembersQuery = useEventMembers(
     activeEventId || "",

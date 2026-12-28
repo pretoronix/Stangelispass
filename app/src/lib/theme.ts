@@ -161,3 +161,9 @@ export const typography = {
     color: colors.textMuted,
   },
 };
+
+/**
+ * Largest growth of text that shares a screen of fixed height with a list. At
+ * the largest accessibility sizes it would cover the list otherwise.
+ */
+export const MAX_FONT_SCALE = 1.4;

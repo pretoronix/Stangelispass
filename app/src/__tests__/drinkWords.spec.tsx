@@ -400,19 +400,15 @@ describe.each(MODES)(
         );
       });
 
-      it("asks about somebody who was removed from the round", async () => {
+      it("refuses a drink for somebody who was removed from the round", async () => {
         mocked(getEventMembership).mockResolvedValueOnce({
           membership: { status: "removed" },
         });
-        alertSpy.mockImplementationOnce((_title, _message, buttons) =>
-          buttons?.[0]?.onPress?.(),
-        );
         await add({ memberIds: [], selectedUser: bob, canManageLogs: true });
-        const [, message, buttons] = alertSpy.mock.calls[0]!;
-        expect(message).toBe(
-          `Bob was removed from the round. Add the ${one} anyway?`,
-        );
-        expect(buttons?.map((b) => b.text)).toEqual(["Cancel", `Add ${One}`]);
+        expect(lastAlert()).toEqual([
+          "Not in This Round",
+          `Bob was removed from the round, so no ${many} can be added. The organizer can add them again in Settings, under "Event Administration".`,
+        ]);
       });
     });
 

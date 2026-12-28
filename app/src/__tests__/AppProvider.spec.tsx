@@ -267,6 +267,43 @@ describe("AppProvider", () => {
     assertMock.mockReturnValue(true);
   });
 
+  test("keeps the known round while the server cannot be reached", async () => {
+    const { useNetworkStatus } = require("@/hooks/useNetworkStatus");
+    useNetworkStatus.mockReturnValue({ isOnline: false, isReconnecting: false });
+    const round = { id: "e1", name: "Night Out", is_active: true };
+    mockUseActiveEventQuery.mockReturnValue({
+      data: { event: round, missingSchema: false },
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(async () => null),
+    });
+    const { AppProvider, useApp } = require("@/providers/AppProvider");
+    const seen: any[] = [];
+    function Consumer() {
+      const ctx = useApp();
+      useEffect(() => {
+        seen.push(ctx);
+      }, [ctx]);
+      return null;
+    }
+    try {
+      render(
+        <AppProvider>
+          <Consumer />
+        </AppProvider>,
+        { wrapper },
+      );
+      await waitFor(() =>
+        expect(seen.some((ctx) => !ctx.remoteAvailable)).toBe(true),
+      );
+      expect(new Set(seen.map((ctx) => ctx.activeEvent?.id))).toEqual(
+        new Set(["e1"]),
+      );
+    } finally {
+      useNetworkStatus.mockReturnValue({ isOnline: true, isReconnecting: false });
+    }
+  });
+
   test("reports error when refreshUsers fails", async () => {
     mockUseUsers.mockReturnValueOnce({
       data: [mockUser],

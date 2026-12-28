@@ -170,8 +170,10 @@ export const useAppProviderState = (): AppContextType => {
     sessionReady,
   });
 
+  // The round loaded last, also from the saved cache, stays while the server
+  // cannot be reached. Only without one does the placeholder stand in.
   const effectiveActiveEvent =
-    localActiveEventOverride || activeEventQuery.data?.event || null;
+    activeEventQuery.data?.event || localActiveEventOverride || null;
   const activeEventLoading =
     !effectiveActiveEvent &&
     (userLoading ||

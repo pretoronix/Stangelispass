@@ -8,7 +8,7 @@ import { audioService } from "@/services/audio";
 import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError, addBreadcrumb } from "@/utils/logger";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
-import { confirmBeerForMember } from "@/utils/removedMember";
+import { refuseRemovedMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
 import {
   UNCONFIRMED_BEER_MS,
@@ -267,12 +267,12 @@ export function useScanHandler(
     }
 
     if (
-      !(await confirmBeerForMember(
+      await refuseRemovedMember(
         effectiveEventId,
         payload.userId,
         undefined,
         activeEvent?.drink_mode,
-      ))
+      )
     ) {
       setScanning(false);
       return;
