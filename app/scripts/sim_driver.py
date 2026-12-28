@@ -70,7 +70,7 @@ class Element:
 class Simulator:
     def __init__(self, name, shots):
         devices = json.loads(run("xcrun", "simctl", "list", "devices", "-j"))["devices"]
-        found = [d for group in devices.values() for d in group if d["name"] == name]
+        found = [d for group in devices.values() for d in group if name in (d["name"], d["udid"])]
         if len(found) != 1:
             raise SystemExit(f"Need exactly one simulator called {name!r}, found {len(found)}")
         self.udid, self.shots = found[0]["udid"], shots
@@ -97,6 +97,16 @@ class Simulator:
     def launch(self):
         self.stop()
         run("xcrun", "simctl", "launch", self.udid, BUNDLE_ID)
+
+    def reinstall(self):
+        """The same build on a phone that has never seen it. iOS keeps the keychain of a deleted app."""
+        with tempfile.TemporaryDirectory() as folder:
+            installed = run("xcrun", "simctl", "get_app_container", self.udid, BUNDLE_ID, "app").strip()
+            copy = shutil.copytree(installed, os.path.join(folder, os.path.basename(installed)), symlinks=True)
+            self.stop()
+            run("xcrun", "simctl", "uninstall", self.udid, BUNDLE_ID)
+            run("xcrun", "simctl", "keychain", self.udid, "reset")
+            run("xcrun", "simctl", "install", self.udid, copy, timeout=180)
 
     def running(self):
         jobs = run("xcrun", "simctl", "spawn", self.udid, "launchctl", "list")
@@ -160,6 +170,17 @@ class Simulator:
             time.sleep(0.3)
 
     # --- acting ----------------------------------------------------------
+    def input(self, *args):
+        """AXe gives up now and then ("Input stopped"). Repeats once and says so: a tap may then have arrived twice."""
+        try:
+            run(self.axe, *args, "--udid", self.udid)
+        except RuntimeError as error:
+            if "Input stopped" not in str(error):
+                raise
+            print(f"  AXe stopped, repeated: {' '.join(args)}", flush=True)
+            time.sleep(1)
+            run(self.axe, *args, "--udid", self.udid)
+
     def tap(self, timeout=12, hold=None, **selector):
         element = self.settled(timeout, **selector)
         self.tap_at(*element.center, hold)
@@ -182,28 +203,28 @@ class Simulator:
         """A native switch ignores the simulated tap; it follows a drag."""
         x, y = element.center
         reach = 25 if element.value == "0" else -25
-        run(
-            self.axe, "drag", "--start-x", str(round(x - reach)), "--start-y", str(round(y)),
-            "--end-x", str(round(x + reach)), "--end-y", str(round(y)), "--udid", self.udid,
+        self.input(
+            "drag", "--start-x", str(round(x - reach)), "--start-y", str(round(y)),
+            "--end-x", str(round(x + reach)), "--end-y", str(round(y)),
         )
 
     def tap_at(self, x, y, hold=None):
         extra = ["--hold", str(hold)] if hold else []
-        run(self.axe, "tap", "-x", str(round(x)), "-y", str(round(y)), *extra, "--udid", self.udid)
+        self.input("tap", "-x", str(round(x)), "-y", str(round(y)), *extra)
 
     def type(self, text):
-        run(self.axe, "type", text, "--udid", self.udid)
+        run(self.axe, "type", "--udid", self.udid, "--", text)  # the text may start with a minus
 
     def swipe(self, start_y, end_y, x=200, duration=0.4):
-        run(
-            self.axe, "swipe", "--start-x", str(x), "--start-y", str(start_y), "--end-x", str(x),
-            "--end-y", str(end_y), "--duration", str(duration), "--post-delay", "0.6", "--udid", self.udid,
+        self.input(
+            "swipe", "--start-x", str(x), "--start-y", str(start_y), "--end-x", str(x),
+            "--end-y", str(end_y), "--duration", str(duration), "--post-delay", "0.6",
         )
 
     def swipe_sideways(self, start_x, end_x, y, duration=0.4):
-        run(
-            self.axe, "swipe", "--start-x", str(start_x), "--start-y", str(round(y)), "--end-x", str(end_x),
-            "--end-y", str(round(y)), "--duration", str(duration), "--post-delay", "0.8", "--udid", self.udid,
+        self.input(
+            "swipe", "--start-x", str(start_x), "--start-y", str(round(y)), "--end-x", str(end_x),
+            "--end-y", str(round(y)), "--duration", str(duration), "--post-delay", "0.8",
         )
 
     def scroll_to(self, top=130, bottom=740, **selector):
