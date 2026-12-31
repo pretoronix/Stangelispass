@@ -166,6 +166,30 @@ describe("VipSpotlightCard: quotes", () => {
     expect(s.get).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the quotes when loading them again fails", async () => {
+    const view = await renderCard();
+    await expand();
+    expect(await screen.findByText("Quote Wall (3)")).toBeTruthy();
+    s.get.mockRejectedValue(new Error("offline"));
+    await view.rerender(<VipSpotlightCard {...props} refreshKey={1} />);
+    await waitFor(() => expect(s.get).toHaveBeenCalledTimes(3));
+    expect(screen.getByText("Quote Wall (3)")).toBeTruthy();
+    expect(screen.getByTestId("vip.delete_quote.q2")).toBeTruthy();
+    expect(screen.queryByText("Could not load quotes.")).toBeNull();
+  });
+
+  it("offers a retry when there are no quotes to show", async () => {
+    s.get.mockRejectedValue(new Error("offline"));
+    await renderCard();
+    await expand();
+    expect(await screen.findByText("Could not load quotes.")).toBeTruthy();
+    expect(screen.queryByText(/No quotes yet/)).toBeNull();
+    s.get.mockResolvedValue(quotes);
+    await fireEvent.press(screen.getByTestId("vip.quotes_retry"));
+    expect(await screen.findByText("Quote Wall (3)")).toBeTruthy();
+    expect(screen.queryByText("Could not load quotes.")).toBeNull();
+  });
+
   it("keeps the text when the quote is rejected", async () => {
     s.add.mockResolvedValue({ quote: null, error: "Please rephrase" });
     await renderCard();

@@ -125,8 +125,8 @@ export function CommentsList({
             style: "destructive",
             onPress: () => {
               const comment = comments.find((c) => c.id === commentId);
-              // Other members' comments go through the admin RPC, which
-              // checks the admin identity server-side and closes reports.
+              // Other members' comments go through the RPC, which lets in the
+              // organizers of the round and app admins, and closes reports.
               const mutation =
                 comment && comment.user_id !== currentUserId
                   ? adminDeleteMutation

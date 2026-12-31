@@ -23,4 +23,23 @@ describe("LeaderboardItem", () => {
     expect(screen.queryByText(/PTS/)).toBeNull();
     expect(screen.queryByText(/undefined/)).toBeNull();
   });
+
+  it.each([
+    [undefined, 4, "BEERS"],
+    [undefined, 1, "BEER"],
+    ["prosecco", 4, "DRINKS"],
+    ["cocktails", 1, "COCKTAIL"],
+  ])(
+    "names the drink of the round (%s, %i)",
+    async (drinkMode, count, word) => {
+      await render(
+        <LeaderboardItem
+          item={{ ...item, count }}
+          index={0}
+          drinkMode={drinkMode}
+        />,
+      );
+      expect(screen.getByText(word)).toBeTruthy();
+    },
+  );
 });

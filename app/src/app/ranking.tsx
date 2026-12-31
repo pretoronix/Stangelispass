@@ -23,6 +23,7 @@ import {
 } from "@/components/features/moderation/ContentModerationSheet";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { HomeEmptyState } from "@/components/home/HomeEmptyState";
+import { RoundLoadError } from "@/components/home/RoundLoadError";
 import { RankingLead } from "@/components/ranking/RankingLead";
 import { RankingRow } from "@/components/ranking/RankingRow";
 import { RankingSplit } from "@/components/ranking/RankingSplit";
@@ -67,8 +68,15 @@ function RankingContent() {
     useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   // Live updates come through the shared query cache (useRoundLiveUpdates).
-  const { beerCounts, leaderInfo, loading, refreshing, pullToRefresh } =
-    useHomeEventData(activeEvent?.id);
+  const {
+    beerCounts,
+    leaderInfo,
+    loading,
+    isError,
+    refreshing,
+    refresh,
+    pullToRefresh,
+  } = useHomeEventData(activeEvent?.id);
   const { data: beers = [] } = useBeersQuery(activeEvent?.id);
   const isLargeText = useWindowDimensions().fontScale > 1.4;
   const toast = getEventToastConfig(
@@ -285,6 +293,11 @@ function RankingContent() {
         ListEmptyComponent={
           !activeEvent ? (
             <NoActiveRound />
+          ) : isError && beerCounts.length === 0 ? (
+            <RoundLoadError
+              drinkMode={activeEvent.drink_mode}
+              onRetry={refresh}
+            />
           ) : shownView === "timeline" ? (
             <RankingTimeline
               eventId={activeEvent.id}

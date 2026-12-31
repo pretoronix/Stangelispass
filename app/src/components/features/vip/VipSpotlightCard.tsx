@@ -308,7 +308,7 @@ export function VipSpotlightCard({
                 </View>
               )}
 
-              {quotesError ? (
+              {quotesError && visibleQuotes.length === 0 ? (
                 <View style={styles.quoteErrorBox}>
                   <Text style={styles.noQuotesText}>{quotesError}</Text>
                   <Button

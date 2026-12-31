@@ -9,6 +9,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { borderRadius, colors, spacing, typography } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
+import { RoundLoadError } from "@/components/home/RoundLoadError";
 import { labels } from "@/ui/labels";
 import {
   getDrinkMode,
@@ -48,6 +49,8 @@ type HomeHeaderProps = {
   leaderLead: number;
   totalBeers: number;
   totalBill: number;
+  /** Set when the drinks could not be loaded and there are none to show. */
+  onRetryLoad?: () => void;
 };
 
 export function HomeHeader({
@@ -74,6 +77,7 @@ export function HomeHeader({
   leaderLead,
   totalBeers,
   totalBill,
+  onRetryLoad,
 }: HomeHeaderProps) {
   const eventTemplate = getEventTemplate(activeEvent?.event_template);
   const drinkMode = getDrinkMode(activeEvent?.drink_mode);
@@ -335,20 +339,31 @@ export function HomeHeader({
         </View>
       )}
 
-      <View style={styles.statsContainer}>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>{drinkMode.totalLabel}</Text>
-          <Text style={[styles.statValue, { color: eventAccent.primary }]}>
-            {totalBeers}
-          </Text>
+      {onRetryLoad ? (
+        <RoundLoadError
+          drinkMode={activeEvent?.drink_mode}
+          onRetry={onRetryLoad}
+        />
+      ) : (
+        <View style={styles.statsContainer}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>{drinkMode.totalLabel}</Text>
+            <Text style={[styles.statValue, { color: eventAccent.primary }]}>
+              {totalBeers}
+            </Text>
+          </View>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Total Bill</Text>
+            <Text
+              style={styles.statValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {totalBill.toFixed(2)} CHF
+            </Text>
+          </View>
         </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Total Bill</Text>
-          <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-            {totalBill.toFixed(2)} CHF
-          </Text>
-        </View>
-      </View>
+      )}
     </View>
   );
 }

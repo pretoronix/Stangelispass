@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   ScrollView,
@@ -78,6 +78,7 @@ export default function HomeScreen() {
     leaderLead,
     gameStatsAvailable,
     loading,
+    isError,
     refreshing,
     refresh,
     pullToRefresh,
@@ -97,6 +98,22 @@ export default function HomeScreen() {
   const [showPolls, setShowPolls] = useState(false);
   const [showMoments, setShowMoments] = useState(false);
   const [showRoundBill, setShowRoundBill] = useState(false);
+
+  // "local" stands in while the server cannot be reached; the round is the same.
+  const [roundId, setRoundId] = useState(activeEvent?.id);
+  if (activeEvent?.id !== "local" && activeEvent?.id !== roundId) {
+    setRoundId(activeEvent?.id);
+  }
+
+  // They belong to one round and must not open again for the next one.
+  useEffect(() => {
+    setShowInvite(false);
+    setShowBroadcast(false);
+    setShowPolls(false);
+    setShowMoments(false);
+    setShowRoundBill(false);
+  }, [roundId]);
+
   const [recapSnapshot, setRecapSnapshot] = useState<{
     eventName?: string;
     vipName?: string | null;
@@ -382,11 +399,18 @@ export default function HomeScreen() {
             leaderLead={leaderLead}
             totalBeers={totalBeers}
             totalBill={totalBill}
+            onRetryLoad={
+              activeEvent && isError && beerCounts.length === 0
+                ? refresh
+                : undefined
+            }
           />
         </ErrorBoundary>
         {!!activeEvent && (
           <ErrorBoundary name="vip_spotlight">
             <VipSpotlightCard
+              // The quotes and drafts of another round must not remain.
+              key={roundId}
               eventId={activeEvent.id}
               currentUserId={currentUser?.id}
               canManageEvent={eventPermissions.canManageEvent}

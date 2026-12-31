@@ -151,6 +151,23 @@ describe("RankingScreen", () => {
     expect(mockData.pullToRefresh).toHaveBeenCalledWith(round);
   });
 
+  it("offers a retry when the drinks could not be loaded", async () => {
+    mockApp.activeEvent.drink_mode = "cocktails";
+    Object.assign(mockData, { isError: true, beerCounts: [] });
+    await render(<RankingScreen />);
+    expect(screen.getByText("Could not load the cocktails.")).toBeTruthy();
+    expect(screen.queryByText("No cocktails logged yet!")).toBeNull();
+    await fireEvent.press(screen.getByTestId("round.load_retry"));
+    expect(mockData.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the loaded ranking when loading it again fails", async () => {
+    mockData.isError = true;
+    await render(<RankingScreen />);
+    expect(screen.getByText("Alice")).toBeTruthy();
+    expect(screen.queryByTestId("round.load_retry")).toBeNull();
+  });
+
   it("shows the empty state of a round without entries", async () => {
     mockData.beerCounts = [];
     await render(<RankingScreen />);

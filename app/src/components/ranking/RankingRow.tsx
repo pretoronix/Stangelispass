@@ -10,7 +10,7 @@ import {
   type PersonRankingDetails,
 } from "@/utils/rankingCharts";
 
-const MEDAL_COLORS = ["#FFD700", "#C0C0C0", "#CD7F32"];
+export const MEDAL_COLORS = ["#FFD700", "#C0C0C0", "#CD7F32"];
 
 interface RankingRowProps {
   person: UserBeerCount;
