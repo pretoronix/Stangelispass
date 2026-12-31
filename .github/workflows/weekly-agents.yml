@@ -43,12 +43,17 @@ jobs:
         run: |
           npm install --no-save tsx typescript js-yaml ajv ajv-formats glob
 
+      - name: Test the roadmap sync
+        run: node --test agents/lib/__tests__/roadmap-sync.test.mjs
+
       - name: Run code quality analysis
+        id: quality
         run: |
           npm run quality:report
         continue-on-error: true
 
       - name: Run swarm roadmap analysis
+        id: roadmap
         run: |
           if [ "${{ github.event.inputs.apply_changes }}" = "false" ]; then
             npm run swarm:roadmap
@@ -58,6 +63,7 @@ jobs:
         continue-on-error: true
 
       - name: Run swarm feature brainstorm
+        id: brainstorm
         run: |
           if [ "${{ github.event.inputs.apply_changes }}" = "false" ]; then
             npm run swarm:brainstorm
@@ -69,29 +75,26 @@ jobs:
       - name: Generate weekly report
         run: |
           mkdir -p agents/reports
-          cat > agents/reports/weekly-summary.md << 'EOF'
+          if git diff --quiet -- docs/planning/strategy/feature_roadmap.md; then
+            roadmap_change="No change to the roadmap."
+          else
+            roadmap_change="New proposals were added to the roadmap, see its Swarm Sync Log."
+          fi
+          cat > agents/reports/weekly-summary.md << EOF
           # Weekly Agent Report
-          
+
           **Generated**: $(date -u +"%Y-%m-%d %H:%M UTC")
-          **Workflow**: Weekly Automation
-          
-          ## Agents Executed
-          
-          ### 1. Code Quality Guardian
-          - ✅ Quality analysis complete
-          - See `agents/agent.log` for details
-          
-          ### 2. Swarm Roadmap Analyzer
-          - ✅ Roadmap synchronized with codebase
-          - See `docs/planning/strategy/feature_roadmap.md` for updates
-          
-          ### 3. Swarm Feature Brainstorm
-          - ✅ New feature proposals generated
-          - See "Swarm Feature Backlog" in roadmap
-          
-          ## Next Steps
-          
-          Review the Swarm Sync Log in `feature_roadmap.md` to see what was approved and applied.
+
+          | Step | Result |
+          |------|--------|
+          | Code quality analysis | ${{ steps.quality.outcome }} |
+          | Roadmap analysis | ${{ steps.roadmap.outcome }} |
+          | Feature brainstorm | ${{ steps.brainstorm.outcome }} |
+
+          $roadmap_change
+
+          Details of the quality analysis are in the artifact weekly-quality-report,
+          those of the other steps in the log of this run.
           EOF
 
       - name: Commit agent changes
@@ -99,7 +102,8 @@ jobs:
         run: |
           git config --local user.email "agents@stangelispass.app"
           git config --local user.name "Swarm Agent System"
-          git add -A
+          # The summary is an artifact; its date alone is no reason for a commit.
+          git add -A -- . ':!agents/reports'
           if ! git diff --staged --quiet; then
             git commit -m "chore: weekly agent sync (roadmap + brainstorm) [skip ci]"
             git push

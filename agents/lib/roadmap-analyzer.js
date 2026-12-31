@@ -102,7 +102,9 @@ export class RoadmapAnalyzer {
      * Extract content of a section
      */
     extractSectionContent(content, startIndex) {
-        const nextHeaderIndex = content.indexOf('\n## ', startIndex + 1);
+        // A "### Phase" inside a "## " section is a section of its own.
+        const offset = content.slice(startIndex + 1).search(/\n(?:## |### .*Phase\s+\d)/);
+        const nextHeaderIndex = offset === -1 ? -1 : startIndex + 1 + offset;
         if (nextHeaderIndex === -1) {
             return content.substring(startIndex);
         }

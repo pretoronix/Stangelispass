@@ -1080,75 +1080,47 @@ export class SwarmOrchestrator {
       return;
     }
 
-    // Safe write: record what was applied without trying to rewrite roadmap structure.
-    // This makes --no-dry-run tangible while keeping changes low-risk.
-    if (approvedProposals.length === 0) {
-      execution.changes_applied = [];
+    const roadmapFile = path.join(this.projectRoot, 'docs/planning/strategy/feature_roadmap.md');
+    let content = await fs.readFile(roadmapFile, 'utf-8');
+
+    // Only new ideas are written. A status change is left to a person, so it must
+    // not be logged as applied.
+    const existingLower = content.toLowerCase();
+    const added = approvedProposals.filter(
+      p => p.type === 'feature_addition' && !existingLower.includes(p.title.toLowerCase())
+    );
+    const manual = approvedProposals.filter(p => p.type !== 'feature_addition');
+    if (manual.length > 0) {
+      logger.info(`Not applied, please check by hand: ${manual.map(p => p.title).join('; ')}`);
+    }
+    execution.changes_applied = added.map(p => p.title);
+
+    if (added.length === 0) {
+      logger.info('No new roadmap changes to apply');
       return;
     }
 
-    const roadmapFile = path.join(this.projectRoot, 'docs/planning/strategy/feature_roadmap.md');
     const logHeader = '## 🤖 Swarm Sync Log';
-    const date = new Date().toISOString().slice(0, 10);
-
-    let content = await fs.readFile(roadmapFile, 'utf-8');
+    const backlogHeader = '## 🧠 Swarm Feature Backlog (Proposed)';
     if (!content.includes(logHeader)) {
       content += `\n\n---\n\n${logHeader}\n`;
     }
-
-    const backlogHeader = '## 🧠 Swarm Feature Backlog (Proposed)';
-    const approvedFeatureProposals = approvedProposals.filter(p => p.type === 'feature_addition');
-    let changed = false;
-
-    if (approvedFeatureProposals.length > 0) {
+    if (!content.includes(backlogHeader)) {
       const logIdx = content.indexOf(logHeader);
-      if (!content.includes(backlogHeader)) {
-        const section = `\n\n---\n\n${backlogHeader}\n`;
-        content = logIdx !== -1
-          ? content.slice(0, logIdx) + section + content.slice(logIdx)
-          : content + section;
-        changed = true;
-      }
-
-      const headerIdx = content.indexOf(backlogHeader);
-      const insertAt = content.indexOf('\n', headerIdx + backlogHeader.length) + 1;
-      const existingLower = content.toLowerCase();
-      const newLines = approvedFeatureProposals
-        .filter(p => !existingLower.includes(p.title.toLowerCase()))
-        .map(p => `- [ ] ${p.title} — ${p.rationale}`)
-        .join('\n');
-
-      if (newLines) {
-        content = content.slice(0, insertAt) + `${newLines}\n` + content.slice(insertAt);
-        changed = true;
-      }
+      content = content.slice(0, logIdx) + `\n\n---\n\n${backlogHeader}\n` + content.slice(logIdx);
     }
 
-    const lines = approvedProposals.map(p => `  - ${p.title}`).join('\n');
-    const todayMarker = `\n- ${date}: Applied`;
+    const headerIdx = content.indexOf(backlogHeader);
+    const insertAt = content.indexOf('\n', headerIdx + backlogHeader.length) + 1;
+    const newLines = added.map(p => `- [ ] ${p.title} — ${p.rationale}\n`).join('');
+    content = content.slice(0, insertAt) + newLines + content.slice(insertAt);
 
-    let alreadyLogged = false;
-    const start = content.indexOf(todayMarker);
-    if (start !== -1) {
-      const end = content.indexOf('\n- ', start + todayMarker.length);
-      const todayBlock = content.slice(start, end === -1 ? undefined : end);
-      alreadyLogged = approvedProposals.every(p => todayBlock.includes(`  - ${p.title}`));
-    }
-
-    if (!alreadyLogged) {
-      content += `\n- ${date}: Applied ${approvedProposals.length} swarm-approved roadmap suggestions\n${lines}\n`;
-      changed = true;
-    }
-
-    if (!changed) {
-      logger.info('No new roadmap changes to apply');
-      execution.changes_applied = approvedProposals.map(p => p.title);
-      return;
-    }
+    const date = new Date().toISOString().slice(0, 10);
+    const proposals = added.length === 1 ? 'proposal' : 'proposals';
+    const lines = added.map(p => `  - ${p.title}`).join('\n');
+    content += `\n- ${date}: Added ${added.length} ${proposals} to the backlog\n${lines}\n`;
 
     await fs.writeFile(roadmapFile, content, 'utf-8');
-
-    execution.changes_applied = approvedProposals.map(p => p.title);
   }
 
   /**
