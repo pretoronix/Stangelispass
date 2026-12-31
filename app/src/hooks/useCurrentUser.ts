@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   onlineManager,
+  queryOptions,
   useQuery,
   useMutation,
   useQueryClient,
@@ -187,18 +188,21 @@ function useSyncCurrentUserFromList(userId: string | undefined) {
   ]);
 }
 
+/** Every reader of ["currentUser"] needs these: the last one loads for all. */
+export const currentUserQueryOptions = queryOptions({
+  queryKey: QUERY_KEY,
+  queryFn: loadSavedUser,
+  networkMode: "always", // Local storage only
+  staleTime: Infinity, // The current user selection is manual/stable
+});
+
 /**
  * Hook to manage current user persistence via React Query
  */
 export function useCurrentUser() {
   const queryClient = useQueryClient();
 
-  const userQuery = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: loadSavedUser,
-    networkMode: "always", // Local storage only
-    staleTime: Infinity, // The current user selection is manual/stable
-  });
+  const userQuery = useQuery(currentUserQueryOptions);
 
   useSyncCurrentUserFromList(userQuery.data?.id);
 

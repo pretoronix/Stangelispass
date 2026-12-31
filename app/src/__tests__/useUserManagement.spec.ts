@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import { useUserManagement } from "@/hooks/settings/useUserManagement";
+import { deleteAccount } from "@/services/account";
 import { updateUser } from "@/services/supabase";
 
 /**
@@ -214,5 +215,50 @@ describe("useUserManagement.handleUpdateUserField", () => {
       gender: "female",
       weight_kg: 70,
     });
+  });
+});
+
+describe("useUserManagement: a profile selection still being checked", () => {
+  const previous = { id: "p0", name: "Vreni" };
+  const press = (text: string) =>
+    act(async () =>
+      (Alert.alert as jest.Mock).mock.calls
+        .at(-1)[2]
+        .find((b: any) => b.text === text)
+        .onPress(),
+    );
+  const selectSlowly = async () => {
+    let answer: (claim: any) => void = () => {};
+    mockClaim.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const { result, setCurrentUser } = await setup(previous);
+    let selecting = Promise.resolve();
+    await act(async () => {
+      selecting = result.current.handleSelectUser(user);
+    });
+    const finish = () =>
+      act(async () => {
+        answer({ ok: true });
+        await selecting;
+      });
+    return { result, setCurrentUser, finish };
+  };
+
+  test("does not sign in again after a sign-out", async () => {
+    const { result, setCurrentUser, finish } = await selectSlowly();
+    await act(async () => result.current.handleLogout());
+    await finish();
+    expect(setCurrentUser.mock.calls).toEqual([[null]]);
+    expect(mockRegisterPush).not.toHaveBeenCalled();
+  });
+
+  test("does not sign in again after deleting the account", async () => {
+    (deleteAccount as jest.Mock).mockResolvedValueOnce({ ok: true });
+    const { result, setCurrentUser, finish } = await selectSlowly();
+    await act(async () => result.current.handleDeleteAccount());
+    await press("Continue");
+    await press("Delete Permanently");
+    await finish();
+    expect(setCurrentUser.mock.calls).toEqual([[null]]);
+    expect(mockRegisterPush).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { onlineManager, QueryObserver } from "@tanstack/react-query";
 import { queryClient } from "@/providers/QueryProvider";
 import {
   getCacheStats,
@@ -109,11 +110,64 @@ describe("Cache Persistence", () => {
   });
 
   it("clearCache rethrows and reports on failure", async () => {
-    jest.spyOn(queryClient, "clear").mockImplementation(() => {
-      throw "boom";
-    });
+    (AsyncStorage.removeItem as jest.Mock).mockRejectedValueOnce("boom");
 
     await expect(clearCache()).rejects.toBeTruthy();
     expect(reportError).toHaveBeenCalled();
+  });
+
+  describe("clearCache with screens on display", () => {
+    let server: number;
+    const load = jest.fn(async () => server);
+    const shown = jest.fn();
+    let stop: () => void;
+
+    beforeEach(async () => {
+      queryClient.clear();
+      server = 1;
+      const observer = new QueryObserver(queryClient, {
+        queryKey: ["beer-counts", "e1"],
+        queryFn: load,
+        staleTime: Infinity,
+      });
+      stop = observer.subscribe(({ data }) => shown(data));
+      await settle();
+      expect(shown).toHaveBeenLastCalledWith(1);
+    });
+    afterEach(() => {
+      stop();
+      onlineManager.setOnline(true);
+      queryClient.clear();
+    });
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+    it("loads them again and keeps them up to date", async () => {
+      server = 2;
+      await clearCache();
+      await settle();
+      expect(shown).toHaveBeenLastCalledWith(2);
+
+      // What a live update does.
+      server = 3;
+      await queryClient.invalidateQueries({ queryKey: ["beer-counts"] });
+      await settle();
+      expect(shown).toHaveBeenLastCalledWith(3);
+    });
+
+    it("forgets what no screen shows, but not who is signed in", async () => {
+      queryClient.setQueryData(["beers", "e0"], []);
+      queryClient.setQueryData(["currentUser"], { id: "u1" });
+      await clearCache();
+      expect(queryClient.getQueryData(["beers", "e0"])).toBeUndefined();
+      expect(queryClient.getQueryData(["currentUser"])).toEqual({ id: "u1" });
+    });
+
+    it("neither waits for a connection nor empties the screens without one", async () => {
+      onlineManager.setOnline(false);
+      await clearCache();
+      expect(AsyncStorage.removeItem).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(["beer-counts", "e1"])).toBe(1);
+    });
   });
 });

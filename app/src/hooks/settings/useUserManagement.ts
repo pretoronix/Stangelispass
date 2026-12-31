@@ -1,13 +1,13 @@
 import { useState, useCallback, useContext, useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { QueryClientContext } from "@tanstack/react-query";
+import { QueryClientContext, type Query } from "@tanstack/react-query";
 import { User, addUser, updateUser } from "@/services/supabase";
 import {
   queryClient as defaultQueryClient,
   QUERY_CACHE_KEY,
 } from "@/providers/QueryProvider";
-import { OFFLINE_QUEUE_KEY } from "@/hooks/useOfflineMutations";
+import { updateOfflineQueue } from "@/hooks/useOfflineMutations";
 import {
   registerForPushNotificationsAsync,
   unregisterDeviceForProfile,
@@ -163,6 +163,8 @@ export const useUserManagement = ({
   }, [currentUser, newUserName, setCurrentUser, refreshUsers]);
 
   const handleLogout = useCallback(() => {
+    // A selection still being checked must not sign in again.
+    selectionGenRef.current++;
     playHapticImpact();
     if (currentUser) void unregisterDeviceForProfile(currentUser.id);
     setCurrentUser(null);
@@ -182,6 +184,7 @@ export const useUserManagement = ({
     }
 
     const runDeletion = async () => {
+      selectionGenRef.current++;
       setDeletingAccount(true);
       try {
         const result = await deleteAccount(currentUser.id);
@@ -197,36 +200,27 @@ export const useUserManagement = ({
         }
 
         const deletedUserId = currentUser.id;
-        // Clear user-scoped caches, persisted cache snapshot, and queued offline
-        // mutations referencing the deleted profile.
-        queryClient.removeQueries({ queryKey: ["currentUser"] });
-        queryClient.removeQueries({ queryKey: ["moderation"] });
-        queryClient.removeQueries({ queryKey: ["beers", "user", deletedUserId] });
-        queryClient.removeQueries({ queryKey: ["achievements", deletedUserId] });
+        await updateOfflineQueue((queue) =>
+          queue
+            .filter((m) => m.data?.userId !== deletedUserId)
+            // Drinks logged for others stay, as their own: the server refuses
+            // those of a logger who no longer exists.
+            .map((m) =>
+              m.data?.addedBy === deletedUserId
+                ? { ...m, data: { ...m.data, addedBy: m.data.userId } }
+                : m,
+            ),
+        );
+        // Rounds and lists contain the deleted profile too, so everything goes.
+        // What is on display loads again; removing it would cut it off.
+        const isLoadedData = (query: Query) =>
+          query.queryKey[0] !== "currentUser";
+        queryClient.removeQueries({
+          predicate: (query) =>
+            isLoadedData(query) && query.getObserversCount() === 0,
+        });
+        void queryClient.resetQueries({ predicate: isLoadedData });
         await AsyncStorage.removeItem(QUERY_CACHE_KEY).catch(() => undefined);
-        try {
-          const rawQueue = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-          if (rawQueue) {
-            const parsed: unknown = JSON.parse(rawQueue);
-            if (Array.isArray(parsed)) {
-              const filtered = parsed.filter(
-                (m: any) =>
-                  m?.data?.userId !== deletedUserId &&
-                  m?.data?.addedBy !== deletedUserId,
-              );
-              if (filtered.length === 0) {
-                await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
-              } else {
-                await AsyncStorage.setItem(
-                  OFFLINE_QUEUE_KEY,
-                  JSON.stringify(filtered),
-                );
-              }
-            }
-          }
-        } catch {
-          // Non-fatal: continue clearing local user state.
-        }
 
         // Lokalen Zustand zurücksetzen: `setCurrentUser(null)` löscht auch den
         // im SecureStore gespeicherten Profil-Eintrag (siehe useCurrentUser).

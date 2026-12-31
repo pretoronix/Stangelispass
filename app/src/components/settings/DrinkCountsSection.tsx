@@ -29,8 +29,7 @@ export const DrinkCountsSection: React.FC<DrinkCountsSectionProps> = ({
   const beersQuery = useBeersQuery(eventId);
   const removal = useRemoveBeer();
   const drink = getDrinkMode(drinkMode);
-  // Without a connection a removal waits; the others need not wait for it.
-  const isRemoving = removal.isPending && !removal.isPaused;
+  const isRemoving = removal.isPending;
 
   // By name, so that lines stay where they are while counts change.
   const people = (countsQuery.data ?? [])

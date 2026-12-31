@@ -63,6 +63,57 @@ const withBeerId = (item: OfflineMutation): OfflineMutation =>
     ? { ...item, data: { ...item.data, beerId: createUuid() } }
     : item;
 
+const newMutationId = () => `${Date.now()}-${Math.random()}`;
+
+type QueueUpdater = (queue: OfflineMutation[]) => OfflineMutation[];
+
+/** The queue the app root holds in memory. It overwrites the one on the phone. */
+let mountedQueue: {
+  get: () => OfflineMutation[];
+  update: (updater: QueueUpdater) => Promise<void>;
+} | null = null;
+
+/** Changes the queue from outside the app root, in memory and on the phone. */
+export async function updateOfflineQueue(updater: QueueUpdater) {
+  if (mountedQueue) return mountedQueue.update(updater);
+  try {
+    const stored = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    const next = updater(Array.isArray(parsed) ? parsed.filter(Boolean) : []);
+    if (next.length === 0) {
+      await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
+    } else {
+      await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(next));
+    }
+  } catch (error) {
+    reportError(new Error("Failed to update offline queue"), {
+      scope: "useOfflineMutations",
+      action: "update_queue",
+      metadata: { cause: messageOf(error) },
+    });
+  }
+}
+
+/** True while adding or removing this drink is still waiting to be sent. */
+export const isBeerQueued = (beerId: string): boolean =>
+  !!mountedQueue?.get().some((m) => m.data?.beerId === beerId);
+
+/**
+ * Removes a drink with the queue. Whatever waits for it goes: sent later, the
+ * drink would be back. It is removed all the same, as an earlier try may have
+ * reached the server.
+ */
+export const queueBeerRemoval = (beerId: string): Promise<void> =>
+  updateOfflineQueue((queue) => [
+    ...queue.filter((m) => m.data?.beerId !== beerId),
+    {
+      id: newMutationId(),
+      type: "removeBeer",
+      data: { beerId },
+      timestamp: Date.now(),
+    },
+  ]);
+
 export function useOfflineMutations() {
   const [queue, setQueue] = useState<OfflineMutation[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -143,17 +194,8 @@ export function useOfflineMutations() {
     }
   }, [enqueuePersist]);
 
-  // Load queue from storage on mount
-  useEffect(() => {
-    mountedRef.current = true;
-    void loadQueue();
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [loadQueue]);
-
   const persistQueue = useCallback(
-    (updater: (prev: OfflineMutation[]) => OfflineMutation[]) => {
+    (updater: QueueUpdater) => {
       const next = updater(queueRef.current);
       queueRef.current = next;
       if (mountedRef.current) {
@@ -168,11 +210,29 @@ export function useOfflineMutations() {
     [enqueuePersist],
   );
 
+  // Load queue from storage on mount
+  useEffect(() => {
+    mountedRef.current = true;
+    const loaded = loadQueue();
+    const handle = {
+      get: () => queueRef.current,
+      update: async (updater: QueueUpdater) => {
+        await loaded;
+        await persistQueue(updater);
+      },
+    };
+    mountedQueue = handle;
+    return () => {
+      mountedRef.current = false;
+      if (mountedQueue === handle) mountedQueue = null;
+    };
+  }, [loadQueue, persistQueue]);
+
   const addToQueue = useCallback(
     async (mutation: Omit<OfflineMutation, "id" | "timestamp">) => {
       const newMutation: OfflineMutation = {
         ...mutation,
-        id: `${Date.now()}-${Math.random()}`,
+        id: newMutationId(),
         timestamp: Date.now(),
       };
 
@@ -223,7 +283,10 @@ export function useOfflineMutations() {
       setIsProcessing(true);
 
       try {
-        for (const mutation of readyMutations) {
+        for (const { id } of readyMutations) {
+          // It may have been dropped or changed during the tries before.
+          const mutation = queueRef.current.find((m) => m.id === id);
+          if (!mutation) continue;
           try {
             await executor(mutation);
             // Remove from queue on success

@@ -106,13 +106,12 @@ export function useAddComment() {
         } else {
           queryClient.setQueryData(queryKey, data);
         }
-        // The comment may have been stored although the answer is missing.
-        if (isTimeoutError(error)) queryClient.invalidateQueries({ queryKey });
       }
     },
 
-    onSuccess: (data, variables) => {
-      // Invalidate to get real data with user info
+    // Also after an error: the comment may have been stored although the answer
+    // is missing, and `onMutate` cancelled the request for those of others.
+    onSettled: (_data, _error, variables) => {
       queryClient.invalidateQueries({
         queryKey: COMMENT_QUERY_KEYS.byBeer(variables.beer_id),
       });
@@ -213,8 +212,8 @@ export function useDeleteComment() {
       }
     },
 
-    onSuccess: () => {
-      // Invalidate to sync with server
+    // Also after an error: `onMutate` cancelled the request for new comments.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: COMMENT_QUERY_KEYS.all });
     },
   });

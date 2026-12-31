@@ -30,6 +30,16 @@ export function useProfileData(
   const mountedRef = useRef(true);
   const requestGenRef = useRef(0);
 
+  // During the render: the data of the previous person must never be shown.
+  const [ownerId, setOwnerId] = useState(currentUser?.id);
+  if (ownerId !== currentUser?.id) {
+    setOwnerId(currentUser?.id);
+    setBeers([]);
+    setRoundBeers([]);
+    setAchievements([]);
+    setLoading(true);
+  }
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
