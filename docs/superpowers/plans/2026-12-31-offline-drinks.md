@@ -39,13 +39,13 @@ the round and its people. One migration lets the server accept a checked time.
 - Produces: `INSERT INTO beers (..., created_at)` keeps a time in the past for the owner of the profile and for
   organizers; `event_game_stats.last_beer_at` is the newest `created_at`.
 
-- [ ] Write the pgTAP suite with a round that started 3 days ago: own drink 2 days ago is kept; organizer for a member
+- [x] Write the pgTAP suite with a round that started 3 days ago: own drink 2 days ago is kept; organizer for a member
   is kept; future, missing, no round and by stamp become `now()`; before the start becomes the start; a second drink
   for the same stamp is refused with `42501`; `last_beer_at` stays at the newest after a late drink and after a delete.
-- [ ] Run `app/scripts/db-test-local.sh`: the new suite fails, the other 16 pass.
-- [ ] Redefine `beers_server_created_at()` (from `20261224000100`), `update_event_game_stats()` and
+- [x] Run `app/scripts/db-test-local.sh`: the new suite fails, the other 16 pass.
+- [x] Redefine `beers_server_created_at()` (from `20261224000100`), `update_event_game_stats()` and
   `recompute_event_game_stats(UUID)` (from `20261226000100`, only `last_beer_at` changes to `GREATEST`).
-- [ ] Run it again: 17 of 17 pass. Commit.
+- [x] Run it again: 17 of 17 pass. Commit.
 
 ### Task 2: The app sends the time
 
@@ -59,9 +59,9 @@ the round and its people. One migration lets the server accept a checked time.
 - Produces: `addBeer(userId, addedBy, eventId, beerId?, loggedAt?: string)` inserts `created_at` only when given;
   `loggedAtOf(mutation: OfflineMutation): string | undefined`, ISO time, `undefined` when unreadable.
 
-- [ ] Failing tests: `addBeer` inserts the given time; the processor passes the time of the queued drink, and none when
+- [x] Failing tests: `addBeer` inserts the given time; the processor passes the time of the queued drink, and none when
   it is unreadable; a drink queued one hour ago counts 0.09‰ instead of 0.24‰ (80 kg, male).
-- [ ] Implement, run the three files, commit.
+- [x] Implement, run the three files, commit.
 
 ### Task 3: A weak signal keeps the drink
 
@@ -72,22 +72,25 @@ the round and its people. One migration lets the server accept a checked time.
 **Interfaces:**
 - Consumes: `addOfflineMutation({ type: "addBeer", data: { userId, addedBy, eventId, beerId } })`.
 
-- [ ] Failing tests: for a lost connection, a timeout, an error page and a missing sign-in the drink is queued under the
+- [x] Failing tests: for a lost connection, a timeout, an error page and a missing sign-in the drink is queued under the
   id that was sent, the person is deselected and the alert is titled `Saved on This Phone`. A refusal (`42501`) and
   other errors queue nothing.
-- [ ] Implement; the ref that remembered an unconfirmed drink for the next tap is no longer needed. Run, commit.
+- [x] Implement; the ref that remembered an unconfirmed drink for the next tap and the `Already Saved` alert are no
+  longer needed. Run, commit.
 
 ### Task 4: The phone remembers the round
 
 **Files:**
-- Modify: `app/src/providers/QueryProvider.tsx`
-- Test: `app/src/__tests__/QueryProvider.spec.tsx`
+- Create: `app/src/utils/roundQueryKeys.ts` (list moved from `useAppProviderState.ts`)
+- Modify: `app/src/providers/QueryProvider.tsx`, `app/src/providers/useAppProviderState.ts`
+- Test: `app/src/__tests__/QueryProvider.spec.tsx`, `app/src/__tests__/rememberedRound.spec.tsx`
 
-- [ ] Failing tests: `maxAge` and the client's `gcTime` are 7 days; a query whose last refresh failed is still saved with
-  its data and restored as usable; one that never loaded is not saved.
-- [ ] Implement, run, commit.
+- [x] Failing tests with the real cache library: the people are there 3 days later without a connection, and after a
+  failed refresh and a restart; 8 days later they are gone. Only the queries for the round and its people are saved
+  after a failed refresh: the alcohol estimate relies on knowing that its drinks are not up to date.
+- [x] Implement, run, commit.
 
 ### Task 5: Check everything
 
-- [ ] In parallel: Jest, `npx tsc --noEmit`, `npx eslint .`, coverage ratchet, database tests.
+- [x] In parallel: Jest, `npx tsc --noEmit`, `npx eslint .`, coverage ratchet, database tests.
 - [ ] Read the whole diff once more against the spec, then push and open a draft pull request.

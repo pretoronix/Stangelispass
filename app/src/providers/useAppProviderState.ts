@@ -11,6 +11,7 @@ import {
 } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 import { assertSupabaseConfigured } from "@/utils/preflight";
+import { ROUND_QUERIES } from "@/utils/roundQueryKeys";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useUsers as useUsersQuery } from "@/hooks/useUsersQuery";
 import {
@@ -45,14 +46,6 @@ const buildPermissions = (
   if (missingTable) return getPermissionsForRole(null, !!user.is_admin);
   return getPermissionsForRole(currentRole, !!user.is_admin);
 };
-
-/** Everything that depends on who is in which round. */
-const MEMBERSHIP_QUERY_KEYS = [
-  ["active-event"],
-  ["users"],
-  ["event-membership"],
-  ["event-members"],
-];
 
 type PendingStart = {
   userId: string;
@@ -127,8 +120,8 @@ export const useAppProviderState = (): AppContextType => {
 
   const refreshMemberships = useCallback(async () => {
     await Promise.all(
-      MEMBERSHIP_QUERY_KEYS.map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+      ROUND_QUERIES.map((name) =>
+        queryClient.invalidateQueries({ queryKey: [name] }),
       ),
     );
   }, [queryClient]);
