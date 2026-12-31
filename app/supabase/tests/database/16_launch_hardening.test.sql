@@ -71,7 +71,7 @@ SELECT set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-4000-8000-0000000
 INSERT INTO public.beers (id, user_id, event_id, added_by, created_at) VALUES
   ('f0000000-0000-4000-8000-000000000091', 'b0000000-0000-4000-8000-0000000000b1', 'e0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-0000000000b1', '2000-01-01 00:00+00');
 SELECT is((SELECT created_at FROM public.beers WHERE id = 'f0000000-0000-4000-8000-000000000091'),
-  now(), 'client-supplied beer timestamp is replaced with server time');
+  now(), 'a time before the start of the round is not accepted');
 
 UPDATE public.beer_stamps
    SET consumed_by = 'b0000000-0000-4000-8000-0000000000b1'
