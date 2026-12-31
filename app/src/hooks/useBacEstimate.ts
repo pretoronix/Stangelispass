@@ -1,4 +1,5 @@
 import { useBeersByUser } from "@/hooks/query";
+import { loggedAtOf } from "@/hooks/useOfflineMutations";
 import { useApp } from "@/providers/AppProvider";
 import { estimateBAC } from "@/services/safety";
 import type { User } from "@/services/supabase";
@@ -69,9 +70,8 @@ export function useBacEstimate(
             loggedAt: beer.created_at,
             drinkMode: drinkModes.get(beer.event_id),
           })),
-          // The server dates them when they sync, so they count from now.
           ...queued.map((mutation) => ({
-            loggedAt: new Date().toISOString(),
+            loggedAt: loggedAtOf(mutation) ?? new Date().toISOString(),
             drinkMode: drinkModes.get(mutation.data?.eventId),
           })),
         ]
