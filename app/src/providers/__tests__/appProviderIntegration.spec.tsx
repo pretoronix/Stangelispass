@@ -43,10 +43,6 @@ jest.mock("@/services/client", () => {
       if (has("insert")) {
         return { data: null, error: { code: "42501", message: "use start_round" } };
       }
-      if (has("update")) {
-        mockDb.event = null;
-        return { data: null, error: null };
-      }
       return { data: mockDb.event, error: null, count: 1 };
     }
     if (table === "event_memberships" && filter("event.is_active")) {
@@ -181,10 +177,14 @@ beforeEach(() => {
     roundsByRequest: {},
   });
   mockRpc.mockReset();
-  mockRpc.mockImplementation(async (name: string, params: any) => ({
-    data: name === "start_round" ? startRound(params) : null,
-    error: null,
-  }));
+  mockRpc.mockImplementation(async (name: string, params: any) => {
+    if (name === "start_round") return { data: startRound(params), error: null };
+    if (name === "close_round") {
+      mockDb.event = null;
+      return { data: { ok: true, closed: true }, error: null };
+    }
+    return { data: null, error: null };
+  });
   (enqueueNewRoundNotifications as jest.Mock).mockClear();
   (SecureStore.getItemAsync as jest.Mock).mockImplementation(async () => JSON.stringify(ann));
   (SecureStore.setItemAsync as jest.Mock).mockResolvedValue(undefined);
@@ -304,7 +304,7 @@ describe("app state", () => {
     const { result } = await boot();
     await waitFor(() => expect(result.current.eventPermissions.canCloseEvent).toBe(true));
     await act(async () => result.current.closeEvent());
-    expect(requests("events", "update")).toHaveLength(1);
+    expect(rpcCalls("close_round").map((c) => c[1])).toEqual([{ p_event_id: "e1" }]);
     expect(result.current.showRecap).toBe(true);
     await waitFor(() => expect(result.current.activeEvent).toBeNull());
   });

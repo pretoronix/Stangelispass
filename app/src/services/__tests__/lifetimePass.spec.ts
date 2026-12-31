@@ -3,7 +3,6 @@ import {
   listLifetimePassCodes,
   redeemLifetimePassCode,
 } from "@/services/lifetimePass";
-import { reportError } from "@/utils/logger";
 
 const mockRpc = jest.fn();
 jest.mock("@/services/client", () => ({
@@ -94,13 +93,13 @@ describe("services/lifetimePass", () => {
     await expect(redeemLifetimePassCode("x", "u1")).resolves.toMatchObject({
       reason: "codes_unavailable",
     });
-    mockRpc.mockResolvedValueOnce({ data: null, error: denied });
-    await expect(redeemLifetimePassCode("x", "u1")).resolves.toMatchObject({
-      reason: "redeem_failed",
-    });
-    expect(reportError).toHaveBeenCalledWith(denied, {
-      scope: "lifetime_pass",
-      action: "redeem",
-    });
+  });
+
+  it.each([
+    ["the server refuses the request", denied],
+    ["the connection is lost", { code: "", message: "Network request failed" }],
+  ])("throws instead of blaming the code when %s", async (_case, error) => {
+    mockRpc.mockResolvedValueOnce({ data: null, error });
+    await expect(redeemLifetimePassCode("x", "u1")).rejects.toBe(error);
   });
 });

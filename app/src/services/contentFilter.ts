@@ -78,6 +78,10 @@ const BLOCKED_STEMS = [
   "schwuchtel",
 ];
 
+// French "retard" (delay) follows one of these words: "en retard". Not "du",
+// which is German for "you". The server has the same rule.
+const BEFORE_FRENCH_RETARD = new Set(["en", "de", "le", "un", "au"]);
+
 const LEET: Record<string, string> = {
   "0": "o",
   "1": "i",
@@ -119,7 +123,8 @@ const variants = (token: string): string[] => [
   token.replace(/(.)\1{2,}/g, "$1"),
 ];
 
-const isBlocked = (token: string): boolean =>
+const isBlocked = (token: string, index: number, tokens: string[]): boolean =>
+  !(token === "retard" && BEFORE_FRENCH_RETARD.has(tokens[index - 1] ?? "")) &&
   variants(token).some(
     (v) =>
       BLOCKED_WORDS.has(v) || BLOCKED_STEMS.some((stem) => v.includes(stem)),

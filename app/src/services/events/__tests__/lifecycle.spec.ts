@@ -6,7 +6,6 @@ const mockEventsSelect = jest.fn();
 const mockEventsInsert = jest.fn();
 const mockEventsUpdate = jest.fn();
 
-const mockWallInsert = jest.fn();
 const mockRpc = jest.fn();
 let mockUiOnly = false;
 
@@ -40,31 +39,6 @@ jest.mock("../../client", () => {
             mockEventsUpdate(...args);
             return { eq: async () => ({ error: null }) };
           },
-        };
-      }
-
-      if (table === "beers") {
-        return {
-          select: () => ({
-            eq: async () => ({
-              data: [
-                { user_id: "u1" },
-                { user_id: "u2" },
-                { user_id: "u2" },
-                { user_id: "u2" },
-              ],
-              error: null,
-            }),
-          }),
-        };
-      }
-
-      if (table === "wall_of_fame") {
-        return {
-          insert: (...args: any[]) => (
-            mockWallInsert(...args),
-            Promise.resolve({ error: null })
-          ),
         };
       }
 
@@ -270,105 +244,67 @@ describe("services/events/lifecycle", () => {
     expect(mockEventsInsert).not.toHaveBeenCalled();
   });
 
-  it("closeEventInSupabase inserts wall_of_fame, tolerates snapshot errors, and updates event", async () => {
-    mockCreateLeaderEventSnapshot.mockRejectedValueOnce(new Error("snap"));
+  describe("closeEventInSupabase", () => {
+    const close = () =>
+      require("../lifecycle").closeEventInSupabase({ id: "e1" });
 
-    const { closeEventInSupabase } = require("../lifecycle");
-    await closeEventInSupabase({ id: "e1" });
+    it("lets the server crown the champion and close in one call", async () => {
+      const order: string[] = [];
+      mockCreateLeaderEventSnapshot.mockImplementationOnce(async () => {
+        order.push("snapshot");
+        return null;
+      });
+      mockRpc.mockImplementationOnce(async () => {
+        order.push("close");
+        return { data: { ok: true, closed: true }, error: null };
+      });
 
-    expect(mockWallInsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event_id: "e1",
-        winner_id: "u2",
-        total_stängeli: 3,
-      }),
-    );
-    expect(mockReportError).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({ action: "leader_snapshot" }),
-    );
-    expect(mockEventsUpdate).toHaveBeenCalled();
-  });
+      await expect(close()).resolves.toBeUndefined();
 
-  it("closeEventInSupabase skips duplicate wall_of_fame error and reports other errors", async () => {
-    const { supabase } = require("../../client");
-    const baseImpl = (supabase.from as jest.Mock).getMockImplementation();
-
-    (supabase.from as jest.Mock).mockImplementation((table: string) => {
-      if (table === "wall_of_fame") {
-        return {
-          insert: async () => ({ error: { code: "23505" } }),
-        };
-      }
-      return baseImpl?.(table);
+      expect(mockRpc.mock.calls).toEqual([
+        ["close_round", { p_event_id: "e1" }],
+      ]);
+      expect(order).toEqual(["snapshot", "close"]);
+      const { supabase } = require("../../client");
+      expect(supabase.from).not.toHaveBeenCalled();
     });
 
-    const { closeEventInSupabase } = require("../lifecycle");
-    await closeEventInSupabase({ id: "e1" });
-    expect(mockReportError).not.toHaveBeenCalled();
+    it("still closes when the leader snapshot fails", async () => {
+      mockCreateLeaderEventSnapshot.mockRejectedValueOnce(new Error("snap"));
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: true, closed: true },
+        error: null,
+      });
 
-    const dbError = { code: "500", message: "boom" };
-    (supabase.from as jest.Mock).mockImplementation((table: string) => {
-      if (table === "wall_of_fame") {
-        return {
-          insert: async () => ({ error: dbError }),
-        };
-      }
-      return baseImpl?.(table);
+      await close();
+
+      expect(mockReportError).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({ action: "leader_snapshot" }),
+      );
+      expect(mockRpc).toHaveBeenCalledTimes(1);
     });
 
-    await closeEventInSupabase({ id: "e1" });
-    expect(mockReportError).toHaveBeenCalledWith(
-      dbError,
-      expect.objectContaining({ action: "wall_of_fame_insert" }),
-    );
-  });
-
-  it("closeEventInSupabase paginates beer queries and breaks ties deterministically", async () => {
-    const { supabase } = require("../../client");
-    const page1 = Array.from({ length: 1000 }, (_, i) => ({
-      user_id: i < 500 ? "u_z" : "u_a",
-      created_at:
-        i === 499
-          ? "2026-12-20T22:00:00Z"
-          : i === 999
-            ? "2026-12-20T21:00:00Z"
-            : "2026-12-20T20:00:00Z",
-    }));
-    const page2 = [
-      { user_id: "u_tie1", created_at: "2026-12-20T21:00:00Z" },
-    ];
-    const range = jest
-      .fn()
-      .mockResolvedValueOnce({ data: page1, error: null })
-      .mockResolvedValueOnce({ data: page2, error: null });
-
-    const baseImpl = (supabase.from as jest.Mock).getMockImplementation();
-    (supabase.from as jest.Mock).mockImplementation((table: string) => {
-      if (table === "beers") {
-        return {
-          select: () => ({
-            eq: () => ({
-              order: () => ({
-                order: () => ({ range }),
-              }),
-            }),
-          }),
-        };
-      }
-      return baseImpl?.(table);
+    it("accepts a round that was already closed", async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: { ok: true, closed: false },
+        error: null,
+      });
+      await expect(close()).resolves.toBeUndefined();
     });
 
-    const { closeEventInSupabase } = require("../lifecycle");
-    await closeEventInSupabase({ id: "e1" });
+    it.each([
+      ["a refusal", { code: "42501", message: "denied" }],
+      ["a lost connection", { code: "", message: "Network request failed" }],
+      ["a missing function", { code: "PGRST202", message: "no function" }],
+    ])("throws on %s", async (_case, error) => {
+      mockRpc.mockResolvedValueOnce({ data: null, error });
+      await expect(close()).rejects.toBe(error);
+    });
 
-    expect(range).toHaveBeenNthCalledWith(1, 0, 999);
-    expect(range).toHaveBeenNthCalledWith(2, 1000, 1999);
-    // u_a and u_z both have 500 beers; u_a finished earlier (21:00 vs 22:00).
-    expect(mockWallInsert).toHaveBeenCalledWith({
-      event_id: "e1",
-      winner_id: "u_a",
-      total_stängeli: 500,
+    it("throws when the server does not confirm the close", async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+      await expect(close()).rejects.toThrow("not closed");
     });
   });
 });

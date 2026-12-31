@@ -201,6 +201,47 @@ describe("services/account deleteAccount", () => {
     );
   });
 
+  test("removes the photos named by the server, each one once", async () => {
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({
+        eq: jest.fn().mockResolvedValue({
+          data: [{ storage_path: "e1/a.jpg" }],
+          error: null,
+        }),
+      })),
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, moment_paths: ["e1/a.jpg", "e2/left-round.jpg"] },
+      error: null,
+    });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(mockStorageRemove.mock.calls).toEqual([
+      [["e1/a.jpg", "e2/left-round.jpg"]],
+    ]);
+  });
+
+  test("reports a failed photo lookup and still uses the server's list", async () => {
+    const { reportError } = require("@/utils/logger");
+    const lookupError = { code: "57014", message: "canceled" };
+    mockFrom.mockReturnValueOnce({
+      select: jest.fn(() => ({
+        eq: jest.fn().mockResolvedValue({ data: null, error: lookupError }),
+      })),
+    });
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: true, moment_paths: ["e1/a.jpg"] },
+      error: null,
+    });
+
+    await expect(deleteAccount("u1")).resolves.toEqual({ ok: true });
+    expect(reportError).toHaveBeenCalledWith(lookupError, {
+      scope: "account",
+      action: "collect_moments",
+    });
+    expect(mockStorageRemove).toHaveBeenCalledWith(["e1/a.jpg"]);
+  });
+
   test("still deletes account when moment storage cleanup throws", async () => {
     mockFrom.mockImplementationOnce(() => {
       throw new Error("missing table");

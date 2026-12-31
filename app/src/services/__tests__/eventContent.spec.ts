@@ -64,12 +64,12 @@ beforeEach(() => {
 });
 
 describe.each([
-  ["getEventMoments", getEventMoments, "event_moments", true],
-  ["getEventPolls", getEventPolls, "event_polls", true],
-  ["getVipQuotes", getVipQuotes, "event_vip_quotes", false],
-] as [string, (id: string) => Promise<unknown[]>, string, boolean][])(
+  ["getEventMoments", getEventMoments, "event_moments"],
+  ["getEventPolls", getEventPolls, "event_polls"],
+  ["getVipQuotes", getVipQuotes, "event_vip_quotes"],
+] as [string, (id: string) => Promise<unknown[]>, string][])(
   "%s",
-  (_name, load, table, rethrows) => {
+  (_name, load, table) => {
     it("reads only the given event, newest first", async () => {
       const query = respond({ data: [] });
       await expect(load("e1")).resolves.toEqual([]);
@@ -93,8 +93,7 @@ describe.each([
       await expect(load("e1")).resolves.toEqual([]);
       expect(reportError).not.toHaveBeenCalled();
       respond({ error: denied });
-      if (rethrows) await expect(load("e1")).rejects.toBe(denied);
-      else await expect(load("e1")).resolves.toEqual([]);
+      await expect(load("e1")).rejects.toBe(denied);
       expect(reportError).toHaveBeenCalledWith(
         denied,
         expect.objectContaining({ metadata: { eventId: "e1" } }),
@@ -146,6 +145,90 @@ describe("moments", () => {
     } finally {
       global.fetch = originalFetch;
     }
+  });
+
+  describe("when the server does not answer whether the moment was saved", () => {
+    const originalFetch = global.fetch;
+    const lost = { code: "", message: "TypeError: Network request failed" };
+    let photo = 0;
+    let post: () => ReturnType<typeof uploadEventMoment>;
+
+    beforeEach(() => {
+      global.fetch = jest.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(1),
+      })) as any;
+      mockUpload.mockResolvedValue({ error: null });
+      mockRemove.mockResolvedValue({ error: null });
+      const localUri = `file://lost-${++photo}`;
+      post = () => uploadEventMoment({ eventId: "e1", userId: "u1", localUri });
+      mockRpc.mockResolvedValueOnce({ data: null, error: lost });
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+    });
+    const uploadedPath = () => mockUpload.mock.calls[0][0];
+
+    it("succeeds and keeps the photo when the moment is there", async () => {
+      const query = respond({ data: { id: "m1" } });
+      const { moment, error } = await post();
+      expect(error).toBeUndefined();
+      expect(moment).toMatchObject({
+        id: "m1",
+        signed_url: expect.stringContaining("file://lost"),
+      });
+      expect(mockFrom).toHaveBeenCalledWith("event_moments");
+      expect(query.calls).toContainEqual(["eq", "storage_path", uploadedPath()]);
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it("removes the photo when the moment is not there", async () => {
+      respond({ data: null });
+      await expect(post()).resolves.toEqual({
+        moment: null,
+        error: lost.message,
+      });
+      expect(mockRemove).toHaveBeenCalledWith([uploadedPath()]);
+    });
+
+    it("keeps the photo when the lookup fails too", async () => {
+      respond({ error: lost });
+      const { moment, error } = await post();
+      expect(moment).toBeNull();
+      expect(error).toMatch(/try again/i);
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it("does not post twice when the next try finds the moment", async () => {
+      respond({ error: lost });
+      await post();
+      respond({ data: { id: "m1" } });
+      expect((await post()).moment).toMatchObject({ id: "m1" });
+      expect(mockUpload).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves the uploaded photo when the next try finds no moment", async () => {
+      respond({ error: lost });
+      await post();
+      respond({ data: null });
+      mockRpc.mockResolvedValueOnce({ data: { id: "m2" }, error: null });
+      expect((await post()).moment).toMatchObject({ id: "m2" });
+      expect(mockUpload).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenLastCalledWith(
+        "create_event_moment",
+        expect.objectContaining({ p_storage_path: uploadedPath() }),
+      );
+    });
+
+    it("sends nothing while it is still unknown", async () => {
+      respond({ error: lost });
+      await post();
+      respond({ error: lost });
+      expect((await post()).error).toMatch(/try again/i);
+      expect(mockUpload).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("succeeds but reports when the photo of a deleted moment stays behind", async () => {

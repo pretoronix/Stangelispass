@@ -3,6 +3,7 @@ import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { supabase, isSupabaseConfigured } from "./client";
 import { reportError } from "@/utils/logger";
+import { isUndecidedRequest } from "@/utils/unansweredRequest";
 import { checkCommentText } from "./contentFilter";
 
 export const MOMENTS_BUCKET = "event-moments";
@@ -76,6 +77,23 @@ export async function getEventMoments(eventId: string): Promise<EventMoment[]> {
   }
 }
 
+/**
+ * Storage paths of uploaded photos for which nobody could say whether the
+ * moment was saved. The next try continues with them instead of posting twice.
+ */
+const unconfirmedUploads = new Map<string, string>();
+
+async function findMomentByPath(
+  storagePath: string,
+): Promise<{ moment: EventMoment | null; error: unknown }> {
+  const { data, error } = await (supabase as any)
+    .from("event_moments")
+    .select("*")
+    .eq("storage_path", storagePath)
+    .maybeSingle();
+  return { moment: (data ?? null) as EventMoment | null, error };
+}
+
 export async function uploadEventMoment(params: {
   eventId: string;
   userId: string;
@@ -96,29 +114,53 @@ export async function uploadEventMoment(params: {
     return { moment: null, error: "Moments require a server connection." };
   }
 
+  const uploadKey = [params.eventId, params.userId, params.localUri].join("|");
+  const saved = (moment: EventMoment) => ({
+    moment: { ...moment, signed_url: params.localUri },
+  });
+  const unconfirmed = (path: string) => {
+    unconfirmedUploads.set(uploadKey, path);
+    return {
+      moment: null,
+      error:
+        "The server did not confirm your moment. Check your connection and try again.",
+    };
+  };
+
   try {
-    const storagePath = buildMomentStoragePath(params.eventId, params.userId);
-    const response = await fetch(params.localUri);
-    if (typeof response.ok === "boolean" && !response.ok) {
-      return {
-        moment: null,
-        error: "Could not read photo from device.",
-      };
+    const pendingPath = unconfirmedUploads.get(uploadKey);
+    if (pendingPath) {
+      const found = await findMomentByPath(pendingPath);
+      if (found.error) return unconfirmed(pendingPath);
+      unconfirmedUploads.delete(uploadKey);
+      if (found.moment) return saved(found.moment);
     }
-    const arrayBuffer = await response.arrayBuffer();
 
-    const { error: uploadError } = await (supabase as any).storage
-      .from(MOMENTS_BUCKET)
-      .upload(storagePath, arrayBuffer, {
-        contentType: "image/jpeg",
-        upsert: false,
-      });
+    const storagePath =
+      pendingPath ?? buildMomentStoragePath(params.eventId, params.userId);
+    if (!pendingPath) {
+      const response = await fetch(params.localUri);
+      if (typeof response.ok === "boolean" && !response.ok) {
+        return {
+          moment: null,
+          error: "Could not read photo from device.",
+        };
+      }
+      const arrayBuffer = await response.arrayBuffer();
 
-    if (uploadError) {
-      return {
-        moment: null,
-        error: uploadError.message || "Could not upload photo.",
-      };
+      const { error: uploadError } = await (supabase as any).storage
+        .from(MOMENTS_BUCKET)
+        .upload(storagePath, arrayBuffer, {
+          contentType: "image/jpeg",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        return {
+          moment: null,
+          error: uploadError.message || "Could not upload photo.",
+        };
+      }
     }
 
     const { data, error } = await (supabase as any).rpc("create_event_moment", {
@@ -129,6 +171,12 @@ export async function uploadEventMoment(params: {
     });
 
     if (error) {
+      if (isUndecidedRequest(error)) {
+        // Only the answer may be lost: the photo of a saved moment must stay.
+        const found = await findMomentByPath(storagePath);
+        if (found.error) return unconfirmed(storagePath);
+        if (found.moment) return saved(found.moment);
+      }
       // Clean up orphaned object if DB row creation fails.
       const { error: removeError } =
         (await (supabase as any).storage
@@ -158,12 +206,7 @@ export async function uploadEventMoment(params: {
       };
     }
 
-    return {
-      moment: {
-        ...(data as EventMoment),
-        signed_url: params.localUri,
-      },
-    };
+    return saved(data as EventMoment);
   } catch (e: any) {
     reportError(e as Error, { scope: "moments", action: "upload_event_moment" });
     return { moment: null, error: e?.message || "Could not save moment." };

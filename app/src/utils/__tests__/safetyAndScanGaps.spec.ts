@@ -30,6 +30,19 @@ describe("selectRandomPayer", () => {
     selectRandomPayer([]);
     expect(alert).toHaveBeenCalledWith("Who Pays?", expect.stringContaining("Nobody"));
   });
+
+  it("explains a round in which nobody has a drink yet", () => {
+    selectRandomPayer(counts.map((c) => ({ ...c, count: 0 })));
+    expect(alert.mock.calls).toEqual([
+      ["Who Pays?", expect.stringContaining("Nobody")],
+    ]);
+  });
+
+  it("can pick somebody without a drink as soon as one is logged", () => {
+    jest.spyOn(Math, "random").mockReturnValue(0);
+    selectRandomPayer(counts.map((c, i) => ({ ...c, count: i })));
+    expect(alert.mock.calls[0]?.[1]).toContain("Ann");
+  });
 });
 
 describe("isCustomCodeRedemptionEnabled", () => {

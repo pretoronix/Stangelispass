@@ -43,8 +43,9 @@ export const deleteAccount = async (
     }
   }
 
-  // Collect uploaded moment photo paths before the DB rows cascade, but only
-  // delete them from Storage AFTER the deletion RPC succeeds.
+  // The deletion RPC returns the photo paths (`moment_paths`). An older server
+  // does not, so collect them here before the DB rows cascade, but only delete
+  // them from Storage AFTER the RPC succeeds.
   const MOMENT_BATCH_SIZE = 500;
   const MAX_MOMENT_PAGES = 50;
   const momentPaths: string[] = [];
@@ -65,6 +66,12 @@ export const deleteAccount = async (
             query = query.range(offset, offset + MOMENT_BATCH_SIZE - 1);
           }
           const { data: moments, error: momentsError } = await query;
+          if (momentsError && !isMissingTableError(momentsError)) {
+            reportError(momentsError as Error, {
+              scope: "account",
+              action: "collect_moments",
+            });
+          }
           if (momentsError || !Array.isArray(moments) || moments.length === 0) {
             break;
           }
@@ -97,7 +104,11 @@ export const deleteAccount = async (
       throw error;
     }
 
-    const result = data as { ok: boolean; reason?: string } | null;
+    const result = data as {
+      ok: boolean;
+      reason?: string;
+      moment_paths?: string[];
+    } | null;
     if (!result) return { ok: false, reason: "unavailable" };
     if (!result.ok) {
       return {
@@ -107,12 +118,15 @@ export const deleteAccount = async (
     }
 
     // Best-effort Storage cleanup AFTER the account deletion has committed.
-    if (momentPaths.length > 0) {
+    const allPaths = [
+      ...new Set([...momentPaths, ...(result.moment_paths ?? [])]),
+    ];
+    if (allPaths.length > 0) {
       const storage = (supabase as any)?.storage;
       if (storage && typeof storage.from === "function") {
         const bucket = storage.from("event-moments");
-        for (let i = 0; i < momentPaths.length; i += MOMENT_BATCH_SIZE) {
-          const batch = momentPaths.slice(i, i + MOMENT_BATCH_SIZE);
+        for (let i = 0; i < allPaths.length; i += MOMENT_BATCH_SIZE) {
+          const batch = allPaths.slice(i, i + MOMENT_BATCH_SIZE);
           try {
             const { error: removeError } = (await bucket.remove(batch)) ?? {};
             if (removeError) {
