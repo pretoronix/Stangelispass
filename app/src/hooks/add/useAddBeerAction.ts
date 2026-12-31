@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { addBeer, Event, User } from "@/services/supabase";
 import { BADGES } from "@/services/achievements";
+import { isNotSignedInError } from "@/services/sessionFetch";
 import { reportError } from "@/utils/logger";
 import {
   showNoActiveRound,
@@ -14,11 +15,7 @@ import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { refuseRemovedMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
-import { isTimeoutError } from "@/utils/timeoutFetch";
-import {
-  UNCONFIRMED_BEER_MS,
-  isUndecidedRequest,
-} from "@/utils/unansweredRequest";
+import { isUndecidedRequest } from "@/utils/unansweredRequest";
 import { createUuid } from "@/utils/uuid";
 import type { OfflineMutation } from "@/hooks/useOfflineMutations";
 
@@ -58,10 +55,6 @@ export const useAddBeerAction = ({
   const queryClient = useQueryClient();
   const inFlightRef = useRef(false);
   const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Beer whose saving was not confirmed. The next try sends the same id.
-  const unconfirmed = useRef<{ key: string; id: string; at: number } | null>(
-    null,
-  );
 
   useEffect(() => {
     return () => {
@@ -109,13 +102,12 @@ export const useAddBeerAction = ({
       eventId: activeEvent.id,
     };
 
-    const beerKey = JSON.stringify(mutationPayload);
-    const previous = unconfirmed.current;
-    const beerId =
-      previous?.key === beerKey &&
-      Date.now() - previous.at < UNCONFIRMED_BEER_MS
-        ? previous.id
-        : createUuid();
+    const beerId = createUuid();
+    const saveOnPhone = () =>
+      addOfflineMutation({
+        type: "addBeer",
+        data: { ...mutationPayload, beerId },
+      });
 
     inFlightRef.current = true;
     setLoading(true);
@@ -139,10 +131,7 @@ export const useAddBeerAction = ({
       }
       onAnimationStart();
       if (!isOnline) {
-        await addOfflineMutation({
-          type: "addBeer",
-          data: { ...mutationPayload, beerId },
-        });
+        await saveOnPhone();
         onAnimationStop();
         Alert.alert(
           "Queued",
@@ -152,13 +141,12 @@ export const useAddBeerAction = ({
         return;
       }
 
-      const { beer, newBadges, alreadySaved } = await addBeer(
+      const { beer, newBadges } = await addBeer(
         mutationPayload.userId,
         mutationPayload.addedBy,
         mutationPayload.eventId,
         beerId,
       );
-      unconfirmed.current = null;
       if (!beer) {
         onAnimationStop();
         showUnavailable(
@@ -181,13 +169,6 @@ export const useAddBeerAction = ({
         queryKey: ["achievements", mutationPayload.userId],
       });
 
-      if (alreadySaved) {
-        Alert.alert(
-          "Already Saved",
-          `The first try had already saved this ${one} for ${selectedUser.name}. It was not added again.`,
-        );
-      }
-
       if (newBadges.length > 0) {
         const badgeNames = newBadges
           .map((b) => BADGES[b]?.name || "Unknown")
@@ -208,23 +189,24 @@ export const useAddBeerAction = ({
       onUserCleared();
     } catch (e: any) {
       onAnimationStop();
+      if (isUndecidedRequest(e) || isNotSignedInError(e)) {
+        // The server may have it already: the same id is not counted twice.
+        await saveOnPhone();
+        Alert.alert(
+          "Saved on This Phone",
+          `The server did not answer. The ${one} for ${selectedUser.name} will be sent automatically, so you don't need to add it again.`,
+        );
+        onUserCleared();
+        reportError(e as Error, {
+          scope: "add",
+          action: "add_beer_unanswered",
+        });
+        return;
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => null,
       );
       const isPermissionError = isRefusedByServer(e);
-      const ambiguous = isUndecidedRequest(e);
-      if (ambiguous) {
-        unconfirmed.current = { key: beerKey, id: beerId, at: Date.now() };
-        queryClient.invalidateQueries({ queryKey: ["beers"] });
-      }
-      if (isTimeoutError(e)) {
-        Alert.alert(
-          "No Answer From the Server",
-          `The ${one} may not have been saved. Please try again; it will not be counted twice.`,
-        );
-        reportError(e as Error, { scope: "add", action: "add_beer_timeout" });
-        return;
-      }
       if (isPermissionError && selectedUser.id !== currentUser.id) {
         showJoinFirst(selectedUser.name);
       } else {

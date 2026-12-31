@@ -1,4 +1,5 @@
 import React from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { render, waitFor, fireEvent } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import { AppProvider, useApp } from "@/providers/AppProvider";
@@ -8,6 +9,7 @@ import AddBeerScreen from "@/app/add";
 import HomeScreen from "@/app/index";
 import { addBeer } from "@/services/supabase";
 import { labels } from "@/ui/labels";
+import { OFFLINE_QUEUE_KEY } from "@/hooks/useOfflineMutations";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -359,7 +361,7 @@ describe("UI Error Handling", () => {
   describe("Screen Errors", () => {
     it("AddBeerScreen: alerts on addBeer failure", async () => {
       const mockAddBeer = addBeer as jest.Mock;
-      mockAddBeer.mockRejectedValue(new Error("Network error"));
+      mockAddBeer.mockRejectedValue({ code: "P0001", message: "refused" });
 
       const { getByTestId, getByText } = await render(
         <AppProvider>
@@ -383,6 +385,39 @@ describe("UI Error Handling", () => {
         "Failed to add beer. Please try again.",
       );
       expect(reportError).toHaveBeenCalled();
+    });
+
+    it("AddBeerScreen: stores a beer on the phone after a lost connection", async () => {
+      const mockAddBeer = addBeer as jest.Mock;
+      mockAddBeer.mockClear();
+      mockAddBeer.mockRejectedValue(new TypeError("Network request failed"));
+
+      const { getByTestId, getByText } = await render(
+        <AppProvider>
+          <AddBeerScreen />
+        </AppProvider>,
+        { wrapper },
+      );
+      await waitFor(() => expect(getByText("Who's drinking?")).toBeTruthy());
+      await fireEvent.press(getByTestId("user-item-u1"));
+      await fireEvent.press(getByTestId("add-beer-button"));
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Saved on This Phone",
+        expect.any(String),
+      );
+      const stored = (AsyncStorage.setItem as jest.Mock).mock.calls
+        .filter(([key]) => key === OFFLINE_QUEUE_KEY)
+        .map(([, value]) => JSON.parse(value))
+        .at(-1);
+      const [userId, addedBy, eventId, beerId] = mockAddBeer.mock.calls[0];
+      expect(stored).toEqual([
+        expect.objectContaining({
+          type: "addBeer",
+          data: { userId, addedBy, eventId, beerId },
+          timestamp: expect.any(Number),
+        }),
+      ]);
     });
 
     it("HomeScreen: alerts on startEvent failure", async () => {
