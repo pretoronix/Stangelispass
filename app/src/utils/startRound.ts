@@ -1,6 +1,8 @@
 import { parsePriceInput } from "@/utils/parsePriceInput";
 import type { User } from "@/services/types";
 import { hasLifetimeAccess } from "@/services/eventPasses";
+import { getEventPricingType } from "@/utils/eventPricing";
+import type { PassType } from "@/utils/settings/settingsConstants";
 
 export const DEFAULT_BEER_PRICE_INPUT = "5.00";
 /** Upper limit of start_round() on the server. */
@@ -46,6 +48,11 @@ export function getRoundPassStatus(
   if (paid > 0) return { kind: "paid", count: paid };
 
   return { kind: "needs_pass" };
+}
+
+/** Duration preselected for a new round: the weekend from Friday to Sunday. */
+export function getDefaultPassType(date: Date = new Date()): PassType {
+  return getEventPricingType(date) === "weekend" ? "week" : "day";
 }
 
 /** Typed price of one beer; empty means the default, null means invalid. */

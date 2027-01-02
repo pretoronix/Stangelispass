@@ -244,6 +244,21 @@ describe("services/events/lifecycle", () => {
     expect(mockEventsInsert).not.toHaveBeenCalled();
   });
 
+  it("extends a round and tells whether the server did it", async () => {
+    const { extendRoundInSupabase } = require("../lifecycle");
+    mockRpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+    await expect(extendRoundInSupabase("e1")).resolves.toBe(true);
+    expect(mockRpc).toHaveBeenCalledWith("extend_round", { p_event_id: "e1" });
+    mockRpc.mockResolvedValueOnce({
+      data: { ok: false, reason: "not_extendable" },
+      error: null,
+    });
+    await expect(extendRoundInSupabase("e1")).resolves.toBe(false);
+    const error = { code: "PGRST202", message: "no such function" };
+    mockRpc.mockResolvedValueOnce({ data: null, error });
+    await expect(extendRoundInSupabase("e1")).rejects.toBe(error);
+  });
+
   describe("closeEventInSupabase", () => {
     const close = () =>
       require("../lifecycle").closeEventInSupabase({ id: "e1" });

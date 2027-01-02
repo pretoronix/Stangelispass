@@ -146,6 +146,18 @@ export async function startEventInSupabase(
 }
 
 /**
+ * Extends a one-day round to 3 days. Resolves to false when the server says it
+ * is too late. Repeating it changes nothing.
+ */
+export async function extendRoundInSupabase(eventId: string): Promise<boolean> {
+  const { data, error } = await (supabase as any).rpc("extend_round", {
+    p_event_id: eventId,
+  });
+  if (error) throw error;
+  return data?.ok === true;
+}
+
+/**
  * Closes the round. The server counts the beers, stores the champion and closes
  * in one transaction (`close_round`), so a round never closes without one.
  */

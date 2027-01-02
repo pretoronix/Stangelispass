@@ -87,7 +87,7 @@ export const useAddBeerAction = ({
     }
 
     if (isRoundExpired(activeEvent)) {
-      showRoundExpired(canCloseEvent, activeEvent.drink_mode);
+      showRoundExpired(activeEvent, canCloseEvent);
       return;
     }
 

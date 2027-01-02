@@ -362,10 +362,7 @@ export function useScanHandler(
       }
 
       if (isRoundExpired(activeEvent)) {
-        showRoundExpired(
-          !!eventPermissions.canCloseEvent,
-          activeEvent?.drink_mode,
-        );
+        showRoundExpired(activeEvent, !!eventPermissions.canCloseEvent);
         setScanning(false);
         return;
       }

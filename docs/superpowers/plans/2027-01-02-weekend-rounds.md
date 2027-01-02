@@ -30,7 +30,7 @@ into a 3-day round, called from Home.
 
 **Files:**
 - Create: `app/supabase/migrations/20270102000100_extend_round.sql`
-- Test: `app/supabase/tests/database/24_extend_round.test.sql`
+- Test: `app/supabase/tests/database/28_extend_round.test.sql`
 
 **Interfaces:**
 - Produces: `extend_round(p_event_id UUID) RETURNS JSONB`: `{ok: true, event}` or `{ok: false, reason: 'not_extendable'}`;
@@ -53,12 +53,13 @@ into a 3-day round, called from Home.
 
 **Files:**
 - Modify: `app/src/utils/roundExpiry.ts`, `app/src/services/events/lifecycle.ts`, `app/src/components/home/HomeHeader.tsx`,
-  `app/src/app/index.tsx`, `app/src/hooks/home/useHomeStats.ts`, `app/src/ui/labels.ts`
+  `app/src/app/index.tsx`, `app/src/ui/labels.ts`
 - Create: `app/src/hooks/home/useExtendRound.ts`
 
 **Interfaces:**
 - Produces: `getExtendedEnd(event, now?): Date | null`, null when it cannot be extended;
-  `extendRoundInSupabase(eventId: string): Promise<void>`; `showRoundExpired(event, canCloseEvent)`.
+  `extendRoundInSupabase(eventId: string): Promise<boolean>`, false when it is too late;
+  `showRoundExpired(event, canCloseEvent)`.
 
 - [ ] Failing tests for the rule, the request, the button and the messages, implement, commit.
 

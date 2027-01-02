@@ -37,6 +37,8 @@ type HomeHeaderProps = {
   onProst?: () => void;
   prostCooldownSeconds?: number;
   onEnd: () => void;
+  /** Only given when the round can be extended. */
+  onExtend?: () => void;
   onInvite: () => void;
   onBroadcast: () => void;
   onPolls?: () => void;
@@ -66,6 +68,7 @@ export function HomeHeader({
   onProst,
   prostCooldownSeconds = 0,
   onEnd,
+  onExtend,
   onInvite,
   onBroadcast,
   onPolls,
@@ -115,10 +118,15 @@ export function HomeHeader({
       style={styles.startButton}
     />
   );
+  const roundExpired = isRoundExpired(activeEvent);
   // Nobody can add beers any more and only the organizer can end the round, so
   // the other members would be stuck with it.
-  const stuckInExpiredRound =
-    isRoundExpired(activeEvent) && !eventPermissions.canCloseEvent;
+  const stuckInExpiredRound = roundExpired && !eventPermissions.canCloseEvent;
+  const statusLabel = stuckInExpiredRound
+    ? "The time of this round is over. You can start your own."
+    : roundExpired && onExtend
+      ? "The time of this round is over. You can extend it or end it."
+      : activeEventDurationLabel;
 
   return (
     <View style={styles.header}>
@@ -167,9 +175,7 @@ export function HomeHeader({
               <Text
                 style={[styles.activeEventTime, { color: eventAccent.primary }]}
               >
-                {stuckInExpiredRound
-                  ? "The time of this round is over. You can start your own."
-                  : activeEventDurationLabel}
+                {statusLabel}
               </Text>
               {showTemplateBadge && (
                 <View
@@ -260,6 +266,18 @@ export function HomeHeader({
               tint={eventAccent.primary}
               style={styles.exportButton}
             />
+            {onExtend && !roundExpired && (
+              <Button
+                title="Extend"
+                testID={labels.home.extendRound.testID}
+                accessibilityLabel={labels.home.extendRound.accessibilityLabel}
+                onPress={onExtend}
+                icon="time-outline"
+                variant="ghost"
+                tint={eventAccent.primary}
+                style={styles.exportButton}
+              />
+            )}
             <Button
               title="End"
               testID={labels.home.endRound.testID}
@@ -319,6 +337,19 @@ export function HomeHeader({
               />
             )}
           </ScrollView>
+          {onExtend && roundExpired && (
+            <Button
+              title="Extend to 3 Days"
+              testID={labels.home.extendRound.testID}
+              accessibilityLabel={labels.home.extendRound.accessibilityLabel}
+              onPress={onExtend}
+              icon="time-outline"
+              style={[
+                styles.startButton,
+                { backgroundColor: eventAccent.primary },
+              ]}
+            />
+          )}
           {stuckInExpiredRound && (
             <>
               {startRoundButton}

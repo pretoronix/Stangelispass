@@ -49,6 +49,10 @@ jest.mock("@/hooks/home/useEventActions", () => ({
     return { openNamePrompt: jest.fn() };
   },
 }));
+const mockExtendRound = jest.fn(async (_eventId: string) => true);
+jest.mock("@/services/events/lifecycle", () => ({
+  extendRoundInSupabase: (eventId: string) => mockExtendRound(eventId),
+}));
 jest.mock("@/hooks/home/useExportData", () => ({
   useExportData: () => ({ handleExportData: mockExport }),
 }));
@@ -364,6 +368,28 @@ describe("HomeScreen", () => {
     await act(async () => modals().setShowRecap(false));
     expect(mockApp.setShowRecap).toHaveBeenLastCalledWith(false);
     expect(modals().recapEventName).toBeUndefined();
+  });
+
+  it("lets organizers extend a one-day round and loads it again", async () => {
+    const inHours = (hours: number) =>
+      new Date(Date.now() + hours * 3600_000).toISOString();
+    const round = { ...event, pass_type: "day", expires_at: inHours(5) };
+    mockApp.activeEvent = round;
+    const view = await render(<HomeScreen />);
+    await fireEvent.press(screen.getByTestId("home.extend_round"));
+    const buttons = alertSpy.mock.calls.at(-1)?.[2] as any[];
+    await act(async () =>
+      buttons.find((b: any) => b.text === "Extend").onPress(),
+    );
+    expect(mockExtendRound).toHaveBeenCalledWith("e1");
+    expect(mockApp.refreshMemberships).toHaveBeenCalledTimes(1);
+
+    mockApp = {
+      ...mockApp,
+      eventPermissions: { ...mockApp.eventPermissions, canCloseEvent: false },
+    };
+    await view.rerender(<HomeScreen />);
+    expect(screen.queryByTestId("home.extend_round")).toBeNull();
   });
 
   it("loads the round after a scan or a joined invitation", async () => {

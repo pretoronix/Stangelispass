@@ -13,6 +13,10 @@ export const labels = {
     export: { testID: "home.export", accessibilityLabel: "Export data" },
     scan: { testID: "home.scan", accessibilityLabel: "Scan QR" },
     prost: { testID: "home.prost", accessibilityLabel: "Send Prost toast" },
+    extendRound: {
+      testID: "home.extend_round",
+      accessibilityLabel: "Extend round to 3 days",
+    },
     endRound: { testID: "home.end_round", accessibilityLabel: "End round" },
     invite: { testID: "home.invite", accessibilityLabel: "Invite friends" },
   },
