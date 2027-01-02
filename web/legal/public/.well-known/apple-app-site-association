@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["745PF8MRAF.com.stangelispass.app"],
+        "components": [{ "/": "/join" }]
+      }
+    ]
+  }
+}

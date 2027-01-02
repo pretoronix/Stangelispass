@@ -1,4 +1,5 @@
 import { QR_ACTIONS } from "@/constants/qr";
+import { parseInviteLink } from "@/utils/inviteLink";
 
 export type ParsedScanPayload =
   | {
@@ -41,12 +42,16 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
     return { type: "unknown" };
   }
 
+  const invite = parseInviteLink(raw);
+  if (invite) return { type: "join_event", eventId: invite.eventId };
+
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return { type: "unknown" };
 
     const version = typeof parsed.v === "number" ? parsed.v : undefined;
 
+    // Invite code of app versions before the invite link.
     if (parsed.type === QR_ACTIONS.JOIN_EVENT) {
       if (parsed.expire !== undefined && parsed.expire !== null) {
         const expireMs =

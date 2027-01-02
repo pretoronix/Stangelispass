@@ -2,12 +2,15 @@ import React from "react";
 import { Alert } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import HomeScreen from "@/app/index";
+import { buildInviteLink } from "@/utils/inviteLink";
+import { setPendingInvite } from "@/utils/pendingInvite";
 
 let mockApp: any;
 let mockData: any;
 const mockHomeActions = jest.fn();
 const mockExport = jest.fn();
 const mockScanArgs = jest.fn();
+const mockScan = jest.fn();
 const mockEventActionArgs = jest.fn();
 const mockModals = jest.fn();
 const mockVip = jest.fn();
@@ -40,7 +43,7 @@ jest.mock("@/hooks/home/useHomeActions", () => ({
 jest.mock("@/hooks/home/useScanHandler", () => ({
   useScanHandler: (...args: any[]) => {
     mockScanArgs(...args);
-    return { handleScan: jest.fn() };
+    return { handleScan: (data: string) => mockScan(data) };
   },
 }));
 jest.mock("@/hooks/home/useEventActions", () => ({
@@ -390,6 +393,23 @@ describe("HomeScreen", () => {
     };
     await view.rerender(<HomeScreen />);
     expect(screen.queryByTestId("home.extend_round")).toBeNull();
+  });
+
+  it("treats a link that opened the app like a scanned code", async () => {
+    const link = buildInviteLink("22222222-2222-4222-8222-222222222222");
+    setPendingInvite(link);
+    mockApp.loading = true;
+    const view = await render(<HomeScreen />);
+    expect(alertSpy).not.toHaveBeenCalled();
+    mockApp = { ...mockApp, loading: false, activeEventLoading: true };
+    await view.rerender(<HomeScreen />);
+    expect(alertSpy).not.toHaveBeenCalled();
+    mockApp = { ...mockApp, activeEventLoading: false };
+    await view.rerender(<HomeScreen />);
+    const [title, , buttons] = alertSpy.mock.calls.at(-1) as any[];
+    expect(title).toBe("Join Round?");
+    await act(async () => buttons.find((b: any) => b.text === "Join").onPress());
+    expect(mockScan).toHaveBeenCalledWith(link);
   });
 
   it("loads the round after a scan or a joined invitation", async () => {

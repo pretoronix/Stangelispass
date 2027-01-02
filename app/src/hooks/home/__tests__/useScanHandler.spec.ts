@@ -111,6 +111,30 @@ describe("useScanHandler", () => {
     expect(setScanning).toHaveBeenCalledWith(false);
   });
 
+  it("says so when the round of the code is over", async () => {
+    (parseScanPayload as jest.Mock).mockReturnValueOnce({
+      type: "join_event",
+      eventId: "e1",
+    });
+    (joinEvent as jest.Mock).mockRejectedValueOnce({
+      code: "P0001",
+      message: "round_over",
+    });
+    const { handleScan } = await renderScanHandler(
+      { id: "u1" },
+      null,
+      { canManageLogs: false },
+      jest.fn(),
+      jest.fn(),
+      jest.fn(),
+    );
+    await handleScan("x");
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      "Round Over",
+      expect.any(String),
+    );
+  });
+
   it("stamp_redeem blocks when user is missing", async () => {
     (parseScanPayload as jest.Mock).mockReturnValueOnce({
       type: "stamp_redeem",

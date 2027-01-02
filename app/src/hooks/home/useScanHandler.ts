@@ -7,6 +7,7 @@ import { BADGES } from "@/services/achievements";
 import { audioService } from "@/services/audio";
 import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError, addBreadcrumb } from "@/utils/logger";
+import { showJoinFailed } from "@/utils/joinFailed";
 import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { refuseRemovedMember } from "@/utils/removedMember";
 import { isRoundExpired, showRoundExpired } from "@/utils/roundExpiry";
@@ -134,9 +135,10 @@ export function useScanHandler(
           reportError(new Error("Failed to join event membership"), {
             scope: "useScanHandler",
             action: "join_event",
-            metadata: { cause: e instanceof Error ? e.message : String(e) },
+            // A refusal by the server is a plain object, not an Error.
+            metadata: { cause: (e as Error | null)?.message ?? String(e) },
           });
-          Alert.alert("Error", "Failed to join the round. Please try again.");
+          await showJoinFailed(e, payload.eventId, currentUser.id);
         }
       }
       setScanning(false);
