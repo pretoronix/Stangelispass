@@ -44,7 +44,7 @@ export async function getVipQuotes(eventId: string): Promise<VipQuote[]> {
       action: "get_vip_quotes",
       metadata: { eventId },
     });
-    return [];
+    throw e;
   }
 }
 

@@ -55,7 +55,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: NOW });
   jest.clearAllMocks();
   mockRemove.mockResolvedValue(undefined);
-  mockRemoval = { isPending: false, isPaused: false };
+  mockRemoval = { isPending: false };
   mockCounts = {
     data: [
       count("tom", "Tom", 0),
@@ -161,12 +161,13 @@ describe("DrinkCountsSection", () => {
     expect(mockRemove).toHaveBeenCalledWith("j2");
   });
 
-  it("waits while a removal is running, but not while it waits for a connection", async () => {
-    mockRemoval = { isPending: true, isPaused: false };
+  // Without a connection a removal is queued, so it is over at once.
+  it("waits while a removal is running", async () => {
+    mockRemoval = { isPending: true };
     const view = await renderSection();
     await fireEvent.press(minus("jonas"));
     expect(alertSpy).not.toHaveBeenCalled();
-    mockRemoval = { isPending: true, isPaused: true };
+    mockRemoval = { isPending: false };
     await view.rerender(
       <DrinkCountsSection eventId="e1" currentUserId="lena" canManageLogs />,
     );

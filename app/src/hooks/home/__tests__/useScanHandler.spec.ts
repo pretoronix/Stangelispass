@@ -1,5 +1,5 @@
 import { Alert } from "react-native";
-import { renderHook } from "@testing-library/react-native";
+import { renderHook, waitFor } from "@testing-library/react-native";
 import { useScanHandler } from "@/hooks/home/useScanHandler";
 import { parseScanPayload } from "@/utils/scanPayload";
 import { addBeer, joinEvent, redeemBeerStamp } from "@/services/supabase";
@@ -526,6 +526,49 @@ describe("useScanHandler", () => {
     await Promise.all([first, second]);
     expect(addBeer).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [
+      "drink",
+      { type: "beer_log", userId: "u2", eventId: "e1" },
+      { type: "beer_log", userId: "u3", eventId: "e1" },
+      addBeer as jest.Mock,
+      { newBadges: [] },
+    ],
+    [
+      "stamp",
+      { type: "stamp_redeem", stampId: "s1" },
+      { type: "stamp_redeem", stampId: "s2" },
+      redeemBeerStamp as jest.Mock,
+      { ok: true, newBadges: [] },
+    ],
+  ])(
+    "takes the next %s while the round still loads after the last one",
+    async (_kind, firstCode, secondCode, save, saved) => {
+      (parseScanPayload as jest.Mock)
+        .mockReturnValueOnce(firstCode)
+        .mockReturnValueOnce(secondCode);
+      save.mockResolvedValueOnce(saved).mockResolvedValueOnce(saved);
+      const setScanning = jest.fn();
+      // The network hangs: loading the round again never ends.
+      const refresh = jest.fn(() => new Promise<void>(() => undefined));
+      const { handleScan } = await renderScanHandler(
+        { id: "u1" },
+        { id: "e1" },
+        { canManageLogs: true },
+        jest.fn(),
+        setScanning,
+        refresh,
+      );
+      void handleScan("qr-1");
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(setScanning).toHaveBeenCalledWith(false);
+
+      void handleScan("qr-2");
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+      expect(save).toHaveBeenCalledTimes(2);
+    },
+  );
 
   describe("after a try without an answer", () => {
     const START = 1_000_000;

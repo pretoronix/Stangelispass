@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -19,12 +25,15 @@ import { Button } from "@/components/ui/Button";
 import { LeaderboardItem } from "@/components/features/LeaderboardItem";
 import { ResponsibleDrinkingNotice } from "@/components/features/ResponsibleDrinkingNotice";
 import { buildCountsFromStats } from "@/utils/home/homeEventData";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
+import { computeTiedRanks } from "@/utils/rankingCharts";
 
 const NOT_FOUND = "Event not found.";
 
 type EventRow = {
   id: string;
   name: string;
+  drink_mode?: string | null;
 };
 
 export default function PublicLeaderboardScreen() {
@@ -34,7 +43,10 @@ export default function PublicLeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [eventName, setEventName] = useState<string | null>(null);
+  const [drinkMode, setDrinkMode] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const ranks = useMemo(() => computeTiedRanks(leaderboard), [leaderboard]);
+  const drinks = drinkWord(getDrinkMode(drinkMode), 0);
   const activeRef = useRef(true);
 
   const load = useCallback(
@@ -54,7 +66,7 @@ export default function PublicLeaderboardScreen() {
         }
         const { data, error: eventError } = await supabase
           .from("events")
-          .select("id, name")
+          .select("id, name, drink_mode")
           .eq("id", eventId)
           .maybeSingle();
         if (eventError) {
@@ -92,6 +104,7 @@ export default function PublicLeaderboardScreen() {
 
         if (!activeRef.current) return;
         setEventName((data as EventRow).name);
+        setDrinkMode((data as EventRow).drink_mode ?? null);
         setLeaderboard(rows);
       } catch (e) {
         reportError(e as Error, {
@@ -182,7 +195,7 @@ export default function PublicLeaderboardScreen() {
           {eventName || "Leaderboard"}
         </Text>
         <Text style={{ color: colors.textMuted, marginTop: 4 }}>
-          Total beers:{" "}
+          Total {drinks}:{" "}
           {leaderboard.reduce((sum, row) => sum + (row.count || 0), 0)}
         </Text>
       </View>
@@ -196,7 +209,9 @@ export default function PublicLeaderboardScreen() {
             gap: spacing.md,
           }}
         >
-          <Text style={{ color: colors.textMuted }}>No beers logged yet.</Text>
+          <Text style={{ color: colors.textMuted }}>
+            {`No ${drinks} logged yet.`}
+          </Text>
           <ResponsibleDrinkingNotice />
         </View>
       ) : (
@@ -207,7 +222,9 @@ export default function PublicLeaderboardScreen() {
             <LeaderboardItem
               item={item}
               index={index}
-              isLeader={index === 0 && (item.points ?? item.count) > 0}
+              rank={ranks[index]}
+              isLeader={index === 0 && item.count > 0}
+              drinkMode={drinkMode}
             />
           )}
           refreshControl={

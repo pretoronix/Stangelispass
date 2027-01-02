@@ -88,6 +88,8 @@ export function useOfflineQueueProcessor(
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === "42501") {
           await ensureAnonymousSession().catch(() => undefined);
+          // Refused, so the drink is still there: show it again.
+          if (mutation.type === "removeBeer") invalidateBeerCaches();
         }
         throw error;
       }

@@ -4,27 +4,35 @@ import { colors, spacing, typography, borderRadius } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar } from "../ui/Avatar";
 import { UserBeerCount } from "@/hooks/useBeers";
+import { MEDAL_COLORS } from "@/components/ranking/RankingRow";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 
 interface LeaderboardItemProps {
   item: UserBeerCount;
   index: number;
+  /** 1-based tied competition rank (defaults to index + 1). */
+  rank?: number;
   isLeader?: boolean;
+  /** Drink of the round; beer when missing. */
+  drinkMode?: string | null;
 }
 
 export const LeaderboardItem = memo(
-  ({ item, index, isLeader }: LeaderboardItemProps) => {
-    const isTopThree = index < 3;
+  ({ item, index, rank, isLeader, drinkMode }: LeaderboardItemProps) => {
+    const displayRank = rank ?? index + 1;
+    // Everyone without a drink shares one rank; that is no podium place.
     const medalColor =
-      index === 0 ? "#FFD700" : index === 1 ? "#C0C0C0" : "#CD7F32";
+      item.count > 0 ? MEDAL_COLORS[displayRank - 1] : undefined;
+    const unit = drinkWord(getDrinkMode(drinkMode), item.count).toUpperCase();
     const showPoints = typeof item.points === "number";
 
     return (
       <View style={styles.container}>
         <View style={styles.rankContainer}>
-          {isTopThree ? (
+          {medalColor ? (
             <Ionicons name="medal" size={24} color={medalColor} />
           ) : (
-            <Text style={styles.rankText}>{index + 1}</Text>
+            <Text style={styles.rankText}>{displayRank}</Text>
           )}
         </View>
 
@@ -53,7 +61,7 @@ export const LeaderboardItem = memo(
 
         <View style={styles.countContainer}>
           <Text style={styles.countText}>{item.count}</Text>
-          <Text style={styles.countLabel}>BEERS</Text>
+          <Text style={styles.countLabel}>{unit}</Text>
           {showPoints && (
             <Text style={styles.subCountText}>{`${item.points} PTS`}</Text>
           )}

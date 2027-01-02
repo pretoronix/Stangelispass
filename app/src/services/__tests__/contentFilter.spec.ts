@@ -37,6 +37,30 @@ describe("services/contentFilter checkCommentText", () => {
     if (!result.ok) expect(result.message).toBe(OBJECTIONABLE_CONTENT_MESSAGE);
   });
 
+  test.each([
+    "Je suis en retard",
+    "Désolé, EN RETARD!",
+    "J'ai un retard de dix minutes",
+    "le retard, au retard, de retard",
+  ])("allows the French word for a delay: %s", (text) => {
+    expect(checkCommentText(text)).toEqual({ ok: true });
+  });
+
+  test.each([
+    "retard",
+    "you retard",
+    "du retard",
+    "what a retard",
+    "en total retard",
+    "retard en",
+    "le retards",
+    "un retarded",
+    "en retaaard",
+    "en retard, you retard",
+  ])("still rejects the slur: %s", (text) => {
+    expect(checkCommentText(text).ok).toBe(false);
+  });
+
   test("the message is friendly and does not echo the word", () => {
     expect(OBJECTIONABLE_CONTENT_MESSAGE).not.toMatch(/fuck|cunt/i);
     expect(OBJECTIONABLE_CONTENT_MESSAGE.length).toBeGreaterThan(10);

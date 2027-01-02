@@ -1,5 +1,6 @@
-import React from "react";
-import { renderHook, act, waitFor } from "@testing-library/react-native";
+import React, { useState } from "react";
+import * as SecureStore from "expo-secure-store";
+import { render, renderHook, act, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   MODERATION_QUERY_KEYS,
@@ -8,6 +9,7 @@ import {
   useReportContent,
   useUnblockUser,
 } from "@/hooks/useModeration";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const mockReportContent = jest.fn();
 const mockBlockUser = jest.fn();
@@ -217,5 +219,34 @@ describe("useModeration", () => {
     });
     await waitFor(() => expect(result.current.blockedUserIds).toEqual([]));
     expect(result.current.reportedCommentIds).toEqual([]);
+  });
+
+  test("reading who is signed in never signs them out", async () => {
+    const stored = { id: "u1", name: "Ann" };
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(
+      JSON.stringify(stored),
+    );
+    const { client, Wrapper } = makeWrapper();
+    // The app root, and a screen below it that renders again on its own.
+    let renderAgain = () => undefined as void;
+    const Screen = () => {
+      const [, setTick] = useState(0);
+      renderAgain = () => setTick((tick) => tick + 1);
+      useHiddenContent();
+      return null;
+    };
+    const Root = () => {
+      useCurrentUser();
+      return <Screen />;
+    };
+    await render(<Root />, { wrapper: Wrapper });
+    await waitFor(() =>
+      expect(client.getQueryData(["currentUser"])).toEqual(stored),
+    );
+    await act(async () => renderAgain());
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["currentUser"] });
+    });
+    expect(client.getQueryData(["currentUser"])).toEqual(stored);
   });
 });

@@ -1,7 +1,7 @@
 import { supabase } from "./client";
 import { isMissingTableError } from "./helpers";
 import type { User } from "./types";
-import { logExpected, reportError } from "@/utils/logger";
+import { logExpected } from "@/utils/logger";
 
 export type LifetimePassCode = {
   id: string;
@@ -94,8 +94,8 @@ export const redeemLifetimePassCode = async (
       );
       return { ok: false, reason: "codes_unavailable" };
     }
-    reportError(error as Error, { scope: "lifetime_pass", action: "redeem" });
-    return { ok: false, reason: "redeem_failed" };
+    // Says nothing about the code, so the caller must not call it invalid.
+    throw error;
   }
 
   const result = data as {

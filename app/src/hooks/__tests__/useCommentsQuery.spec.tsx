@@ -143,3 +143,50 @@ it("useDeleteComment restores list and count on failure", async () => {
   expect(client.getQueryData(KEYS.byBeer("b1"))).toEqual([existing]);
   expect(client.getQueryData(KEYS.count("b1"))).toBe(1);
 });
+
+// The request that brings it is cancelled while a comment is being saved.
+describe("a comment of somebody else during a failed", () => {
+  const other = { id: "c2", text: "Zum Wohl" };
+  const setup = async (useChange: () => { mutateAsync: (v: any) => Promise<any> }) => {
+    service.getComments.mockResolvedValue([existing] as any);
+    service.getCommentCount.mockResolvedValue(1);
+    const { wrapper } = createWrapper();
+    const { result } = await renderHook(
+      () => ({
+        list: useComments("b1"),
+        count: useCommentCount("b1"),
+        change: useChange(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.list.data).toEqual([existing]));
+    await waitFor(() => expect(result.current.count.data).toBe(1));
+    service.getComments.mockResolvedValue([existing, other] as any);
+    service.getCommentCount.mockResolvedValue(2);
+    return result;
+  };
+
+  it("send appears", async () => {
+    service.addComment.mockRejectedValue(new Error("denied"));
+    const result = await setup(useAddComment);
+    await act(async () => {
+      await result.current.change.mutateAsync(input).catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(result.current.list.data).toEqual([existing, other]),
+    );
+    await waitFor(() => expect(result.current.count.data).toBe(2));
+  });
+
+  it("removal appears", async () => {
+    service.deleteComment.mockRejectedValue(new Error("denied"));
+    const result = await setup(useDeleteComment);
+    await act(async () => {
+      await result.current.change.mutateAsync("c1").catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(result.current.list.data).toEqual([existing, other]),
+    );
+    await waitFor(() => expect(result.current.count.data).toBe(2));
+  });
+});

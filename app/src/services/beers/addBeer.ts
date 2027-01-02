@@ -78,6 +78,14 @@ export const addBeer = async (
       return { beer: null, newBadges: [] };
     }
     if (beerId && error.code === "23505") {
+      const constraint = /unique constraint "([^"]+)"/.exec(
+        error.message ?? "",
+      )?.[1];
+      // The duplicate was in another table, which undid this beer. Without the
+      // code, the offline queue repeats it instead of dropping it.
+      if (constraint && constraint !== "beers_pkey") {
+        throw new Error(error.message);
+      }
       return {
         beer: { id: beerId } as Beer,
         newBadges: [],

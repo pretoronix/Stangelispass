@@ -1,7 +1,8 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -9,9 +10,13 @@ import {
   View,
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
+import * as Sharing from "expo-sharing";
+import { format } from "date-fns";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/Button";
+import { captureView } from "@/utils/shareImage";
+import { cleanupSharedFile } from "@/utils/add/addHelpers";
 
 interface InviteModalProps {
   visible: boolean;
@@ -43,16 +48,35 @@ export const InviteModal = ({
     [eventId, eventName, expire],
   );
 
+  const qrViewRef = useRef<View | null>(null);
+  const sharingRef = useRef(false);
+  const [sharing, setSharing] = useState(false);
+
   const handleShareInvite = async () => {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    setSharing(true);
+    let fileUri: string | null = null;
     try {
-      await Share.share({
-        message: `Join "${eventName}" on Stängelispass! Scan the QR code in the app to join this round.`,
-      });
+      if (Platform.OS !== "web") {
+        fileUri = await captureView(qrViewRef, { format: "png", quality: 1 });
+      }
+      if (fileUri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(fileUri);
+      } else {
+        await Share.share({
+          message: `Join "${eventName}" on Stängelispass! Scan the QR code in the app to join this round.`,
+        });
+      }
     } catch {
       Alert.alert(
         "Could not share",
         "Unable to open the share sheet. Please try again.",
       );
+    } finally {
+      cleanupSharedFile(fileUri);
+      sharingRef.current = false;
+      setSharing(false);
     }
   };
 
@@ -80,13 +104,23 @@ export const InviteModal = ({
             Let them scan this to join "{eventName}"
           </Text>
 
-          <View style={styles.qrContainer}>
+          <View
+            ref={qrViewRef}
+            collapsable={false}
+            style={styles.qrContainer}
+            testID="invite.qr_image"
+          >
             <QRCode
               value={joinData}
               size={200}
               color="#000000"
               backgroundColor="#FFFFFF"
             />
+            {/* Part of the shared image, which has to explain itself. */}
+            <Text style={styles.qrCaption}>
+              {`${eventName}\nScan in the Stängelispass app`}
+              {!!expire && ` until ${format(new Date(expire), "HH:mm")}`}
+            </Text>
           </View>
 
           <Button
@@ -94,6 +128,7 @@ export const InviteModal = ({
             icon="share-outline"
             variant="secondary"
             onPress={handleShareInvite}
+            disabled={sharing}
             style={styles.shareButton}
             testID="invite.share"
           />
@@ -149,6 +184,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF", // White BG for the QR to be scannable
     borderRadius: borderRadius.lg,
     marginBottom: spacing.lg,
+  },
+  qrCaption: {
+    ...typography.caption,
+    color: "#000000",
+    textAlign: "center",
+    marginTop: spacing.md,
+    maxWidth: 200,
   },
   shareButton: {
     width: "100%",

@@ -12,6 +12,7 @@ describe("cacheManager (utils)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
+  afterEach(() => queryClient.clear());
 
   it("filters cache keys by prefix", async () => {
     (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([
@@ -29,9 +30,7 @@ describe("cacheManager (utils)", () => {
   });
 
   it("clears all cache versions when keys exist", async () => {
-    const clearSpy = jest
-      .spyOn(queryClient, "clear")
-      .mockImplementation(() => undefined);
+    queryClient.setQueryData(["beers", "e1"], []);
     (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([
       "STANGELISPASS_QUERY_CACHE_1.0.0_v1",
       "STANGELISPASS_QUERY_CACHE_0.9.0_v1",
@@ -43,19 +42,17 @@ describe("cacheManager (utils)", () => {
       "STANGELISPASS_QUERY_CACHE_1.0.0_v1",
       "STANGELISPASS_QUERY_CACHE_0.9.0_v1",
     ]);
-    expect(clearSpy).toHaveBeenCalled();
+    expect(queryClient.getQueryData(["beers", "e1"])).toBeUndefined();
   });
 
   it("skips clear when no cache keys exist", async () => {
-    const clearSpy = jest
-      .spyOn(queryClient, "clear")
-      .mockImplementation(() => undefined);
+    queryClient.setQueryData(["beers", "e1"], []);
     (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([]);
 
     await clearAllCacheVersions();
 
     expect(AsyncStorage.multiRemove).not.toHaveBeenCalled();
-    expect(clearSpy).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(["beers", "e1"])).toEqual([]);
   });
 
   it("returns [] and reports when listing keys fails", async () => {

@@ -1,3 +1,4 @@
+import { isPermanentMutationError } from "@/hooks/useOfflineMutations";
 import { addBeer } from "@/services/beers/addBeer";
 
 const mockResults: Record<string, any[]> = {};
@@ -59,6 +60,30 @@ it("reports a repeated beer as already saved, not as an error", async () => {
   await expect(addBeer("u1", "u1", "e1", "b1")).resolves.toMatchObject({
     alreadySaved: true,
   });
+});
+
+const duplicate = (constraint: string) => ({
+  code: "23505",
+  message: `duplicate key value violates unique constraint "${constraint}"`,
+});
+
+it("recognizes the repeated beer by its primary key", async () => {
+  mockResults.achievements = [badges()];
+  mockResults.beers = [{ data: null, error: duplicate("beers_pkey") }];
+  await expect(addBeer("u1", "u1", "e1", "b1")).resolves.toMatchObject({
+    alreadySaved: true,
+  });
+});
+
+it("does not call a beer saved when another table had the duplicate", async () => {
+  const error = duplicate("achievements_user_id_badge_type_key");
+  mockResults.achievements = [badges()];
+  mockResults.beers = [{ data: null, error }];
+  const thrown = await addBeer("u1", "u1", "e1", "b1").catch((e) => e);
+  expect(thrown).toBeInstanceOf(Error);
+  expect(thrown.message).toBe(error.message);
+  // The offline queue has to repeat it: the beer is not stored.
+  expect(isPermanentMutationError(thrown)).toBe(false);
 });
 
 it("does not insert when the server does not answer", async () => {

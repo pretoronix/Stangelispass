@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  onlineManager,
   useQuery,
   useMutation,
   useQueryClient,
@@ -17,6 +18,7 @@ import {
   createBeerStamp,
   redeemBeerStamp,
 } from "@/services/beers";
+import { isBeerQueued, queueBeerRemoval } from "@/hooks/useOfflineMutations";
 import type { Beer } from "@/services/supabase";
 
 /**
@@ -290,7 +292,13 @@ export function useRemoveBeer() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (beerId: string) => removeBeer(beerId),
+    // Without a connection it goes to the offline queue, which survives a
+    // restart; a paused mutation does not.
+    networkMode: "always",
+    mutationFn: (beerId: string) =>
+      onlineManager.isOnline() && !isBeerQueued(beerId)
+        ? removeBeer(beerId)
+        : queueBeerRemoval(beerId),
 
     // Optimistic update
     onMutate: async (beerId) => {

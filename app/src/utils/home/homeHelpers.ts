@@ -19,7 +19,7 @@ export function selectRandomPayer(
   drinkMode?: string | null,
 ): void {
   const drink = getDrinkMode(drinkMode);
-  if (beerCounts.length === 0) {
+  if (!beerCounts.some(({ count }) => count > 0)) {
     Alert.alert(
       "Who Pays?",
       `Nobody has logged any ${drinkWord(drink, 0)} yet!`,

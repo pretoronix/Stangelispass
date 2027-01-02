@@ -211,7 +211,8 @@ export function useScanHandler(
       }
     } finally {
       setScanning(false);
-      await refreshSafely(refresh);
+      // Not awaited: the next person can be scanned while the round loads.
+      void refreshSafely(refresh);
     }
   };
 
@@ -328,7 +329,8 @@ export function useScanHandler(
       }
     } finally {
       setScanning(false);
-      await refreshSafely(refresh);
+      // Not awaited: the next person can be scanned while the round loads.
+      void refreshSafely(refresh);
     }
   };
 

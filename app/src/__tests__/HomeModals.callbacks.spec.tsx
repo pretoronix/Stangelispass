@@ -1,4 +1,5 @@
 import React from "react";
+import { Platform } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HomeModals } from "@/components/home/HomeModals";
 
@@ -29,6 +30,19 @@ jest.mock("@/components/features/polls/PollsModal", () => ({
 jest.mock("@/components/features/moments/MomentsModal", () => ({
   MomentsModal: (p: any) => mockCapture("moments")(p),
 }));
+
+// Keeps the scanner modal reachable after `visible` went false, like iOS does
+// until the slide out ends.
+jest.mock("react-native/Libraries/Modal/Modal", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: (p: any) => {
+      mockProps.scannerModal = p;
+      return <View onRequestClose={p.onRequestClose}>{p.children}</View>;
+    },
+  };
+});
 
 const setters = {
   setShowRecap: jest.fn(),
@@ -110,5 +124,88 @@ describe("HomeModals callbacks", () => {
     expect(mockProps.polls).toBeUndefined();
     expect(mockProps.moments).toBeUndefined();
     expect(mockProps.broadcast).toBeDefined();
+  });
+});
+
+// iOS shows no second modal while the first one is still sliding out.
+describe("name prompt after scanning an invitation", () => {
+  const originalOS = Platform.OS;
+  const setOS = (os: string) =>
+    Object.defineProperty(Platform, "OS", { value: os, configurable: true });
+  const home = (scanning: boolean, showStartRoundPrompt: boolean) => (
+    <HomeModals
+      {...props}
+      showRecap={false}
+      scanning={scanning}
+      eventActions={{ ...eventActions, showStartRoundPrompt }}
+    />
+  );
+  const prompt = () => mockProps.start.visible;
+  const scannerIsGone = () =>
+    act(async () => mockProps.scannerModal.onDismiss?.());
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setOS("ios");
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    setOS(originalOS);
+  });
+
+  it("waits until the scanner has gone, then opens once and closes for good", async () => {
+    const view = await render(home(true, false));
+    await view.rerender(home(false, true));
+    expect(prompt()).toBe(false);
+
+    await scannerIsGone();
+    expect(prompt()).toBe(true);
+
+    await view.rerender(home(false, false));
+    expect(prompt()).toBe(false);
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(prompt()).toBe(false);
+  });
+
+  it("never covers an open scanner", async () => {
+    await render(home(true, true));
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(prompt()).toBe(false);
+  });
+
+  it("opens at once without a scanner", async () => {
+    await render(home(false, true));
+    expect(prompt()).toBe(true);
+  });
+
+  it("stays closed when the scanner was only closed", async () => {
+    const view = await render(home(true, false));
+    await view.rerender(home(false, false));
+    await scannerIsGone();
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(prompt()).toBe(false);
+  });
+
+  it("waits again when the scanner is used a second time", async () => {
+    const view = await render(home(true, false));
+    await view.rerender(home(false, false));
+    await scannerIsGone();
+    await view.rerender(home(true, false));
+    await view.rerender(home(false, true));
+    expect(prompt()).toBe(false);
+  });
+
+  it("opens even if iOS never reports that the scanner has gone", async () => {
+    const view = await render(home(true, false));
+    await view.rerender(home(false, true));
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(prompt()).toBe(true);
+  });
+
+  it("opens at once on Android, which reports nothing", async () => {
+    setOS("android");
+    const view = await render(home(true, false));
+    await view.rerender(home(false, true));
+    expect(prompt()).toBe(true);
   });
 });

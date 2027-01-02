@@ -8,19 +8,28 @@ import {
 
 let mockParams: any = { eventId: "e1" };
 const mockEvent = jest.fn();
+const mockSelect = jest.fn();
 
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => mockParams }));
+jest.mock("@expo/vector-icons", () => {
+  const { Text } = jest.requireActual("react-native");
+  const Icon = ({ name, color }: any) => <Text>{`icon:${name}:${color}`}</Text>;
+  return { Ionicons: Icon, MaterialCommunityIcons: Icon };
+});
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: any) => <>{children}</>,
 }));
 jest.mock("@/services/supabase", () => ({
   supabase: {
     from: () => ({
-      select: () => ({
-        eq: (_col: string, id: string) => ({
-          maybeSingle: () => mockEvent(id),
-        }),
-      }),
+      select: (columns: string) => {
+        mockSelect(columns);
+        return {
+          eq: (_col: string, id: string) => ({
+            maybeSingle: () => mockEvent(id),
+          }),
+        };
+      },
     }),
   },
   getBeerCountByEventMembers: jest.fn(),
@@ -44,7 +53,49 @@ beforeEach(() => {
   stats.mockResolvedValue({ missingTable: true });
 });
 
+describe("PublicLeaderboardScreen ranks", () => {
+  const medals = () =>
+    screen.queryAllByText(/^icon:medal/).map((icon) => icon.props.children);
+
+  it("gives people with the same count the same medal, nobody one at 0", async () => {
+    counts.mockResolvedValue([
+      { userId: "u1", name: "Alice", count: 3 },
+      { userId: "u2", name: "Bob", count: 3 },
+      { userId: "u3", name: "Cleo", count: 0 },
+    ]);
+    await render(<PublicLeaderboardScreen />);
+    expect(await screen.findByText("Cleo")).toBeTruthy();
+    expect(medals()).toEqual(["icon:medal:#FFD700", "icon:medal:#FFD700"]);
+    // Cleo's rank and count.
+    expect(screen.getByText("0")).toBeTruthy();
+    expect(screen.getAllByText("3")).toHaveLength(3);
+  });
+});
+
 describe("PublicLeaderboardScreen states", () => {
+  it("names the drink of the round without another request", async () => {
+    mockEvent.mockResolvedValue({
+      data: { id: "e1", name: "Friday", drink_mode: "cocktails" },
+      error: null,
+    });
+    await render(<PublicLeaderboardScreen />);
+    expect(await screen.findByText(/Total cocktails:\s*3/)).toBeTruthy();
+    expect(screen.getByText("COCKTAILS")).toBeTruthy();
+    expect(screen.getByText("COCKTAIL")).toBeTruthy();
+    expect(mockEvent).toHaveBeenCalledTimes(1);
+    expect(mockSelect).toHaveBeenCalledWith("id, name, drink_mode");
+  });
+
+  it("names the drink of an empty round", async () => {
+    mockEvent.mockResolvedValue({
+      data: { id: "e1", name: "Friday", drink_mode: "cocktails" },
+      error: null,
+    });
+    counts.mockResolvedValue([]);
+    await render(<PublicLeaderboardScreen />);
+    expect(await screen.findByText("No cocktails logged yet.")).toBeTruthy();
+  });
+
   it("shows the round and falls back to raw counts when stats fail", async () => {
     stats.mockRejectedValue(new Error("no stats"));
     await render(<PublicLeaderboardScreen />);

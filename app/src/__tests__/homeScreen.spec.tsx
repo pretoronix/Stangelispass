@@ -68,12 +68,17 @@ jest.mock("@/components/home/HomeModals", () => ({
   },
 }));
 const mockMeetingPoint = jest.fn();
-jest.mock("@/components/features/vip/VipSpotlightCard", () => ({
-  VipSpotlightCard: (props: any) => {
-    mockVip(props);
-    return null;
-  },
-}));
+const mockVipMounted = jest.fn();
+jest.mock("@/components/features/vip/VipSpotlightCard", () => {
+  const { useEffect } = jest.requireActual("react");
+  return {
+    VipSpotlightCard: (props: any) => {
+      mockVip(props);
+      useEffect(() => mockVipMounted(), []);
+      return null;
+    },
+  };
+});
 jest.mock("@/components/features/MeetingPointCard", () => ({
   MeetingPointCard: (props: any) => {
     mockMeetingPoint(props);
@@ -160,6 +165,81 @@ describe("HomeScreen", () => {
     expect(modals()[prop]).toBe(false);
     await fireEvent.press(screen.getByTestId(testID));
     expect(modals()[prop]).toBe(true);
+  });
+
+  // Another organizer can end the round, or a scan can open another one.
+  it.each([
+    ["home.invite", "showInvite"],
+    ["home.notify_all", "showBroadcast"],
+    ["home.polls", "showPolls"],
+    ["home.moments", "showMoments"],
+    ["home.share_bill", "showRoundBill"],
+  ])("%s does not stay open for the next round", async (testID, prop) => {
+    const view = await render(<HomeScreen />);
+    await fireEvent.press(screen.getByTestId(testID));
+    // A change of the same round keeps it open.
+    mockApp = { ...mockApp, activeEvent: { ...event, name: "Renamed" } };
+    await view.rerender(<HomeScreen />);
+    expect(modals()[prop]).toBe(true);
+
+    mockApp = { ...mockApp, activeEvent: { ...event, id: "e2" } };
+    await view.rerender(<HomeScreen />);
+    expect(modals()[prop]).toBe(false);
+
+    await fireEvent.press(screen.getByTestId(testID));
+    mockApp = { ...mockApp, activeEvent: null };
+    await view.rerender(<HomeScreen />);
+    mockApp = { ...mockApp, activeEvent: { ...event, id: "e3" } };
+    await view.rerender(<HomeScreen />);
+    expect(modals()[prop]).toBe(false);
+  });
+
+  it("keeps windows and drafts while the server cannot be reached", async () => {
+    const view = await render(<HomeScreen />);
+    await fireEvent.press(screen.getByTestId("home.polls"));
+    // The placeholder round stands in, then the same round comes back.
+    for (const id of ["local", event.id]) {
+      mockApp = { ...mockApp, activeEvent: { ...event, id } };
+      await view.rerender(<HomeScreen />);
+      expect(modals().showPolls).toBe(true);
+    }
+    expect(mockVipMounted).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the VIP card over with another round", async () => {
+    const view = await render(<HomeScreen />);
+    mockApp = { ...mockApp, activeEvent: { ...event, name: "Renamed" } };
+    await view.rerender(<HomeScreen />);
+    expect(mockVipMounted).toHaveBeenCalledTimes(1);
+    mockApp = { ...mockApp, activeEvent: { ...event, id: "e2" } };
+    await view.rerender(<HomeScreen />);
+    expect(mockVipMounted).toHaveBeenCalledTimes(2);
+  });
+
+  describe("when the drinks could not be loaded", () => {
+    it("offers a retry instead of a bill of 0.00 CHF", async () => {
+      mockApp.activeEvent = { ...event, drink_mode: "cocktails" };
+      Object.assign(mockData, { isError: true, beerCounts: [], totalBeers: 0 });
+      await render(<HomeScreen />);
+      expect(screen.getByText("Could not load the cocktails.")).toBeTruthy();
+      expect(screen.queryByText("Total Bill")).toBeNull();
+      await fireEvent.press(screen.getByTestId("round.load_retry"));
+      expect(mockData.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps showing what was loaded before", async () => {
+      mockData.isError = true;
+      await render(<HomeScreen />);
+      expect(screen.getByText("Total Bill")).toBeTruthy();
+      expect(screen.queryByTestId("round.load_retry")).toBeNull();
+    });
+
+    it("shows no error without a round", async () => {
+      mockApp.activeEvent = null;
+      Object.assign(mockData, { isError: true, beerCounts: [], totalBeers: 0 });
+      await render(<HomeScreen />);
+      expect(screen.queryByTestId("round.load_retry")).toBeNull();
+    });
   });
 
   it("explains that a local round has no invite", async () => {

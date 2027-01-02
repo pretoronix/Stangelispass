@@ -3,6 +3,7 @@
  * Provides tools to monitor and manage React Query cache
  */
 
+import type { Query } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { queryClient, QUERY_CACHE_KEY } from "@/providers/QueryProvider";
 import { logInfo, reportError } from "@/utils/logger";
@@ -55,12 +56,28 @@ export async function getCacheStats(): Promise<CacheStats> {
   }
 }
 
+// Kept in secure storage, not on the server.
+const isLoadedData = (query: Query) => query.queryKey[0] !== "currentUser";
+
+/**
+ * Not `queryClient.clear()`: it cuts off the screens on display, which then
+ * get no live updates any more. They load again and show their data until then.
+ */
+function clearLoadedQueries() {
+  queryClient.removeQueries({
+    predicate: (query) =>
+      isLoadedData(query) && query.getObserversCount() === 0,
+  });
+  // Not awaited: without a connection it would wait for one.
+  void queryClient.invalidateQueries({ predicate: isLoadedData });
+}
+
 /**
  * Clear all cached data
  */
 export async function clearCache(): Promise<void> {
   try {
-    queryClient.clear();
+    clearLoadedQueries();
     await AsyncStorage.removeItem(CACHE_KEY);
     logInfo("[CacheManager] Cache cleared successfully", {
       scope: "cacheManager",
@@ -140,7 +157,7 @@ export async function clearAllCacheVersions(): Promise<void> {
     const cacheKeys = await getAllCacheKeys();
     if (cacheKeys.length > 0) {
       await AsyncStorage.multiRemove(cacheKeys);
-      queryClient.clear();
+      clearLoadedQueries();
       logInfo("[CacheManager] Cleared all cache versions", {
         scope: "cacheManager",
         action: "clear_all_cache_versions",

@@ -1,8 +1,7 @@
 import { useState, useCallback, useMemo, useRef } from "react";
 import { Alert } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient } from "@tanstack/react-query";
-import { OFFLINE_QUEUE_KEY } from "@/hooks/useOfflineMutations";
+import { updateOfflineQueue } from "@/hooks/useOfflineMutations";
 import {
   User,
   EventMembership,
@@ -341,9 +340,7 @@ export const useEventManagement = ({
                   metadata: { results },
                 });
               } else {
-                await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY).catch(
-                  () => undefined,
-                );
+                await updateOfflineQueue(() => []);
                 await Promise.all([
                   ...RESET_QUERY_KEYS.map((queryKey) =>
                     queryClient.invalidateQueries({ queryKey }),

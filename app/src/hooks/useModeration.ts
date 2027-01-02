@@ -17,6 +17,7 @@ import {
   type ResolveAction,
 } from "@/services/moderation";
 import { COMMENT_QUERY_KEYS } from "./useCommentsQuery";
+import { currentUserQueryOptions } from "./useCurrentUser";
 
 /**
  * React Query hooks for report / block / moderation (Guideline 1.2).
@@ -39,9 +40,8 @@ export const MODERATION_QUERY_KEYS = {
 };
 
 function useScopedUserId(explicitUserId?: string | null): string | null {
-  const { data: currentUser } = useQuery<{ id?: string } | null>({
-    queryKey: ["currentUser"],
-    queryFn: () => null,
+  const { data: currentUser } = useQuery({
+    ...currentUserQueryOptions,
     enabled: false,
   });
   return explicitUserId !== undefined ? explicitUserId : (currentUser?.id ?? null);
