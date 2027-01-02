@@ -4,8 +4,8 @@
 
 ### App Development
 - Install: `cd app && npm ci`
-- Tests: `cd app && npm test`
-- Coverage (baseline + changed-files gate): `cd app && node scripts/coverageRatchet.mjs` (default scope: `src/{services,utils,hooks,providers}`; set `COVERAGE_RATCHET_SCOPE=all` to include UI)
+- Tests: `cd app && npm test -- --watchAll=false --runInBand` (use `--runInBand` to avoid parallel worker CPU timeouts in modal specs)
+- Coverage (baseline + changed-files gate): `cd app && node scripts/coverageRatchet.mjs` (default scope: `src/{services,utils,hooks,providers}`; set `COVERAGE_RATCHET_SCOPE=all` to include UI; deleted files are excluded via `--diff-filter=d`)
 - Lint: `cd app && npm run lint`
 - Typecheck: `cd app && npm run typecheck`
 - Start dev: `cd app && npm run start`
@@ -18,8 +18,9 @@
 - **Dry-run:** `npm run agent:dry-run` - Preview without changes
 
 ### Database Tests
-- Run: `cd app && scripts/db-test-local.sh` (needs Docker). Applies every migration to a throwaway local Postgres and runs all pgTAP suites; no contact with staging or production (ADR 0009).
+- Run: `cd app && scripts/db-test-local.sh` (needs Docker). Applies every migration to a throwaway local Postgres and runs all 27 pgTAP suites (`app/supabase/tests/database/01`–`27`); no contact with staging or production (ADR 0009).
 - Never edit a migration that has shipped. Add a new one with a later timestamp and start from the newest definition of the function or policy.
+- When merging parallel PRs, verify every migration in `app/supabase/migrations/` has a unique timestamp (`YYYYMMDDHHMMSS`) before merging to `main`.
 
 ## Working With Subagents
 
@@ -421,7 +422,7 @@ npm run swarm:analyze -- --no-dry-run
 
 **Total Agents**: 14 (2 Quality + 12 Swarm)  
 **System Status**: ✅ Production Ready  
-**Last Updated**: February 15, 2026
+**Last Updated**: January 2, 2027
 
 ## Runbook
 1. Check Supabase config via `.env` in `app/` or Expo extras.
@@ -465,4 +466,5 @@ npm run swarm:analyze -- --no-dry-run
 
 ## Safety
 - Do not delete migrations.
+- Keep `web/legal/public/` (`privacy.html`, `terms.html`, etc.) in sync when user-facing sharing, visibility, or data-handling behavior changes.
 - Avoid destructive git commands unless asked.
