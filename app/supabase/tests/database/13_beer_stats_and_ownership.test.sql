@@ -6,7 +6,7 @@
 -- 42702; nothing ran these triggers in a test. Everything is rolled back.
 
 BEGIN;
-SELECT plan(46);
+SELECT plan(47);
 
 INSERT INTO auth.users (id, is_anonymous) VALUES
   ('aaaaaaaa-0000-4000-8000-000000000001', true),
@@ -106,6 +106,12 @@ SELECT throws_ok($$SELECT public.invoke_process_notifications()$$, '42501', NULL
 RESET ROLE;
 SELECT is(public.invoke_process_notifications(), NULL, 'without configured secrets nothing is called');
 SELECT lives_ok($$INSERT INTO public.notifications (target_user, event_id, payload) VALUES ('b0000000-0000-4000-8000-0000000000b1', 'e0000000-0000-4000-8000-0000000000e1', '{}')$$, 'queueing works without configured secrets');
+SELECT ok(EXISTS (
+  SELECT 1 FROM pg_trigger
+   WHERE tgrelid = 'public.notifications'::regclass
+     AND tgname = 'on_notification_insert'
+     AND NOT tgisinternal
+), 'on_notification_insert trigger is attached');
 
 -- comments.updated_at --------------------------------------------------------------
 INSERT INTO public.comments (id, beer_id, user_id, text, updated_at)

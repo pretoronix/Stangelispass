@@ -120,32 +120,39 @@ describe("useAddBeerAction", () => {
     );
   });
 
-  it("sends a beer again with the same id after an error page", async () => {
-    mocked(addBeer)
-      .mockRejectedValueOnce({ message: "<h1>504 Gateway Time-out</h1>" })
-      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [] });
-    const { run } = await setup();
+  it.each([
+    ["a lost connection", new TypeError("Network request failed")],
+    ["a timeout", { message: "TimeoutError: The server did not answer in time" }],
+    ["an error page", { message: "<h1>504 Gateway Time-out</h1>" }],
+    ["no sign-in yet", { message: "Error: Not signed in yet", code: "" }],
+    ["a database that is starting", { message: "starting up", code: "57P03" }],
+  ])("keeps the beer on the phone after %s", async (_name, error) => {
+    mocked(addBeer).mockRejectedValueOnce(error);
+    const { run, props } = await setup();
     await run();
-    await run();
-    const ids = mocked(addBeer).mock.calls.map((call) => call[3]);
-    expect(ids[1]).toBe(ids[0]);
+    expect(props.addOfflineMutation).toHaveBeenCalledTimes(1);
+    expect(props.addOfflineMutation).toHaveBeenCalledWith({
+      type: "addBeer",
+      data: {
+        userId: "u1",
+        addedBy: "u1",
+        eventId: "e1",
+        // The same id: if the server has it already, it counts once.
+        beerId: mocked(addBeer).mock.calls[0][3],
+      },
+    });
+    expect(alertSpy.mock.calls).toEqual([["Saved on This Phone", expect.stringContaining("Ann")]]);
+    expect(props.onAnimationStop).toHaveBeenCalled();
+    expect(props.onUserCleared).toHaveBeenCalledTimes(1);
   });
 
-  it("sends a beer again with the same id after a timeout", async () => {
-    const timeout = { message: "TimeoutError: The server did not answer in time" };
-    mocked(addBeer)
-      .mockRejectedValueOnce(timeout)
-      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [], alreadySaved: true })
-      .mockResolvedValueOnce({ beer: { id: "b2" }, newBadges: [] });
+  it("logs the next beer as another one", async () => {
+    mocked(addBeer).mockRejectedValue(new TypeError("Network request failed"));
     const { run } = await setup();
     await run();
-    expect(alertSpy).toHaveBeenLastCalledWith("No Answer From the Server", expect.any(String));
-    await run();
-    expect(alertSpy).toHaveBeenLastCalledWith("Already Saved", expect.any(String));
     await run();
     const ids = mocked(addBeer).mock.calls.map((call) => call[3]);
-    expect(ids[1]).toBe(ids[0]);
-    expect(ids[2]).not.toBe(ids[0]);
+    expect(ids[1]).not.toBe(ids[0]);
   });
 
   it("adds nothing for a removed member: the server would refuse it", async () => {
@@ -176,7 +183,7 @@ describe("useAddBeerAction", () => {
 
   it.each([
     ["Not Authorized", { code: "42501" }],
-    ["Error", new Error("offline")],
+    ["Error", { code: "P0001", message: "refused" }],
   ])("shows %p for a failed write, even without haptics", async (title, error) => {
     mocked(Haptics.notificationAsync).mockRejectedValueOnce(new Error("none"));
     mocked(addBeer).mockRejectedValue(error);
@@ -185,6 +192,7 @@ describe("useAddBeerAction", () => {
     expect(alertSpy).toHaveBeenCalledWith(title, expect.any(String));
     expect(reportError).toHaveBeenCalledWith(error, { scope: "add", action: "add_beer" });
     expect(props.onAnimationStop).toHaveBeenCalled();
+    expect(props.addOfflineMutation).not.toHaveBeenCalled();
   });
 
   it("says how somebody from outside the round gets in", async () => {
@@ -207,16 +215,7 @@ describe("useAddBeerAction", () => {
     expect(alertSpy.mock.calls[0]?.[0]).toBe("🏆 Achievement Unlocked!");
   });
 
-  it("retains the same beerId on network errors and prevents concurrent taps", async () => {
-    mocked(addBeer)
-      .mockRejectedValueOnce(new TypeError("Network request failed"))
-      .mockResolvedValueOnce({ beer: { id: "b1" }, newBadges: [] });
-    const { run } = await setup();
-    await run();
-    await run();
-    const ids = mocked(addBeer).mock.calls.map((c) => c[3]);
-    expect(ids[1]).toBe(ids[0]);
-
+  it("prevents concurrent taps", async () => {
     let resolveSlow: (v: any) => void = () => undefined;
     mocked(addBeer).mockReturnValueOnce(
       new Promise((r) => (resolveSlow = r)),

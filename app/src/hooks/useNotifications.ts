@@ -6,7 +6,10 @@ import {
 import { reportError } from "@/utils/logger";
 import { FEATURE_FLAGS } from "@/config/featureFlags";
 
-export function useNotifications(userId: string | null) {
+export function useNotifications(
+  userId: string | null,
+  canRegister = true,
+) {
   const [token, setToken] = useState<string | null>(null);
   const [isRegistered, setIsRegistered] = useState(false);
 
@@ -16,7 +19,7 @@ export function useNotifications(userId: string | null) {
       setIsRegistered(false);
       return;
     }
-    if (!userId) {
+    if (!userId || !canRegister) {
       setToken(null);
       setIsRegistered(false);
       return;
@@ -50,7 +53,7 @@ export function useNotifications(userId: string | null) {
     return () => {
       isMounted = false;
     };
-  }, [userId]);
+  }, [userId, canRegister]);
 
   const unregister = async () => {
     if (!userId || !token) return false;

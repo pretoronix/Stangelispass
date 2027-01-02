@@ -83,7 +83,7 @@ function RankingContent() {
     activeEvent?.event_template,
     activeEvent?.drink_mode,
   );
-  const shareLeaderboard = useShareLeaderboard(activeEvent?.id);
+  const shareLeaderboard = useShareLeaderboard(activeEvent, beerCounts);
   const [moderationTarget, setModerationTarget] =
     useState<ModerationTarget | null>(null);
   const [view, setView] = useState<RankingView>("list");

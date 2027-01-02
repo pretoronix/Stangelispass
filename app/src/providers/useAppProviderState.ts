@@ -11,6 +11,7 @@ import {
 } from "@/services/supabase";
 import { reportError } from "@/utils/logger";
 import { assertSupabaseConfigured } from "@/utils/preflight";
+import { ROUND_QUERIES } from "@/utils/roundQueryKeys";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useUsers as useUsersQuery } from "@/hooks/useUsersQuery";
 import {
@@ -46,14 +47,6 @@ const buildPermissions = (
   return getPermissionsForRole(currentRole, !!user.is_admin);
 };
 
-/** Everything that depends on who is in which round. */
-const MEMBERSHIP_QUERY_KEYS = [
-  ["active-event"],
-  ["users"],
-  ["event-membership"],
-  ["event-members"],
-];
-
 type PendingStart = {
   userId: string;
   requestId: string;
@@ -70,7 +63,10 @@ export const useAppProviderState = (): AppContextType => {
   // Anonymous Supabase session for this installation + claim of the stored
   // profile (server authorizes writes via auth.uid()).
   const { isOnline } = useNetworkStatus();
-  const { sessionReady } = useAuthBootstrap(currentUser?.id ?? null, isOnline);
+  const { sessionReady, profileReady } = useAuthBootstrap(
+    currentUser?.id ?? null,
+    isOnline,
+  );
 
   // Throws in production when the config is missing; rendering must survive
   // that (ADR 0006). useAppSync reports it and switches to offline mode.
@@ -127,8 +123,8 @@ export const useAppProviderState = (): AppContextType => {
 
   const refreshMemberships = useCallback(async () => {
     await Promise.all(
-      MEMBERSHIP_QUERY_KEYS.map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+      ROUND_QUERIES.map((name) =>
+        queryClient.invalidateQueries({ queryKey: [name] }),
       ),
     );
   }, [queryClient]);
@@ -235,7 +231,10 @@ export const useAppProviderState = (): AppContextType => {
   // Infrastructure Hooks
   const offlineMutations = useOfflineMutations();
   useOfflineQueueProcessor(offlineMutations, sessionReady);
-  useNotifications(currentUser?.id || null);
+  useNotifications(
+    currentUser?.id || null,
+    sessionReady && (profileReady ?? true),
+  );
 
   // Actions
   const pendingStarts = useRef(new Map<string, PendingStart>());

@@ -57,6 +57,17 @@ describe("useBacEstimate", () => {
     expect(queuedBeers).toBe(1);
   });
 
+  it("counts a queued beer from the time it was logged", async () => {
+    mockQueue = [{ ...queuedBeer("u1"), timestamp: NOW - HOUR }];
+    // 0.238971 - 0.15
+    expect((await estimate()).stats.bac).toBe(0.09);
+  });
+
+  it("counts a queued beer without a readable time as one just now", async () => {
+    mockQueue = [{ ...queuedBeer("u1"), timestamp: undefined }];
+    expect((await estimate()).stats.bac).toBe(0.24);
+  });
+
   // Saved, but the answer got lost: it stays queued until the next try.
   it("counts a queued beer once that the server already has", async () => {
     mockBeers.data = [{ ...beer(0), id: "b1" }];

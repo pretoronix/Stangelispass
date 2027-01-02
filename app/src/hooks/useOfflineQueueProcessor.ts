@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { Alert } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { OfflineMutation } from "@/hooks/useOfflineMutations";
+import { loggedAtOf, type OfflineMutation } from "@/hooks/useOfflineMutations";
 import { BADGES } from "@/services/achievements";
 import { addBeer, removeBeer } from "@/services/beers";
 import { ensureAnonymousSession } from "@/services/authSession";
@@ -55,7 +55,13 @@ export function useOfflineQueueProcessor(
             // (see isUnansweredRequest).
             throw new Error("No active round found yet for this queued beer");
           }
-          const result = await addBeer(userId, addedBy, roundId, beerId);
+          const result = await addBeer(
+            userId,
+            addedBy,
+            roundId,
+            beerId,
+            loggedAtOf(mutation),
+          );
           invalidateBeerCaches();
           const newBadges = result?.newBadges ?? [];
           if (newBadges.length > 0) {

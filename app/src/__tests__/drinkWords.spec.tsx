@@ -354,11 +354,6 @@ describe.each(MODES)(
           `${One} logging is unavailable until the database is ready.`,
           { beer: null, newBadges: [] },
         ],
-        [
-          "Already Saved",
-          `The first try had already saved this ${one} for Ann. It was not added again.`,
-          { beer: { id: "b1" }, newBadges: [], alreadySaved: true },
-        ],
       ])("%s: %s", async (title, message, saved) => {
         mocked(addBeer).mockResolvedValueOnce(saved);
         await add();
@@ -367,8 +362,8 @@ describe.each(MODES)(
 
       it.each([
         [
-          "No Answer From the Server",
-          `The ${one} may not have been saved. Please try again; it will not be counted twice.`,
+          "Saved on This Phone",
+          `The server did not answer. The ${one} for Ann will be sent automatically, so you don't need to add it again.`,
           { message: "TimeoutError: The server did not answer in time" },
         ],
         [
@@ -379,7 +374,7 @@ describe.each(MODES)(
         [
           "Error",
           `Failed to add ${one}. Please try again.`,
-          new Error("offline"),
+          { code: "P0001", message: "refused" },
         ],
       ])("%s: %s", async (title, message, error) => {
         mocked(addBeer).mockRejectedValueOnce(error);

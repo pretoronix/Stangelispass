@@ -227,6 +227,8 @@ describe("app state", () => {
   });
 
   it("loads everything once the session exists", async () => {
+    const { registerForPushNotificationsAsync } = require("@/services/notifications");
+    (registerForPushNotificationsAsync as jest.Mock).mockClear();
     mockSession.available = false;
     const { client, wrapper } = createWrapper();
     const { result } = await renderHook(() => useAppProviderState(), { wrapper });
@@ -236,12 +238,16 @@ describe("app state", () => {
     expect(client.getQueryData(["users"])).toBeUndefined();
     expect(client.getQueryData(["active-event", "u1"])).toBeUndefined();
     expect(mockChannels).toEqual([]);
+    expect(registerForPushNotificationsAsync).not.toHaveBeenCalled();
 
     mockSession.available = true;
     await act(async () => mockSession.onReady("auth-1"));
     await waitFor(() => expect(result.current.users).toEqual([ann]));
     await waitFor(() =>
       expect(client.getQueryData(["active-event", "u1"])).toMatchObject({ event: round }),
+    );
+    await waitFor(() =>
+      expect(registerForPushNotificationsAsync).toHaveBeenCalledWith("u1"),
     );
     expect(result.current.currentUser?.id).toBe("u1");
     expect(mockChannels).toContain("app_users");

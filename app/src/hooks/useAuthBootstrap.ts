@@ -16,6 +16,7 @@ export function useAuthBootstrap(
   isOnline = true,
 ) {
   const [sessionReady, setSessionReady] = useState(false);
+  const [claimedUserId, setClaimedUserId] = useState<string | null>(null);
 
   // Back online: try at once instead of waiting for the next retry.
   useEffect(() => {
@@ -27,10 +28,21 @@ export function useAuthBootstrap(
   }, [sessionReady, isOnline]);
 
   useEffect(() => {
-    if (!sessionReady || !currentUserId) return;
+    if (!currentUserId) {
+      setClaimedUserId(null);
+      return;
+    }
+    if (!sessionReady || !isOnline || claimedUserId === currentUserId) return;
+
+    let cancelled = false;
     claimProfile(currentUserId)
       .then((result) => {
-        if (!result.ok && result.reason === "not_owner") {
+        if (cancelled) return;
+        if (result.ok || result.reason === "unavailable") {
+          setClaimedUserId(currentUserId);
+          return;
+        }
+        if (result.reason === "not_owner") {
           logWarn("Selected profile is owned by another device", {
             scope: "auth",
             action: "claim_selected_profile",
@@ -38,7 +50,14 @@ export function useAuthBootstrap(
         }
       })
       .catch(() => null);
-  }, [sessionReady, currentUserId]);
 
-  return { sessionReady };
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, currentUserId, isOnline, claimedUserId]);
+
+  const profileReady =
+    sessionReady && !!currentUserId && claimedUserId === currentUserId;
+
+  return { sessionReady, profileReady };
 }

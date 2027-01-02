@@ -8,6 +8,7 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { logInfo, reportError } from "@/utils/logger";
 import { isInfiniteData } from "@/hooks/useBeersQuery";
+import { ROUND_QUERIES } from "@/utils/roundQueryKeys";
 
 /**
  * React Query provider configuration with persistent cache
@@ -22,12 +23,16 @@ const APP_VERSION = Constants.expoConfig?.version || "1.0.0";
 export const CACHE_VERSION = "v4";
 export const QUERY_CACHE_KEY = `STANGELISPASS_QUERY_CACHE_${APP_VERSION}_${CACHE_VERSION}`;
 
+// Rounds last up to 3 days. Without reception, adding a drink needs the round
+// and its people from here, also when the app was closed for most of the time.
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 2,
       staleTime: 30 * 1000, // 30 seconds
-      gcTime: 1000 * 60 * 60 * 24, // 24 hours (formerly cacheTime)
+      gcTime: KEEP_MS,
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
     },
@@ -86,7 +91,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
       client={queryClient}
       persistOptions={{
         persister,
-        maxAge: 1000 * 60 * 60 * 24, // 24 hours
+        maxAge: KEEP_MS,
         // Restored caches with a different buster are discarded.
         buster: CACHE_VERSION,
         dehydrateOptions: {
@@ -112,6 +117,11 @@ export function QueryProvider({ children }: QueryProviderProps) {
               !isInfiniteData(query.state.data)
             ) {
               return false;
+            }
+
+            // A failed refresh does not change who is in the round.
+            if (ROUND_QUERIES.includes(queryKey)) {
+              return query.state.data !== undefined;
             }
 
             // Only persist successful queries

@@ -33,12 +33,14 @@ const fetchOwnedBadges = async (
 /**
  * Logs one beer. With a `beerId`, repeating the call (lost answer) cannot log
  * it twice: `alreadySaved` tells that an earlier try had stored it.
+ * `loggedAt` (ISO) is for beers sent later; without it they count from now.
  */
 export const addBeer = async (
   userId: string,
   addedBy: string,
   eventId: string,
   beerId?: string,
+  loggedAt?: string,
 ): Promise<{
   beer: Beer | null;
   newBadges: BadgeType[];
@@ -65,6 +67,7 @@ export const addBeer = async (
       user_id: userId,
       added_by: addedBy,
       event_id: eventId,
+      ...(loggedAt ? { created_at: loggedAt } : null),
     })
     .select()
     .single();

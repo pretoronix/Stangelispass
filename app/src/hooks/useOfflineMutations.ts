@@ -54,6 +54,12 @@ export type OfflineMutation = {
   nextRetryAt?: number;
 };
 
+/** When it was logged on this phone (ISO); undefined if that is unreadable. */
+export function loggedAtOf(mutation: OfflineMutation): string | undefined {
+  const time = new Date(mutation.timestamp ?? NaN);
+  return Number.isNaN(time.getTime()) ? undefined : time.toISOString();
+}
+
 /**
  * Versions before the beer id queued beers without one. With an id, repeating a
  * try whose answer got lost cannot log the beer twice.

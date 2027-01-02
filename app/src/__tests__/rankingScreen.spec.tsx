@@ -49,7 +49,8 @@ jest.mock("@/hooks/query", () => ({
   useBeersQuery: () => mockBeers,
 }));
 jest.mock("@/hooks/home/useShareLeaderboard", () => ({
-  useShareLeaderboard: (id: string) => () => mockShare(id),
+  useShareLeaderboard: (round: any, counts: any) => () =>
+    mockShare(round, counts),
 }));
 jest.mock("@/components/features/moderation/ContentModerationSheet", () => ({
   ContentModerationSheet: (props: any) => {
@@ -139,7 +140,10 @@ describe("RankingScreen", () => {
     await fireEvent.press(screen.getByTestId("list.refresh"));
     expect(mockData.pullToRefresh).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByTestId("ranking.share"));
-    expect(mockShare).toHaveBeenCalledWith("e1");
+    expect(mockShare).toHaveBeenCalledWith(
+      mockApp.activeEvent,
+      mockData.beerCounts,
+    );
   });
 
   it("reloads the round itself on a pull and keeps the spinner until then", async () => {
