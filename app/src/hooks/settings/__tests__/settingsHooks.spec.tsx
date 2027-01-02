@@ -204,6 +204,23 @@ describe("useEventManagement", () => {
     return { client, props, result };
   };
 
+  const weekday = jest.spyOn(Date.prototype, "getDay");
+  beforeEach(() => weekday.mockReturnValue(4));
+  afterAll(() => weekday.mockRestore());
+
+  it("preselects the weekend by the day the dialog is opened", async () => {
+    const { props, result } = await setup({ activeEvent: null });
+    await act(async () => result.current.setShowEventModal(true));
+    expect(result.current.newEventPassType).toBe("day");
+    await act(async () => result.current.setShowEventModal(false));
+
+    weekday.mockReturnValue(5);
+    await act(async () => result.current.setShowEventModal(true));
+    expect(result.current.newEventPassType).toBe("week");
+    await act(async () => result.current.handleStartEvent());
+    expect(props.startEvent).toHaveBeenCalledWith("Night Out", "week", 5);
+  });
+
   it("offers only users who are not in the round yet", async () => {
     const { result } = await setup();
     expect(result.current.availableUsersForEvent).toEqual([member]);

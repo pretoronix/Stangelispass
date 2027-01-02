@@ -17,6 +17,7 @@ import {
 import { reportError } from "@/utils/logger";
 import {
   DEFAULT_BEER_PRICE_INPUT,
+  getDefaultPassType,
   getStartFailureMessage,
   INVALID_BEER_PRICE_MESSAGE,
   parseBeerPrice,
@@ -88,7 +89,7 @@ export function useEventActions(
 
   const resetEventPresets = () => {
     setRoundName(EVENT_TEMPLATES[DEFAULT_EVENT_TEMPLATE].defaultEventName);
-    setPassType("day");
+    setPassType(getDefaultPassType());
     setEventTemplate(DEFAULT_EVENT_TEMPLATE);
     setDrinkMode(DEFAULT_DRINK_MODE);
     setAccentTheme(DEFAULT_EVENT_THEME);

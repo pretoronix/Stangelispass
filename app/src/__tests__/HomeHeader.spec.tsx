@@ -127,6 +127,16 @@ describe("HomeHeader (responsible drinking)", () => {
     expect(screen.queryByTestId("home.share_bill")).toBeNull();
   });
 
+  it("offers extending a round only if it is possible", async () => {
+    const onExtend = jest.fn();
+    const screen = await render(<HomeHeader {...props} onExtend={onExtend} />);
+    await fireEvent.press(screen.getByTestId("home.extend_round"));
+    expect(onExtend).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("24h")).toBeTruthy();
+    await screen.rerender(<HomeHeader {...props} />);
+    expect(screen.queryByTestId("home.extend_round")).toBeNull();
+  });
+
   it("renders Prost! with cooldown state and keeps Scan first", async () => {
     const onProst = jest.fn();
     const screen = await render(
@@ -268,6 +278,21 @@ describe("HomeHeader (responsible drinking)", () => {
       ).toBeTruthy();
       expect(screen.getByTestId("event.template_badge")).toBeTruthy();
       expect(screen.getByText("Requires 1 event pass (CHF 5.00)")).toBeTruthy();
+    });
+
+    it("offers the organizer to extend it, if that is still possible", async () => {
+      const onExtend = jest.fn();
+      const screen = await render(
+        <HomeHeader {...expired} onExtend={onExtend} />,
+      );
+      expect(
+        screen.getByText(
+          "The time of this round is over. You can extend it or end it.",
+        ),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByText("Extend to 3 Days"));
+      expect(onExtend).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByTestId("home.extend_round")).toHaveLength(1);
     });
 
     it("offers members no start while the round is running", async () => {

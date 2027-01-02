@@ -16,6 +16,7 @@ import { isRefusedByServer, showJoinFirst } from "@/utils/joinFirst";
 import { closeEventInSupabase } from "@/services/events";
 import {
   DEFAULT_BEER_PRICE_INPUT,
+  getDefaultPassType,
   getStartFailureMessage,
   INVALID_BEER_PRICE_MESSAGE,
   parseBeerPrice,
@@ -108,6 +109,7 @@ export const useEventManagement = ({
   const handleSetShowEventModal = useCallback((visible: boolean) => {
     setPassRequired(false);
     if (visible) {
+      setNewEventPassType(getDefaultPassType());
       setNewEventName((prev) =>
         prev.trim()
           ? prev

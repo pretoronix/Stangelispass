@@ -12,8 +12,14 @@ jest.mock("@/services/supabase", () => ({
 describe("useEventActions", () => {
   const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
+  const THURSDAY = 4;
+  const FRIDAY = 5;
+  const weekday = jest.spyOn(Date.prototype, "getDay");
+  afterAll(() => weekday.mockRestore());
+
   beforeEach(() => {
     jest.clearAllMocks();
+    weekday.mockReturnValue(THURSDAY);
     (addUser as jest.Mock).mockResolvedValue({
       id: "u1",
       name: "X",
@@ -51,6 +57,47 @@ describe("useEventActions", () => {
       expect.objectContaining({ id: "u1", is_admin: true }),
     );
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("preselects the weekend by the day the prompt is opened", async () => {
+    const submit = jest.fn().mockResolvedValue(true);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), jest.fn(), jest.fn()),
+    );
+    await act(() => result.current.openPricePrompt(submit));
+    expect(result.current.passType).toBe("day");
+
+    weekday.mockReturnValue(FRIDAY);
+    await act(() => result.current.openPricePrompt(submit));
+    expect(result.current.passType).toBe("week");
+    await act(async () => result.current.submitNamePrompt());
+    expect(submit).toHaveBeenLastCalledWith(5, undefined, {
+      name: "Night Out",
+      passType: "week",
+    });
+
+    await act(() => result.current.openNamePrompt("start_round"));
+    expect(result.current.passType).toBe("week");
+  });
+
+  it("keeps a single event that was chosen on a weekend", async () => {
+    weekday.mockReturnValue(FRIDAY);
+    const startEvent = jest.fn().mockResolvedValue(undefined);
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), startEvent, jest.fn()),
+    );
+    await act(() => result.current.openNamePrompt("start_round"));
+    await act(() => {
+      result.current.setStartRoundName("Alice");
+      result.current.setPassType("day");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    expect(startEvent).toHaveBeenCalledWith(
+      "Night Out",
+      "day",
+      5,
+      expect.any(Object),
+    );
   });
 
   it("starts a round for a new profile without admin rights", async () => {

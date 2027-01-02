@@ -24,6 +24,7 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { useHomeActions } from "@/hooks/home/useHomeActions";
 import { useScanHandler } from "@/hooks/home/useScanHandler";
 import { useEventActions } from "@/hooks/home/useEventActions";
+import { useExtendRound } from "@/hooks/home/useExtendRound";
 import { useExportData } from "@/hooks/home/useExportData";
 import { useHomeStats } from "@/hooks/home/useHomeStats";
 import { usePassPaywall } from "@/hooks/home/usePassPaywall";
@@ -264,6 +265,12 @@ export default function HomeScreen() {
     beerCounts,
   });
 
+  const handleExtendRound = useExtendRound({
+    activeEvent,
+    canCloseEvent: eventPermissions.canCloseEvent,
+    onExtended: refreshRound,
+  });
+
   const handleInvite = () => {
     // The offline placeholder round exists only on this device.
     if (activeEvent?.id === "local") {
@@ -388,6 +395,7 @@ export default function HomeScreen() {
             onProst={isProstAvailable ? sendProst : undefined}
             prostCooldownSeconds={cooldownSeconds}
             onEnd={handleEndRound}
+            onExtend={handleExtendRound}
             onInvite={handleInvite}
             onBroadcast={() => setShowBroadcast(true)}
             onPolls={() => setShowPolls(true)}
