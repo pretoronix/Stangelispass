@@ -70,7 +70,10 @@ export const useAppProviderState = (): AppContextType => {
   // Anonymous Supabase session for this installation + claim of the stored
   // profile (server authorizes writes via auth.uid()).
   const { isOnline } = useNetworkStatus();
-  const { sessionReady } = useAuthBootstrap(currentUser?.id ?? null, isOnline);
+  const { sessionReady, profileReady } = useAuthBootstrap(
+    currentUser?.id ?? null,
+    isOnline,
+  );
 
   // Throws in production when the config is missing; rendering must survive
   // that (ADR 0006). useAppSync reports it and switches to offline mode.
@@ -235,7 +238,10 @@ export const useAppProviderState = (): AppContextType => {
   // Infrastructure Hooks
   const offlineMutations = useOfflineMutations();
   useOfflineQueueProcessor(offlineMutations, sessionReady);
-  useNotifications(currentUser?.id || null);
+  useNotifications(
+    currentUser?.id || null,
+    sessionReady && (profileReady ?? true),
+  );
 
   // Actions
   const pendingStarts = useRef(new Map<string, PendingStart>());

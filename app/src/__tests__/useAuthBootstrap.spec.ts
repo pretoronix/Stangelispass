@@ -78,4 +78,42 @@ describe("useAuthBootstrap", () => {
     await rerender({ online: true });
     expect(mockStart).toHaveBeenCalledTimes(2);
   });
+
+  test("exposes profileReady only after claimProfile succeeds and retries when online returns", async () => {
+    let resolveP2!: (val: { ok: boolean }) => void;
+    const p2Claim = new Promise<{ ok: boolean }>((resolve) => {
+      resolveP2 = resolve;
+    });
+    mockClaim
+      .mockResolvedValueOnce({ ok: false, reason: "unavailable" })
+      .mockImplementationOnce(() => p2Claim);
+
+    const { result, rerender } = await renderHook(
+      ({ id, online }: { id: string | null; online: boolean }) =>
+        useAuthBootstrap(id, online),
+      { initialProps: { id: "p1", online: false } },
+    );
+
+    await act(async () => {
+      onReady?.("anon-1");
+    });
+    expect(result.current.sessionReady).toBe(true);
+    expect(result.current.profileReady).toBe(false);
+    expect(mockClaim).not.toHaveBeenCalled();
+
+    // First attempt returns unavailable -> marks profileReady for legacy backends
+    await rerender({ id: "p1", online: true });
+    expect(mockClaim).toHaveBeenCalledWith("p1");
+    expect(result.current.profileReady).toBe(true);
+
+    // Switching profile resets profileReady until the new profile is claimed
+    await rerender({ id: "p2", online: true });
+    expect(mockClaim).toHaveBeenCalledWith("p2");
+    expect(result.current.profileReady).toBe(false);
+
+    await act(async () => {
+      resolveP2({ ok: true });
+    });
+    expect(result.current.profileReady).toBe(true);
+  });
 });
