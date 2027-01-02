@@ -87,14 +87,15 @@ function listChangedAppFiles(repoRoot) {
     // fall back to diff against baseRef directly
   }
 
+  // `--diff-filter=d` leaves out deleted files: they cannot have coverage.
   const diffRange = mergeBase ? `${mergeBase}...HEAD` : `${baseRef}...HEAD`;
-  let out = sh(`git diff --name-only ${diffRange}`, repoRoot);
+  let out = sh(`git diff --diff-filter=d --name-only ${diffRange}`, repoRoot);
 
   // Local/dev convenience: if there are no commits ahead of base, still enforce the ratchet
   // on uncommitted or staged changes.
   if (!out) {
-    const workTree = sh('git diff --name-only', repoRoot);
-    const staged = sh('git diff --name-only --cached', repoRoot);
+    const workTree = sh('git diff --diff-filter=d --name-only', repoRoot);
+    const staged = sh('git diff --diff-filter=d --name-only --cached', repoRoot);
     out = [workTree, staged].filter(Boolean).join('\n');
   }
 

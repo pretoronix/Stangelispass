@@ -113,4 +113,39 @@ describe("useNotifications", () => {
       mockToken,
     );
   });
+
+  it("should wait until canRegister is true before registering", async () => {
+    const mockToken = "ExponentPushToken[abc123]";
+    (
+      notifications.registerForPushNotificationsAsync as jest.Mock
+    ).mockResolvedValue(mockToken);
+
+    const { result, rerender } = await renderHook<
+      {
+        token: string | null;
+        isRegistered: boolean;
+        unregister: () => Promise<boolean>;
+      },
+      { userId: string | null; canRegister: boolean }
+    >(({ userId, canRegister }) => useNotifications(userId, canRegister), {
+      initialProps: { userId: "user-123", canRegister: false },
+    });
+
+    expect(result.current.isRegistered).toBe(false);
+    expect(
+      notifications.registerForPushNotificationsAsync,
+    ).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await rerender({ userId: "user-123", canRegister: true });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isRegistered).toBe(true);
+    });
+    expect(
+      notifications.registerForPushNotificationsAsync,
+    ).toHaveBeenCalledWith("user-123");
+    expect(result.current.token).toBe(mockToken);
+  });
 });

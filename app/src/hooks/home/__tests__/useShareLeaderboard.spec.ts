@@ -2,45 +2,65 @@ import { Alert, Platform, Share } from "react-native";
 import { renderHook } from "@testing-library/react-native";
 import { useShareLeaderboard } from "@/hooks/home/useShareLeaderboard";
 
-jest.mock("@/utils/links", () => ({
-  getLeaderboardLinks: (id: string) => ({
-    nativeUrl: `app://leaderboard/${id}`,
-    webUrl: `https://web.test/leaderboard/${id}`,
-  }),
-}));
+const round = { name: "Night Out", drink_mode: "beer" };
+const counts = [
+  { name: "Alice", count: 2 },
+  { name: "Bob", count: 1 },
+];
+const TEXT =
+  "Night Out: ranking\n\n1. Alice: 2 beers\n2. Bob: 1 beer\n\nGet home safe!";
 
 const alertSpy = jest.spyOn(Alert, "alert");
+const shareSpy = jest.spyOn(Share, "share");
 
 beforeEach(() => {
   jest.clearAllMocks();
   alertSpy.mockImplementation(() => undefined);
+  shareSpy.mockResolvedValue({ action: "sharedAction" } as any);
 });
 
 describe("useShareLeaderboard", () => {
-  it("shares one link to the leaderboard of the given round", async () => {
-    const share = jest
-      .spyOn(Share, "share")
-      .mockResolvedValue({ action: "sharedAction" } as any);
-    const { result } = await renderHook(() => useShareLeaderboard("e1"));
+  it("shares the ranking as text that needs neither the app nor a link", async () => {
+    const { result } = await renderHook(() =>
+      useShareLeaderboard(round, counts),
+    );
     await result.current();
-    // One link: with `url` as well, the message contains two.
-    expect(share).toHaveBeenCalledWith({
-      message: "https://web.test/leaderboard/e1",
-    });
-    share.mockRejectedValueOnce(new Error("busy"));
+    expect(shareSpy).toHaveBeenCalledWith({ message: TEXT });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("says so when the share sheet fails", async () => {
+    shareSpy.mockRejectedValueOnce(new Error("busy"));
+    const { result } = await renderHook(() =>
+      useShareLeaderboard(round, counts),
+    );
     await result.current();
     expect(alertSpy).toHaveBeenCalledWith(
       "Error",
-      "Failed to share leaderboard link.",
+      "Failed to share the ranking.",
     );
-
-    const none = await renderHook(() => useShareLeaderboard(undefined));
-    await none.result.current();
-    expect(share).toHaveBeenCalledTimes(2);
-    share.mockRestore();
   });
 
-  it("copies the link on web and shows it when the clipboard is blocked", async () => {
+  it("explains an empty ranking instead of sharing it", async () => {
+    const { result } = await renderHook(() =>
+      useShareLeaderboard({ ...round, drink_mode: "cocktails" }, []),
+    );
+    await result.current();
+    expect(shareSpy).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledWith(
+      "No Ranking Yet",
+      "Nobody has logged a cocktail in this round.",
+    );
+  });
+
+  it("does nothing without a round", async () => {
+    const { result } = await renderHook(() => useShareLeaderboard(null, []));
+    await result.current();
+    expect(shareSpy).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("copies the ranking on web and shows it when the clipboard is blocked", async () => {
     const originalOS = Platform.OS;
     const originalNavigator = Object.getOwnPropertyDescriptor(
       globalThis,
@@ -53,19 +73,18 @@ describe("useShareLeaderboard", () => {
       configurable: true,
     });
     try {
-      const { result } = await renderHook(() => useShareLeaderboard("e1"));
+      const { result } = await renderHook(() =>
+        useShareLeaderboard(round, counts),
+      );
       await result.current();
-      expect(writeText).toHaveBeenCalledWith("https://web.test/leaderboard/e1");
+      expect(writeText).toHaveBeenCalledWith(TEXT);
       expect(alertSpy).toHaveBeenLastCalledWith(
-        "Link Copied",
-        expect.any(String),
+        "Ranking Copied",
+        "The ranking is on your clipboard.",
       );
       writeText.mockRejectedValueOnce(new Error("blocked"));
       await result.current();
-      expect(alertSpy).toHaveBeenLastCalledWith(
-        "Leaderboard Link",
-        "https://web.test/leaderboard/e1",
-      );
+      expect(alertSpy).toHaveBeenLastCalledWith("Ranking", TEXT);
     } finally {
       Object.defineProperty(Platform, "OS", {
         value: originalOS,
