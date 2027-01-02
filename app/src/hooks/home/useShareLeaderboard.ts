@@ -1,42 +1,60 @@
 import { useCallback } from "react";
 import { Alert, Platform, Share } from "react-native";
-import { getLeaderboardLinks } from "@/utils/links";
+import { drinkWord, getDrinkMode } from "@/utils/eventPresets";
 import { reportError } from "@/utils/logger";
+import { buildRankingText, type RankingTextInput } from "@/utils/rankingText";
+
+type SharedRound = { name: string; drink_mode?: string | null };
 
 /**
- * Shares the leaderboard link of a round (copies it on web). Only people in the
- * round can open it.
+ * Shares the ranking of a round as text (copies it on web). Not as a link: only
+ * people in the round could open it, and messengers do not make app links
+ * tappable.
  */
-export function useShareLeaderboard(eventId: string | undefined) {
+export function useShareLeaderboard(
+  round: SharedRound | null | undefined,
+  counts: RankingTextInput["counts"],
+) {
   return useCallback(async () => {
-    if (!eventId) return;
-    const { webUrl } = getLeaderboardLinks(eventId);
+    if (!round) return;
+    const text = buildRankingText({
+      eventName: round.name,
+      drinkMode: round.drink_mode,
+      counts,
+    });
+    if (!text) {
+      Alert.alert(
+        "No Ranking Yet",
+        `Nobody has logged a ${drinkWord(getDrinkMode(round.drink_mode))} in this round.`,
+      );
+      return;
+    }
 
     if (Platform.OS === "web") {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         try {
-          await navigator.clipboard.writeText(webUrl);
-          Alert.alert("Link Copied", "Leaderboard link copied to clipboard.");
+          await navigator.clipboard.writeText(text);
+          Alert.alert("Ranking Copied", "The ranking is on your clipboard.");
           return;
         } catch (error) {
           reportError(error as Error, {
             scope: "useShareLeaderboard",
-            action: "copy_leaderboard_link",
+            action: "copy_ranking",
           });
         }
       }
-      Alert.alert("Leaderboard Link", webUrl);
+      Alert.alert("Ranking", text);
       return;
     }
 
     try {
-      await Share.share({ message: webUrl });
+      await Share.share({ message: text });
     } catch (error) {
       reportError(error as Error, {
         scope: "useShareLeaderboard",
-        action: "share_leaderboard",
+        action: "share_ranking",
       });
-      Alert.alert("Error", "Failed to share leaderboard link.");
+      Alert.alert("Error", "Failed to share the ranking.");
     }
-  }, [eventId]);
+  }, [round, counts]);
 }
