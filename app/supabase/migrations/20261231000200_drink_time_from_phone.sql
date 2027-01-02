@@ -1,4 +1,4 @@
--- Migration: 20261231000100_drink_time_from_phone.sql
+-- Migration: 20261231000200_drink_time_from_phone.sql
 --
 -- A drink logged without a connection is sent later, sometimes days later. It
 -- keeps the time at which it was logged on the phone, within limits:
