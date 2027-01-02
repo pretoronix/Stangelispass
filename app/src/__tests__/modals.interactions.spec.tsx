@@ -14,6 +14,7 @@ import { MVPModal } from "@/components/features/MVPModal";
 import { StartRoundPrompt } from "@/components/home/StartRoundPrompt";
 import { BroadcastModal } from "@/components/notifications/BroadcastModal";
 import { LEGAL_URLS } from "@/config/legal";
+import { buildInviteLink } from "@/utils/inviteLink";
 import { reportError } from "@/utils/logger";
 
 const mockSend = jest.fn();
@@ -60,21 +61,14 @@ describe("AgeGate links", () => {
   );
 });
 
-it("InviteModal encodes a join code valid for two hours and closes", async () => {
+it("InviteModal shows a link the phone's camera can open, and closes", async () => {
   const onClose = jest.fn();
-  const before = Date.now();
   await render(
     <InviteModal visible onClose={onClose} eventId="e1" eventName="Night Out" />,
   );
-  const data = JSON.parse(mockQr.mock.calls[0][0].value);
-  expect(data).toMatchObject({
-    type: "JOIN_EVENT",
-    eventId: "e1",
-    eventName: "Night Out",
-  });
-  const validMs = Date.parse(data.expire) - before;
-  expect(validMs).toBeGreaterThanOrEqual(2 * 3600000);
-  expect(validMs).toBeLessThan(2 * 3600000 + 10000);
+  expect(mockQr.mock.calls[0][0].value).toBe(buildInviteLink("e1"));
+  expect(screen.getByText(/phone's camera to join "Night Out"/)).toBeTruthy();
+  expect(screen.getByText(/works until the round ends/)).toBeTruthy();
   await fireEvent.press(screen.getByText("icon:close"));
   expect(onClose).toHaveBeenCalledTimes(1);
 });

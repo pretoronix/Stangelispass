@@ -287,6 +287,25 @@ describe("useEventActions", () => {
     expect(alertSpy).not.toHaveBeenCalledWith("Joined!", expect.anything());
   });
 
+  it("says so when the round one wants to join is over", async () => {
+    (joinEvent as jest.Mock).mockRejectedValueOnce({
+      code: "P0001",
+      message: "round_over",
+    });
+    const { result } = await renderHook(() =>
+      useEventActions(jest.fn(), jest.fn(), jest.fn()),
+    );
+    await act(() => {
+      result.current.openNamePrompt("join_event", "My Event", "evt1");
+      result.current.setStartRoundName("Bob");
+    });
+    await act(async () => result.current.submitNamePrompt());
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "Round Over",
+      expect.any(String),
+    );
+  });
+
   it("routes NO_EVENT_CREDITS to onNoEventCredits callback or fallback alert", async () => {
     const startEvent = jest
       .fn()

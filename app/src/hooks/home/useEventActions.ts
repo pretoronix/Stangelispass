@@ -14,6 +14,7 @@ import {
   type EventCreationOptions,
   type EventTemplateId,
 } from "@/utils/eventPresets";
+import { showJoinFailed } from "@/utils/joinFailed";
 import { reportError } from "@/utils/logger";
 import {
   DEFAULT_BEER_PRICE_INPUT,
@@ -234,9 +235,9 @@ export function useEventActions(
             reportError(new Error("Failed to join event membership"), {
               scope: "useEventActions",
               action: "join_event",
-              metadata: { cause: e instanceof Error ? e.message : String(e) },
+              metadata: { cause: (e as Error | null)?.message ?? String(e) },
             });
-            Alert.alert("Error", "Failed to join the round. Please try again.");
+            await showJoinFailed(e, pendingJoinEventId, user.id);
             return;
           }
         }

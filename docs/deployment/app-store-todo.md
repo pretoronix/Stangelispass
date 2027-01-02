@@ -49,6 +49,15 @@ migration can go live on its own, before the app build.
   - [ ] Ranking share: verify text share on iOS Share Sheet & web clipboard (PR #14). Note App Store Guideline 1.4.3 risk if submitting before first approval.
   - [ ] Round close, comment moderation, concurrent badges, and account deletion in shared rounds (PR #13).
 
+**Joining by QR code (2027-01-02), in this order:**
+- [ ] Push the migrations up to `20270102000200_join_running_rounds.sql`.
+- [ ] Redeploy the legal site. `https://legal-nu-fawn.vercel.app/join` shows the page, and
+      `https://legal-nu-fawn.vercel.app/.well-known/apple-app-site-association` is served as `application/json`.
+- [ ] New native build (`associatedDomains`). EAS turns on "Associated Domains" for the App ID; check it in the Apple
+      developer account if the build fails with a provisioning error.
+- [ ] On an iPhone with the new build: scan the invite with the Camera app, once with the app closed and once open, with and
+      without a profile. On a phone without the app the page opens. The store link on it works from the day the app is released.
+
 The migration list in step 4 below is out of date; the `--dry-run` output counts.
 
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.

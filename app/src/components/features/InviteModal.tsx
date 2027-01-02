@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Alert,
   Modal,
@@ -11,12 +11,12 @@ import {
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import * as Sharing from "expo-sharing";
-import { format } from "date-fns";
 import { colors, spacing, borderRadius, typography } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/Button";
 import { captureView } from "@/utils/shareImage";
 import { cleanupSharedFile } from "@/utils/add/addHelpers";
+import { buildInviteLink } from "@/utils/inviteLink";
 
 interface InviteModalProps {
   visible: boolean;
@@ -31,22 +31,7 @@ export const InviteModal = ({
   eventId,
   eventName,
 }: InviteModalProps) => {
-  const expire = useMemo(
-    () => (visible ? new Date(Date.now() + 2 * 3600000).toISOString() : ""),
-    [visible],
-  );
-
-  // Encodes the join data. In a real app, this would be a deep link.
-  const joinData = useMemo(
-    () =>
-      JSON.stringify({
-        type: "JOIN_EVENT",
-        eventId,
-        eventName,
-        expire,
-      }),
-    [eventId, eventName, expire],
-  );
+  const inviteLink = buildInviteLink(eventId);
 
   const qrViewRef = useRef<View | null>(null);
   const sharingRef = useRef(false);
@@ -65,7 +50,7 @@ export const InviteModal = ({
         await Sharing.shareAsync(fileUri);
       } else {
         await Share.share({
-          message: `Join "${eventName}" on Stängelispass! Scan the QR code in the app to join this round.`,
+          message: `Join "${eventName}" on Stängelispass: ${inviteLink}`,
         });
       }
     } catch {
@@ -101,7 +86,7 @@ export const InviteModal = ({
 
           <Text style={styles.title}>Invite a Friend</Text>
           <Text style={styles.subtitle}>
-            Let them scan this to join "{eventName}"
+            {`Friends scan this with their phone's camera to join "${eventName}". It works until the round ends.`}
           </Text>
 
           <View
@@ -111,15 +96,14 @@ export const InviteModal = ({
             testID="invite.qr_image"
           >
             <QRCode
-              value={joinData}
+              value={inviteLink}
               size={200}
               color="#000000"
               backgroundColor="#FFFFFF"
             />
             {/* Part of the shared image, which has to explain itself. */}
             <Text style={styles.qrCaption}>
-              {`${eventName}\nScan in the Stängelispass app`}
-              {!!expire && ` until ${format(new Date(expire), "HH:mm")}`}
+              {`${eventName}\nScan with your phone's camera to join on Stängelispass`}
             </Text>
           </View>
 

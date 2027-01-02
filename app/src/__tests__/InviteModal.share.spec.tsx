@@ -61,10 +61,10 @@ describe("InviteModal: Share Invite", () => {
     });
   });
 
-  it("tells on the image which round it is for and how long it works", async () => {
+  it("tells on the image which round it is for and how to use it", async () => {
     await renderInvite();
     expect(screen.getByTestId("invite.qr_image")).toHaveTextContent(
-      /Pub Night.*Stängelispass.*until \d\d:\d\d/,
+      /Pub Night.*phone's camera.*Stängelispass/,
     );
   });
 
@@ -88,7 +88,7 @@ describe("InviteModal: Share Invite", () => {
     await pressShare();
     expect(shareFile).not.toHaveBeenCalled();
     expect(shareText).toHaveBeenCalledWith({
-      message: expect.stringContaining("Pub Night"),
+      message: expect.stringMatching(/"Pub Night".*https:\/\/.*\/join#e1$/),
     });
   });
 

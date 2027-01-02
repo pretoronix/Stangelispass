@@ -25,6 +25,7 @@ import { useHomeActions } from "@/hooks/home/useHomeActions";
 import { useScanHandler } from "@/hooks/home/useScanHandler";
 import { useEventActions } from "@/hooks/home/useEventActions";
 import { useExtendRound } from "@/hooks/home/useExtendRound";
+import { useInviteLink } from "@/hooks/home/useInviteLink";
 import { useExportData } from "@/hooks/home/useExportData";
 import { useHomeStats } from "@/hooks/home/useHomeStats";
 import { usePassPaywall } from "@/hooks/home/usePassPaywall";
@@ -66,6 +67,7 @@ export default function HomeScreen() {
     refreshEventMembers,
     refreshUsers,
     refreshMemberships,
+    loading: appLoading,
   } = useApp();
   const { isProstAvailable, cooldownSeconds, sendProst } = useProst();
   const showPassRequired = usePassPaywall({ currentUser, refreshUsers });
@@ -250,6 +252,12 @@ export default function HomeScreen() {
     setScanning,
     refreshRound,
   );
+  useInviteLink({
+    ready: !appLoading && !activeEventLoading,
+    currentUser,
+    activeEvent,
+    onJoin: handleScan,
+  });
 
   // Derive all metrics and labels via hook
   const {

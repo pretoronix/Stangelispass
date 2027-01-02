@@ -16,12 +16,18 @@ web/legal/
 │   ├── terms.html      → /terms
 │   ├── imprint.html    → /imprint
 │   ├── support.html    → /support
+│   ├── join.html       → /join (QR-Code einer Runde, wenn die App fehlt)
+│   ├── .well-known/apple-app-site-association
 │   └── styles.css
 ├── vercel.json
 └── README.md
 ```
 
-Inhalte stammen wortgetreu aus `docs/legal/privacy-policy.md`, `docs/legal/terms-of-use.md`
+`apple-app-site-association` sagt iOS, dass die App `/join` öffnen darf. Die App-ID darin muss
+zu `app/eas.json` und `app/app.json` passen, und `associatedDomains` in `app/app.json` zur Domain
+dieser Website (geprüft in `app/src/utils/__tests__/inviteLink.spec.ts`).
+
+Inhalte der Rechtstexte stammen wortgetreu aus `docs/legal/privacy-policy.md`, `docs/legal/terms-of-use.md`
 und `docs/legal/imprint.md`. Diese Markdown-Dateien bleiben die Quelle — bei Textänderungen
 zuerst dort ändern, dann hier nachziehen.
 

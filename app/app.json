@@ -16,6 +16,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.stangelispass.app",
       "buildNumber": "1",
+      "associatedDomains": [
+        "applinks:legal-nu-fawn.vercel.app"
+      ],
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
