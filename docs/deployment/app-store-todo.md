@@ -38,6 +38,17 @@ migration can go live on its own, before the app build.
 5. Check on a device: beer with the pour animation off, Uber link with and without the
    app, sandbox lifetime purchase followed by a round start.
 
+**Release actions from 2026-12-31 / 2027-01-02 PRs (#11, #12, #13, #14 + privacy update):**
+- [ ] Run local pgTAP suite (`cd app && bash scripts/db-test-local.sh`, requires Docker) to verify all 27 database test suites on the merged `main` state.
+- [ ] Push new Supabase migrations (`20261231000100_enable_notification_trigger.sql` through `20261231001300_comment_moderation.sql`): run `cd app && ./scripts/push-migrations.sh --dry-run` first, then `--yes`.
+- [ ] Verify live Supabase Vault secrets (`process_notifications_project_ref`, `process_notifications_service_key` as classic `eyJ...` `service_role` JWT), deployed `processNotifications` Edge Function, and iOS APNs credentials (PR #12).
+- [ ] Redeploy legal site (`cd web/legal && npx vercel deploy --prod`) so the updated `privacy.html` (sharing ranking as text) is live.
+- [ ] Device / TestFlight checks for the merged fixes:
+  - [ ] Flight mode: log a drink offline, close & reopen the app, log another, turn flight mode off → timestamps preserved and drinks not lost (PR #11).
+  - [ ] Push notifications: verify immediate dispatch on admin broadcast / new round / poll (PR #12).
+  - [ ] Ranking share: verify text share on iOS Share Sheet & web clipboard (PR #14). Note App Store Guideline 1.4.3 risk if submitting before first approval.
+  - [ ] Round close, comment moderation, concurrent badges, and account deletion in shared rounds (PR #13).
+
 The migration list in step 4 below is out of date; the `--dry-run` output counts.
 
 **Critical path:** 0 → 1 → 2 → 3 → 4 → 5/6 → 8 (TestFlight) → 7 → 9.
