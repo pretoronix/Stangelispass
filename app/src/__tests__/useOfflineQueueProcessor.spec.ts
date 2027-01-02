@@ -75,7 +75,7 @@ describe("useOfflineQueueProcessor", () => {
           eventId: "event-1",
           beerId: "id-1",
         },
-        timestamp: Date.now(),
+        timestamp: Date.parse("2026-12-26T21:00:00.000Z"),
       },
       {
         id: "mutation-2",
@@ -108,6 +108,7 @@ describe("useOfflineQueueProcessor", () => {
         "user-2",
         "event-1",
         "id-1",
+        "2026-12-26T21:00:00.000Z",
       );
       expect(removeBeer).toHaveBeenCalledWith("beer-1");
     });
@@ -169,6 +170,7 @@ describe("useOfflineQueueProcessor", () => {
         "logger-1",
         "event-9",
         undefined,
+        "2026-12-20T21:00:00.000Z",
       );
     });
 
@@ -527,10 +529,33 @@ describe("useOfflineQueueProcessor", () => {
 
       (addBeer as jest.Mock).mockResolvedValue({ beer: {}, newBadges: [] });
       await wait(60);
-      expect(addBeer).toHaveBeenLastCalledWith("u1", "u1", "e1", "b1");
+      // An hour after it was logged, and still with that time.
+      expect(addBeer).toHaveBeenLastCalledWith(
+        "u1",
+        "u1",
+        "e1",
+        "b1",
+        "2026-12-26T21:00:00.000Z",
+      );
       expect(result.current.queue).toEqual([]);
       expect(alertSpy).not.toHaveBeenCalled();
     });
+
+    it.each([undefined, null, "broken", 9e15])(
+      "saves a drink without a time if the stored one is %p",
+      async (timestamp) => {
+        (addBeer as jest.Mock).mockResolvedValue({ beer: {}, newBadges: [] });
+        const { result } = await start({ ...drink, timestamp });
+        expect(addBeer).toHaveBeenLastCalledWith(
+          "u1",
+          "u1",
+          "e1",
+          "b1",
+          undefined,
+        );
+        expect(result.current.queue).toEqual([]);
+      },
+    );
 
     it("gives up when the server keeps answering that there is no round", async () => {
       (findRoundRunningAt as jest.Mock).mockResolvedValue(null);

@@ -40,6 +40,19 @@ it("stores the given id and returns the badges won by this beer", async () => {
   });
 });
 
+it("sends the time of a beer that was logged earlier", async () => {
+  mockResults.achievements = [badges(), badges()];
+  mockResults.beers = [{ data: { id: "b1" }, error: null }];
+  await addBeer("u1", "u2", "e1", "b1", "2026-12-26T21:00:00.000Z");
+  expect(mockInsert).toHaveBeenCalledWith({
+    id: "b1",
+    user_id: "u1",
+    added_by: "u2",
+    event_id: "e1",
+    created_at: "2026-12-26T21:00:00.000Z",
+  });
+});
+
 it("reports a repeated beer as already saved, not as an error", async () => {
   mockResults.achievements = [badges()];
   mockResults.beers = [{ data: null, error: { code: "23505" } }];

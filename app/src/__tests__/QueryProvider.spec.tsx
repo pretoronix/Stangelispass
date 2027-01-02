@@ -151,6 +151,33 @@ describe("QueryProvider", () => {
     ).toBe(true);
   });
 
+  it.each(["active-event", "users", "event-membership", "event-members"])(
+    "keeps what is known of %p when a refresh fails",
+    async (key) => {
+      await render(
+        <QueryProvider>
+          <Text>Weak signal</Text>
+        </QueryProvider>,
+      );
+      const { shouldDehydrateQuery } = capturedPersistOptions.dehydrateOptions;
+      const failed = {
+        status: "error",
+        error: new Error("Network request failed"),
+      };
+      const isKept = (queryKey: string[], state: object) =>
+        shouldDehydrateQuery({ queryKey, state });
+
+      expect(isKept([key, "e1"], { ...failed, data: [{ id: "u1" }] })).toBe(
+        true,
+      );
+      expect(isKept([key, "e1"], { ...failed, data: undefined })).toBe(false);
+      // The alcohol estimate must know that its drinks are not up to date.
+      expect(isKept(["beers", "user", "u1"], { ...failed, data: [] })).toBe(
+        false,
+      );
+    },
+  );
+
   it("busts persisted caches of older formats", async () => {
     await render(
       <QueryProvider>
